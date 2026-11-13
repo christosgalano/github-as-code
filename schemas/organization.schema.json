@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Organisation",
+  "description": "config/org/organization.yaml: how people join the organisation, and the organisation-wide settings terraform/org applies. A section that is absent is not managed.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "organization"
+  ],
+  "properties": {
+    "organization": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "membership": {
+          "description": "files: members/ and the member files' teams are applied by terraform/access. identity-provider: the identity provider owns accounts and membership (Enterprise Managed Users); terraform/access leaves membership alone, and a team can name an idp_group.",
+          "enum": [
+            "files",
+            "identity-provider"
+          ]
+        },
+        "settings": {
+          "description": "The organisation's settings (github_organization_settings). The resource writes every field it knows, so write them all: scripts/export-org.sh exports the live values.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "billing_email"
+          ],
+          "properties": {
+            "billing_email": { "type": "string" },
+            "name": { "type": "string" },
+            "description": { "type": "string" },
+            "company": { "type": "string" },
+            "blog": { "type": "string" },
+            "email": { "type": "string" },
+            "location": { "type": "string" },
+            "twitter_username": { "type": "string" },
+            "has_organization_projects": { "type": "boolean" },
+            "has_repository_projects": { "type": "boolean" },
+            "default_repository_permission": { "enum": ["none", "read", "write", "admin"] },
+            "members_can_create_repositories": { "type": "boolean" },
+            "members_can_create_public_repositories": { "type": "boolean" },
+            "members_can_create_private_repositories": { "type": "boolean" },
+            "members_can_create_internal_repositories": { "type": "boolean" },
+            "members_can_create_pages": { "type": "boolean" },
+            "members_can_create_public_pages": { "type": "boolean" },
+            "members_can_create_private_pages": { "type": "boolean" },
+            "members_can_fork_private_repositories": { "type": "boolean" },
+            "web_commit_signoff_required": { "type": "boolean" },
+            "advanced_security_enabled_for_new_repositories": { "type": "boolean" },
+            "dependabot_alerts_enabled_for_new_repositories": { "type": "boolean" },
+            "dependabot_security_updates_enabled_for_new_repositories": { "type": "boolean" },
+            "dependency_graph_enabled_for_new_repositories": { "type": "boolean" },
+            "secret_scanning_enabled_for_new_repositories": { "type": "boolean" },
+            "secret_scanning_push_protection_enabled_for_new_repositories": { "type": "boolean" }
+          }
+        },
+        "actions": {
+          "description": "GitHub Actions for the organisation (github_actions_organization_permissions and, with workflow, github_actions_organization_workflow_permissions).",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled_repositories"
+          ],
+          "properties": {
+            "enabled_repositories": { "enum": ["all", "none", "selected"] },
+            "repositories": {
+              "description": "With enabled_repositories: selected, the repositories (by name) that may run Actions.",
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "allowed_actions": { "enum": ["all", "local_only", "selected"] },
+            "github_owned_allowed": { "type": "boolean" },
+            "verified_allowed": { "type": "boolean" },
+            "patterns_allowed": { "type": "array", "items": { "type": "string" } },
+            "sha_pinning_required": { "type": "boolean" },
+            "workflow": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "default_workflow_permissions": { "enum": ["read", "write"] },
+                "can_approve_pull_request_reviews": { "type": "boolean" }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

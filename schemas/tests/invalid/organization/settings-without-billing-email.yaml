@@ -1,0 +1,4 @@
+# expect: 'billing_email' is a required property
+organization:
+  settings:
+    name: Acme

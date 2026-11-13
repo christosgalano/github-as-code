@@ -31,6 +31,8 @@ for d in members teams repos externals ignored-teams; do
 done
 if [ "${#dirs[@]}" -gt 0 ]; then
   checked=1
+  # The membership mode (files or identity-provider) changes which access rules apply.
+  [ -f config/org/organization.yaml ] && dirs+=(config/org/organization.yaml)
   conftest test --combine "${dirs[@]}" --policy policy "${data_args[@]}" --namespace github.access || status=1
 fi
 

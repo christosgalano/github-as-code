@@ -38,6 +38,10 @@ repos:
         files: ^config/org/(properties/.+|templates/org-property)\.yaml$
         args: ["--schemafile", "schemas/org-property.schema.json"]
       - id: check-jsonschema
+        name: organization shape
+        files: ^config/org/organization\.yaml$
+        args: ["--schemafile", "schemas/organization.schema.json"]
+      - id: check-jsonschema
         name: org-ruleset shape
         files: ^config/org/(rulesets/.+|templates/org-ruleset)\.yaml$
         args: ["--schemafile", "schemas/org-ruleset.schema.json"]

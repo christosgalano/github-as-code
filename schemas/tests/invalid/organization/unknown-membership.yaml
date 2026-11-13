@@ -1,0 +1,3 @@
+# expect: 'scim' is not one of ['files', 'identity-provider']
+organization:
+  membership: scim

@@ -23,6 +23,7 @@ for fixture in base plus-additions ignored-team; do
 done
 valid config/org/properties org-property
 valid config/org/rulesets org-ruleset
+check-jsonschema --schemafile schemas/organization.schema.json config/org/organization.yaml >/dev/null 2>&1 || { echo "schemas test failed: config/org/organization.yaml should pass organization"; status=1; }
 for kind in member team repo external ignored-team; do
   check-jsonschema --schemafile "schemas/${kind}.schema.json" "config/templates/${kind}.yaml" >/dev/null 2>&1 || { echo "schemas test failed: config/templates/${kind}.yaml should pass ${kind}"; status=1; }
 done

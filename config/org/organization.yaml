@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=../../schemas/organization.schema.json
+# How people join the organisation, and the organisation-wide settings terraform/org applies. A section that is absent (or
+# commented out) is not managed, so GitHub keeps what it has. scripts/export-org.sh writes this file from the live organisation.
+organization:
+  # files: members/ and each member's teams are applied by terraform/access.
+  # identity-provider: Enterprise Managed Users. The identity provider owns accounts and membership; terraform/access leaves
+  # them alone, and a team can name an idp_group whose members it takes (docs/design/permissions-model/members.md).
+  membership: files
+
+  # The organisation's settings. A field left out takes the provider's default (read for everyone, members can create
+  # repositories), so a section lists every field: start from scripts/export-org.sh, not from scratch. Once applied, the
+  # section stays: terraform/org/settings.tf says how to stop managing it. Ideas for a baseline: default_repository_permission
+  # none, members cannot create public repositories, secret scanning and push protection on for new repositories.
+  # settings:
+  #   billing_email: billing@example.com
+  #   default_repository_permission: none
+  #   members_can_create_repositories: false
+  #   members_can_create_public_repositories: false
+  #   web_commit_signoff_required: true
+  #   secret_scanning_enabled_for_new_repositories: true
+  #   secret_scanning_push_protection_enabled_for_new_repositories: true
+
+  # GitHub Actions for the organisation. Ideas (docs/design/permissions-model/org-baseline.md): GitHub's and verified
+  # creators' actions plus a reviewed list, SHA pinning required, a read-only default token, and Actions that cannot approve
+  # pull requests.
+  # actions:
+  #   enabled_repositories: all
+  #   allowed_actions: selected
+  #   github_owned_allowed: true
+  #   verified_allowed: true
+  #   patterns_allowed: []
+  #   sha_pinning_required: true
+  #   workflow:
+  #     default_workflow_permissions: read
+  #     can_approve_pull_request_reviews: false

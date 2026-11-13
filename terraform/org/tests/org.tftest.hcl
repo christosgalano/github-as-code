@@ -171,3 +171,52 @@ run "a_ruleset_needs_an_existing_property" {
 
   expect_failures = [terraform_data.rule["ruleset-property-exists"]]
 }
+
+run "the_committed_config_leaves_the_organisation_settings_alone" {
+  command = plan
+
+  assert {
+    condition = (
+      length(github_organization_settings.this) == 0 &&
+      length(github_actions_organization_permissions.this) == 0 &&
+      length(github_actions_organization_workflow_permissions.this) == 0
+    )
+    error_message = "settings and actions are managed only when organization.yaml has their section"
+  }
+}
+
+run "settings_and_actions_come_from_organization_yaml" {
+  command = plan
+
+  variables {
+    data_dir = "tests/fixtures/settings"
+  }
+
+  assert {
+    condition = (
+      github_organization_settings.this[0].billing_email == "billing@example.com" &&
+      github_organization_settings.this[0].default_repository_permission == "none" &&
+      github_organization_settings.this[0].members_can_create_public_repositories == false
+    )
+    error_message = "the settings are the file's"
+  }
+
+  assert {
+    condition = (
+      github_actions_organization_permissions.this[0].enabled_repositories == "selected" &&
+      one(github_actions_organization_permissions.this[0].enabled_repositories_config).repository_ids == toset([1369730976]) &&
+      one(github_actions_organization_permissions.this[0].allowed_actions_config).patterns_allowed == toset(["example-org/*"]) &&
+      github_actions_organization_permissions.this[0].sha_pinning_required == true
+    )
+    error_message = "Actions run where the file says, with the repositories looked up by name"
+  }
+
+  assert {
+    condition = (
+      github_actions_organization_workflow_permissions.this[0].default_workflow_permissions == "read" &&
+      github_actions_organization_workflow_permissions.this[0].can_approve_pull_request_reviews == false &&
+      github_actions_organization_workflow_permissions.this[0].organization_slug == "example-org"
+    )
+    error_message = "the default token is read-only and Actions cannot approve pull requests"
+  }
+}
