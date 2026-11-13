@@ -10,7 +10,7 @@ A team is the only way a member reaches a repository. It is named for what its m
 
 - **Roles map to permissions.** The usual grant per role suffix: `-developers` and `-engineers` `push`, `-leads` and
   `-maintainers` `maintain`, `-qa`, `-release` and `-readonly` `pull`, `-approvers` and `-reviewers` `pull` (they approve through
-  CODEOWNERS and rulesets). `-admins` is for `devops` only ([repository access](repository-access.md)).
+  CODEOWNERS and rulesets). This is a starting point: the roles are in `policy/data/naming.yaml`, and the grants in each repository's file.
 - **Closed teams, no nesting.** A child team inherits its parent's access, which makes a grant hard to read from one file.
 - **A team has members.** The policy (`team-has-members`) and the provider both need at least one.
 - **Maintainers are a point of contact.** In GitHub's pages a maintainer can add or remove members, but team membership is

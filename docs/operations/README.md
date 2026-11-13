@@ -13,7 +13,7 @@ organisation is set up this way, and what it should become, is in [`../design/`]
 | [Give an external collaborator access to a repository](external-access-to-repository.md) | one line in the external's file |
 | [New repository](new-repository.md) | a repository file |
 | [Remove a member from a team, and offboarding](remove-from-team-and-offboarding.md) | one line removed, or a member file deleted |
-| [Pipeline setup](pipeline.md) | set up once (state store, identities, Apps, environments), rotate yearly, respond to a leaked key (an Owner and `devops`) |
+| [Pipeline setup](pipeline.md) | set up once (state store, identities, Apps, environments), rotate yearly, respond to a leaked key (an Owner and the platform team) |
 
 ## The same path every time
 

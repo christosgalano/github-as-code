@@ -18,7 +18,9 @@ variable "new_repos" {
 # The defaults every new repository gets. A repository file can override any of them under `settings:`, except the default
 # branch, which is the one the initial commit creates.
 # Defaults: all three merge methods allowed, GitHub's own squash title and message, forking off. Delete
-# branch on merge, auto-merge, and update branch are on.
+# branch on merge, auto-merge, and update branch are on. They are a starting point; change them here, in one reviewed pull
+# request, rather than per repository. Ideas: squash only (allow_merge_commit and allow_rebase_merge false) for a linear
+# history; actions_patterns for the organisation's own actions (for example "acme/*"); topics every repository carries.
 variable "defaults" {
   description = "Default settings of a new repository."
   type = object({

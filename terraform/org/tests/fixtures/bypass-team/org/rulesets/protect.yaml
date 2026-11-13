@@ -3,6 +3,6 @@ enforcement: active
 repositories:
   all: true
 bypass:
-  - team: devops
+  - team: platform-admins
 rules:
   deletion: true

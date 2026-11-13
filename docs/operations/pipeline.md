@@ -97,7 +97,7 @@ Create the three environments in this repository's settings:
 | --- | --- | --- |
 | `plan` | all | none |
 | `plan-main` | `main` only | none |
-| `apply` | `main` only | `devops`, prevent self-review on |
+| `apply` | `main` only | the platform team, prevent self-review on |
 
 In each, set the identity it uses:
 
@@ -123,9 +123,9 @@ Then the repository variables, shared by every job:
 
 ### 5. The rest of the repository
 
-- In the branch ruleset of `main`: require a pull request with an approval from `devops`, and the status check `checks`.
+- In the branch ruleset of `main`: require a pull request with an approval from the platform team, and the status check `checks`.
 - Settings, Actions: "Allow GitHub Actions to create and approve pull requests" off.
-- Replace `acme` in `.github/CODEOWNERS`.
+- Replace `@acme/platform-admins` in `.github/CODEOWNERS` with the platform team.
 
 ### 6. Prove it
 

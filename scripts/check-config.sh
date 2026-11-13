@@ -2,13 +2,15 @@
 # Runs the policy over the real files in config/: each file against its own rules, then the access files together. The shape of
 # each file (JSON Schema) is checked by the pre-commit hooks. Needs conftest. A directory with no files yet is skipped.
 # Usage: scripts/check-config.sh [data-dir]   (data-dir holds legacy.yaml and ignores.yaml; default policy/data)
-# The limits (limits.yaml) come from policy/data unless data-dir has its own.
+# The limits and word lists (limits.yaml, naming.yaml) come from policy/data unless data-dir has its own.
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 data="${1:-policy/data}"
 data_args=(--data "$data")
-[ -f "${data}/limits.yaml" ] || data_args+=(--data policy/data/limits.yaml)
+for f in limits naming; do
+  [ -f "${data}/${f}.yaml" ] || data_args+=(--data "policy/data/${f}.yaml")
+done
 status=0
 checked=0
 

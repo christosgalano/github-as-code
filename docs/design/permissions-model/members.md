@@ -21,7 +21,7 @@ What the pull request, Terraform and GitHub do at each step, including the invit
 
 - Teams: edit `teams:` in the person's own file. Team role: `member` or `maintainer` ([teams](teams.md)).
 - Owner: see [organisation Owners](org-owners.md).
-- A contractor's `ends`: an edit, approved by `devops`, with the reason in the pull request.
+- A contractor's `ends`: an edit, approved by the platform team, with the reason in the pull request.
 - Leaving: see [offboarding](offboarding.md).
 
 ## Identity

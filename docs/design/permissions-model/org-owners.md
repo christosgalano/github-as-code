@@ -20,7 +20,7 @@ Routine administration uses organisation roles, not Owner:
 | --- | --- | --- |
 | `all_repo_admin` | the people who need admin on every repository without Owner, through a team | repository administration across the organisation |
 | `security_manager` | `security-reviewers` | read every repository and manage security alerts |
-| `ci_cd_admin` | `devops`, if anyone | organisation Actions secrets, variables, settings and runners |
+| `ci_cd_admin` | the platform team, if anyone | organisation Actions secrets, variables, settings and runners |
 
 A role is granted to a team, never to a person, and the team has members. A team that holds a role is listed in
 `config/ignored-teams/`, so its grants are not removed as drift and no repository file grants it.
@@ -30,7 +30,7 @@ A role is granted to a team, never to a person, and the team has members. A team
 - `role: admin` in `config/members/<login>.yaml` makes an Owner.
 - The policy rule `organisation-owner-is-listed` fails unless the login is also in `policy/data/owners.yaml`, so the change is in
   two places and a reviewer cannot miss it.
-- CODEOWNERS names an Owners team for `policy/data/owners.yaml`, so an existing Owner approves a new one, in addition to `devops`.
+- CODEOWNERS names an Owners team for `policy/data/owners.yaml`, so an existing Owner approves a new one, in addition to the platform team.
 - The pipeline App can set `role: admin` (it holds members write); the policy and that approval are the control on it.
 
 | Change | Pull request | What the plan shows |

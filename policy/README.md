@@ -12,6 +12,7 @@ policy/github/
   ruleset/      rules for config/org/rulesets/<name>.yaml (one file)
   property/     rules for config/org/properties/<name>.yaml (one file)
 policy/data/    legacy.yaml (names exempt from the naming rules), ignores.yaml (known debt for the cross-file rules); both only shrink
+                naming.yaml (the team roles and repository workloads the naming rules use; a starting point to edit)
                 owners.yaml (the logins that may be organisation Owners)
                 limits.yaml (how far ahead an external's expiry may be); the access rules fail without it
 ```

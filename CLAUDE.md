@@ -33,8 +33,8 @@ Adding is adding a file named after the thing. A file says what it joins, so not
   an organisation Owner and also needs the login in `policy/data/owners.yaml`.
 - A team: `config/teams/<slug>.yaml`. It lists no members; members name the team in their own file.
 - A repository: `config/repos/<name>.yaml` with `team` (the owner), `visibility`, and `access: {<slug>: <permission>}`
-  that includes the owner team. Use the usual profile for the team's role: `developers` push, `leads` maintain,
-  `qa` pull, `release` pull, `readonly` pull.
+  that includes the owner team. Grant by the team's role as `docs/design/permissions-model/teams.md` describes, and keep
+  what `config/templates/repo.yaml` grants on every repository.
 - Someone outside the organisation: `config/externals/<login>.yaml` with `reason`, `owner` (a member), `expires`
   (a date), and `repos: {<name>: <permission>}`. Never `admin`.
 

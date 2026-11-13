@@ -34,13 +34,15 @@ sensitive repositories and contractors stay out.
 | Default `GITHUB_TOKEN` | Read-only | A workflow asks for write per job |
 | Which actions may run | GitHub's, verified creators', and a reviewed list | A third-party action runs with the job's token and secrets |
 | SHA pinning | Required | A tag can be moved to new code; a commit SHA cannot |
-| Organisation Actions secrets, variables and runners | Managed by `devops` | The `ci_cd_admin` role is held by no team but `devops`, if by any ([Owners](org-owners.md)) |
+| Organisation Actions secrets, variables and runners | Managed by the platform team | The `ci_cd_admin` role is held by no team but the platform team, if by any ([Owners](org-owners.md)) |
 
 ## Secret scanning
 
-The organisation's own scan (`devops-workflows`, gitleaks and trufflehog) is required by the `secret-scan` ruleset on every
-repository whose `secret_scanning` property is `true`, and the policy keeps the property on for new repositories. A repository
-admin cannot switch it off, because only `devops` holds `admin` ([repository access](repository-access.md)).
+The `secret-scan` ruleset is where the organisation's own scan (a workflow in a repository it chooses, for example gitleaks or
+trufflehog) is required, on every repository whose `secret_scanning` property is `true`; `terraform/repo-create` keeps the
+property on for new repositories. The workflow is commented out in `config/org/rulesets/secret-scan.yaml` until that
+repository exists. Only Owners can change the property, so a repository admin cannot switch the scan off, and keeping `admin`
+to one team ([repository access](repository-access.md)) closes the rest.
 
 ## As code
 

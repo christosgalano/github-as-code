@@ -4,7 +4,7 @@ enforcement: active
 repositories:
   all: true
 bypass:
-  - team: devops
+  - team: platform-admins
     bypass_mode: sometimes
 rules:
   deletion: true

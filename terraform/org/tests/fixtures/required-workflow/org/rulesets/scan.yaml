@@ -1,0 +1,17 @@
+name: scan
+enforcement: active
+target: branch
+branches:
+  - ~DEFAULT_BRANCH
+repositories:
+  property:
+    name: owner_team
+    values:
+      - web
+bypass: []
+rules:
+  pull_request:
+    approvals: 0
+  required_workflows:
+    - repository: example-workflows
+      path: .github/workflows/secret-scan.yml

@@ -19,8 +19,17 @@ test_single_part_slug_is_denied if {
 }
 
 test_slug_without_a_role_is_denied if {
-	denials := team.deny with input as {"slug": "impulse-studio", "name": "impulse-studio"}
+	denials := team.deny with input as {"slug": "shop-studio", "name": "shop-studio"} with data.naming.team_roles as ["developers"]
 	count(denials) == 1
+}
+
+test_slug_ending_in_a_role_is_allowed if {
+	count(team.deny) == 0 with input as {"slug": "shop-developers", "name": "shop-developers"}
+		with data.naming.team_roles as ["developers"]
+}
+
+test_no_roles_means_any_last_part if {
+	count(team.deny) == 0 with input as {"slug": "shop-studio", "name": "shop-studio"} with data.naming.team_roles as []
 }
 
 test_uppercase_slug_is_denied if {

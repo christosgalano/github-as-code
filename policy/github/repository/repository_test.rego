@@ -34,8 +34,8 @@ test_too_long_is_denied if {
 	count(denials) == 1
 }
 
-test_a_devops_name_may_end_in_anything if {
-	some name in ["devops-github-repo", "devops-github-as-code", "devops-workflows"]
+test_a_platform_name_may_end_in_anything if {
+	some name in ["platform-github-repo", "platform-github-as-code", "platform-workflows"]
 	count(repository.deny) == 0 with input as object.union(valid, {"name": name})
 }
 
@@ -53,11 +53,17 @@ described := object.union(valid, {"description": "Customer web application", "pr
 
 test_unusual_workload_type_warns if {
 	warnings := repository.warn with input as object.union(described, {"name": "shop-fe"})
+		with data.naming.repository_workloads as ["frontend"]
 	count(warnings) == 1
 }
 
 test_usual_workload_type_does_not_warn if {
-	count(repository.warn) == 0 with input as described
+	count(repository.warn) == 0 with input as described with data.naming.repository_workloads as ["frontend"]
+}
+
+test_no_workload_types_means_no_warning if {
+	count(repository.warn) == 0 with input as object.union(described, {"name": "shop-fe"})
+		with data.naming.repository_workloads as []
 }
 
 test_workload_helper if {

@@ -1,7 +1,9 @@
 # Naming conventions
 
 The rules are written as policy in `policy/github/` and enforced by the pull request check, so this page and
-the policy must say the same thing.
+the policy must say the same thing. The word lists (team roles, repository workloads) are data in `policy/data/naming.yaml`:
+the ones here are a starting point, and an organisation edits them there. The patterns and the length limit are in the
+policy itself (`policy/github/repository/repository.rego`, `policy/github/team/team.rego`).
 
 ## Repositories
 
@@ -9,10 +11,11 @@ the policy must say the same thing.
 
 - Lowercase letters, digits, and hyphens. Start with a letter. At least two parts. At most 50 characters.
 - The first part is the product, brand, or domain.
-- The last part says what the workload is. Prefer `frontend`, `backend`, `api`, `app`, `cms`, `e2e`,
-  `game`, `infra`, `lib`, `scripts`, `service`, `site`, `tool`, `tools`. This is advisory: it warns and does not
-  block, so an unusual workload is possible, but prefer the list over abbreviations (`fe`, `be`, `react`).
-- `devops-` marks a platform repository that the devops team owns (`devops-github-as-code`, `devops-workflows`). It is a convention only: the policy does not check the ending (a `-repo` suffix is common but not required), and who may create one is not enforced.
+- The last part says what the workload is, one of `repository_workloads` in `policy/data/naming.yaml` (`frontend`,
+  `backend`, `api`, ...). This is advisory: it warns and does not block, so an unusual workload is possible, but prefer the
+  list over abbreviations (`fe`, `be`, `react`). An empty list drops the warning.
+- Ideas: a prefix for the platform team's own repositories (`platform-`), so a ruleset can target them by pattern. Not
+  checked by the policy.
 - Visibility is `private` or `internal`. `public` needs an exception with a reason.
 - The default branch is `main`, from the initial commit. A repository file cannot choose another one.
 
@@ -21,8 +24,8 @@ the policy must say the same thing.
 `<domain>-<role>`, for example `web-frontend-developers`.
 
 - Same character rules as repositories, at least two parts.
-- The last part is one of: `admins`, `approvers`, `developers`, `engineers`, `leads`, `maintainers`,
-  `qa`, `readonly`, `release`, `reviewers`.
+- The last part is one of `team_roles` in `policy/data/naming.yaml` (`developers`, `leads`, `qa`, ...). An empty list
+  allows any last part, for an organisation that names teams another way.
 - The slug is what GitHub makes of the name (lowercase, other characters become hyphens), so the name and the slug cannot disagree.
 - A team is never created empty: some member file must name it (`team-has-members`).
 - A team is named for what its members do, not for a person or a single repository.

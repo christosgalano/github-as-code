@@ -14,7 +14,7 @@ name_pattern := `^[a-z][a-z0-9]*(-[a-z0-9]+)+$`
 max_name_length := 50
 
 # What a legacy name is still made of: letters and digits, single hyphens or underscores between them, at most GitHub's
-# 100 characters. Loose enough for every existing repository. Any other name follows name_pattern
+# 100 characters. Loose enough for most adopted names. Any other name follows name_pattern
 # and max_name_length, which are stricter.
 name_characters := `^[A-Za-z0-9]+([_-][A-Za-z0-9]+)*$`
 
@@ -31,11 +31,11 @@ is_legacy if input.name in legacy_names
 # An exception is only a reason when it is a string; the lookup avoids Rego treating a missing field as undefined.
 has_exception if is_string(object.get(input, "exception", null))
 
-# The last part of a name says what the repository is. Advisory: many existing names use others.
-workload_types := {
-	"api", "app", "backend", "cms", "e2e", "frontend", "game", "infra",
-	"lib", "scripts", "service", "site", "tool", "tools",
-}
+# The last part of a name says what the repository is. Advisory. Loaded as data (data.naming.repository_workloads,
+# policy/data/naming.yaml); empty means no warning.
+default workload_types := set()
+
+workload_types := {w | some w in data.naming.repository_workloads}
 
 # METADATA
 # title: Names are lowercase kebab-case with at least two parts.
@@ -141,7 +141,7 @@ warn contains msg if {
 
 # METADATA
 # title: The secret scan is on.
-# description: Advisory. The secret scan runs where secret_scanning is true. terraform/repo-create requires it on a new repository; existing ones are onboarded one by one.
+# description: Advisory. The secret scan runs where secret_scanning is true. terraform/repo-create requires it on a new repository; adopted ones are switched on one by one.
 warn contains msg if {
 	object.get(object.get(input, "properties", {}), "secret_scanning", null) != true
 	msg := sprintf("repository %q: secret_scanning is not true, so the organisation's secret scan does not run on it", [input.name])
@@ -149,7 +149,7 @@ warn contains msg if {
 
 # METADATA
 # title: A repository has a description.
-# description: Advisory. Only a quarter of the existing repositories have one, so say what the repository is for.
+# description: Advisory. Say what the repository is for; GitHub and the README show it.
 warn contains msg if {
 	trim_space(object.get(input, "description", "")) == ""
 	msg := sprintf("repository %q: add a description, the README shows it", [input.name])
@@ -160,6 +160,7 @@ warn contains msg if {
 # description: Advisory. Prefer one of the workload types, for example frontend or backend, not fe or be.
 warn contains msg if {
 	regex.match(name_pattern, input.name)
+	count(workload_types) > 0
 	not workload(input.name) in workload_types
 	msg := sprintf("repository %q: the last part %q is not a usual workload type (%s)", [input.name, workload(input.name), concat(", ", sort(workload_types))])
 }

@@ -23,28 +23,33 @@ that matter are in environments with required reviewers, and the organisation ru
 
 | Team | Permission |
 | --- | --- |
-| `devops` | `admin`, on every repository |
 | the owner team (`team:` in the file) | `push` |
-| the owner domain's `-leads` team, when it exists | `maintain` |
 | other teams that work on it | `pull`, `triage` or `push`, by role ([teams](teams.md)) |
 
-`admin` stays with one team, so an owner team cannot switch off the secret scan, change visibility, add collaborators by hand or
-delete the repository. The policy enforces it: the owner team is in `access:` (`repository-has-an-owner-team-it-grants`), and
-`admin` for any team but `devops` needs an `exception` with a reason and an end date in the file.
+The policy enforces one thing here: the owner team is in `access:` (`repository-has-an-owner-team-it-grants`). The rest is the
+organisation's choice, written into each repository's file from `config/templates/repo.yaml`. Ideas:
 
-`devops` holds `admin` through a line in each repository's file, not through the `all_repo_admin` organisation role, so the grant
-is visible where the repository is declared and can differ for one repository.
+- One platform team holds `admin` on every repository, so an owner team cannot switch off the secret scan, change visibility,
+  add collaborators by hand or delete the repository. Grant it through a line in each file rather than the `all_repo_admin`
+  organisation role, so the grant is visible where the repository is declared and can differ for one repository.
+- The owner domain's `-leads` team gets `maintain`.
+- A security team gets `pull` everywhere.
+- Once the platform team is chosen, a rule in `policy/github/access` can deny `admin` to any other team unless the file has
+  an `exception` with a reason.
+
+In these pages, "the platform team" is the team that runs this repository: the code owner in `.github/CODEOWNERS` and the
+reviewer on the `apply` environment.
 
 ## Environments, secrets and webhooks
 
-These need `admin`, which the owner team does not have. Environments, their protection rules and required reviewers are code in
-this repository (`github_repository_environment` and its deployment branch policies): the owner team proposes the file, `devops`
-reviews it. Secret values stay out of code: `devops` or a workflow sets them. A webhook is a request to `devops`. A team gets
+These need `admin`, which the owner team does not have by default. Environments, their protection rules and required reviewers are code in
+this repository (`github_repository_environment` and its deployment branch policies): the owner team proposes the file, the platform team
+reviews it. Secret values stay out of code: the platform team or a workflow sets them. A webhook is a request to the platform team. Ideas: a team gets
 `admin` on one repository only as an exception with a reason and an end date.
 
 ## Who approves
 
-- `devops` approves every change (CODEOWNERS `*`), and each unit's apply waits for a `devops` approval that is not the author's.
+- The platform team approves every change (CODEOWNERS `*`), and each unit's apply waits for an approval from it that is not the author's.
 - An Owner also approves a change to `policy/data/owners.yaml` ([organisation Owners](org-owners.md)).
 - A grant on a repository starts from the owner team's request: the pull request links it (a ticket, or a comment from the
   team's lead).

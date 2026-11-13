@@ -1,10 +1,10 @@
 # github-as-code
 
 A baseline for managing a GitHub organisation (here called `acme`) as code: people, teams, repository access, new
-repositories, and organisation settings (custom properties and rulesets) are files in this repository. To adopt it, replace
-`acme` with the organisation's login in `.github/CODEOWNERS` and the docs, set up the pipeline
-([pipeline setup](docs/operations/pipeline.md)), and start adding files. Everything else (the checks, the policy, the
-workflows and their actions) is already here and needs no other repository.
+repositories, and organisation settings (custom properties and rulesets) are files in this repository. The checks, the
+policy, the workflows and their actions are all here and need no other repository.
+
+To adopt it, follow [`SETUP.md`](SETUP.md) once, then delete it.
 
 ## How it works
 
@@ -49,7 +49,7 @@ terraform/      the roots that read config/
   access/         members, teams, repository access, properties (with state)
   repo-create/    creates repositories that do not exist yet (no state)
   org/            organisation properties and rulesets (with state)
-policy/         Rego rules and their tests, plus the lists of known debt (data/)
+policy/         Rego rules and their tests, plus their data (data/: naming word lists, limits, Owners, known debt)
 examples/       valid, invalid and legacy files the policy is tested against
 docs/           operations/ (how to make each change, and the pipeline setup), design/ (the permissions model, lifecycles
                 and naming)

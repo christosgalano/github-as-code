@@ -4,7 +4,7 @@ Flow: [remove from a team and offboarding](../../operations/remove-from-team-and
 
 ## Trigger and time
 
-The line manager (for a member) or the owner (for an external) tells `devops` the last day. The pull request is opened before
+The line manager (for a member) or the owner (for an external) tells the platform team the last day. The pull request is opened before
 that day and applied on it. A person who leaves unexpectedly or in conflict takes the emergency path.
 
 ## A member leaves

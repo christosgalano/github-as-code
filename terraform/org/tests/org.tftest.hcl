@@ -118,16 +118,8 @@ run "a_team_can_be_a_bypass_actor_by_slug" {
   }
 }
 
-run "the_secret_scan_ruleset_requires_the_workflow_where_the_property_is_true" {
+run "the_secret_scan_ruleset_applies_where_the_property_is_true" {
   command = plan
-
-  assert {
-    condition = (
-      one(github_organization_ruleset.this["secret-scan"].rules[0].required_workflows[0].required_workflow).path == ".github/workflows/secret-scan.yml" &&
-      one(github_organization_ruleset.this["secret-scan"].rules[0].required_workflows[0].required_workflow).repository_id == 1369730976
-    )
-    error_message = "the required workflow is the organisation's secret scan, found by repository name"
-  }
 
   assert {
     condition = (
@@ -135,6 +127,23 @@ run "the_secret_scan_ruleset_requires_the_workflow_where_the_property_is_true" {
       github_organization_ruleset.this["secret-scan"].rules[0].pull_request[0].required_approving_review_count == 0
     )
     error_message = "it applies where secret_scanning is true, and asks for a pull request with no approvals"
+  }
+}
+
+run "a_required_workflow_is_found_by_repository_name" {
+  command = plan
+
+  variables {
+    data_dir = "tests/fixtures/required-workflow"
+  }
+
+  assert {
+    condition = (
+      one(github_organization_ruleset.this["scan"].rules[0].required_workflows[0].required_workflow).path == ".github/workflows/secret-scan.yml" &&
+      one(github_organization_ruleset.this["scan"].rules[0].required_workflows[0].required_workflow).repository_id == 1369730976 &&
+      one(github_organization_ruleset.this["scan"].rules[0].required_workflows[0].required_workflow).ref == "refs/heads/main"
+    )
+    error_message = "the workflow's repository is looked up by name, and the ref defaults to main"
   }
 }
 

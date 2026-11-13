@@ -1,0 +1,33 @@
+# The word lists the naming rules use. They are a starting point: edit them to the organisation's own words in a reviewed pull
+# request. An empty list switches that check off.
+naming:
+  # The last part of a team slug (<domain>-<role>) must be one of these. Ideas: keep the list short and map each role to one
+  # permission (docs/design/permissions-model/teams.md); drop it to [] if teams are named another way, for example by squad.
+  team_roles:
+    - admins
+    - approvers
+    - developers
+    - engineers
+    - leads
+    - maintainers
+    - qa
+    - readonly
+    - release
+    - reviewers
+
+  # The last part of a repository name (<product>-<workload>) should be one of these. Advisory: a name outside the list only
+  # warns. Ideas: add the organisation's own kinds (mobile, data, ml, docs), or [] to drop the warning.
+  repository_workloads:
+    - api
+    - app
+    - backend
+    - cms
+    - e2e
+    - frontend
+    - infra
+    - lib
+    - scripts
+    - service
+    - site
+    - tool
+    - tools

@@ -12,13 +12,13 @@ package github.team
 slug_pattern := `^[a-z][a-z0-9]*(-[a-z0-9]+)+$`
 
 # What a legacy slug is still made of: lowercase letters and digits, single hyphens or underscores between them. Loose enough
-# for every existing team. Any other slug follows slug_pattern, which is stricter.
+# for most adopted names. Any other slug follows slug_pattern, which is stricter.
 slug_characters := `^[a-z0-9]+([_-][a-z0-9]+)*$`
 
-roles := {
-	"admins", "approvers", "developers", "engineers", "leads",
-	"maintainers", "qa", "readonly", "release", "reviewers",
-}
+# The roles a slug may end in. Loaded as data (data.naming.team_roles, policy/data/naming.yaml); empty means any last part.
+default roles := set()
+
+roles := {r | some r in data.naming.team_roles}
 
 # Slugs that predate the convention. They skip the naming rules, are reported as a warning, and the list
 # only ever shrinks. Loaded as data (data.legacy.teams); empty means nothing is exempt.
@@ -41,6 +41,7 @@ naming_violation contains msg if {
 # description: A slug is <domain>-<role> and the role is one of the agreed roles.
 naming_violation contains msg if {
 	regex.match(slug_pattern, input.slug)
+	count(roles) > 0
 	not role(input.slug) in roles
 	msg := sprintf("team %q: the last part %q is not a role (%s)", [input.slug, role(input.slug), concat(", ", sort(roles))])
 }

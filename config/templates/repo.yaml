@@ -5,8 +5,11 @@ description: <what the repository is for>
 team: <owner-team-slug>          # the owner team; it must also be in access
 visibility: private              # private or internal; public needs an exception with a reason
 access:                          # team slug: pull, triage, push, maintain or admin
-  devops: admin                  # the platform team
   <owner-team-slug>: push
+  # Ideas, if the organisation wants them on every repository:
+  #   <platform-team>: admin       # one team that administers every repository, so owner teams cannot turn off rulesets
+  #   <security-team>: pull        # read access for reviews and audits
+  # Keep admin to that one team; a policy rule in policy/github/access can enforce it once the team is chosen.
 properties:
   secret_scanning: true          # required for a new repository
   branch_protection: standard    # standard or strict

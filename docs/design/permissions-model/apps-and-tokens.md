@@ -14,9 +14,9 @@ manages membership, teams, organisation properties, rulesets and settings. Pull 
 
 ```mermaid
 flowchart LR
-  PR["Pull request<br/>(devops pushes a branch)"] --> PLAN["Plan job<br/>environment plan"]
+  PR["Pull request<br/>(the platform team pushes a branch)"] --> PLAN["Plan job<br/>environment plan"]
   MAIN["Merge to main"] --> PM["Plan job<br/>environment plan-main"]
-  PM --> APPLY["Apply job<br/>environment apply<br/>a second devops approval"]
+  PM --> APPLY["Apply job<br/>environment apply<br/>a second platform team approval"]
   PLAN --> RKEY[("read App key<br/>secret of plan")]
   PM & APPLY --> KEY[("pipeline App key<br/>secret of plan-main and apply,<br/>main only")]
   RKEY & KEY --> TOK["Installation token<br/>asks only for the job's permissions<br/>revoked when the job ends"]
@@ -49,7 +49,7 @@ organisation. A permission is added by a pull request to this table, with the un
   its root's: `access` members, administration and custom properties; `repo-create` administration; `org` organisation
   administration and custom properties. The token is revoked when the job ends.
 - **Code under review cannot reach the key.** Its private key is a secret of the `plan-main` and `apply` environments, which
-  deploy from `main` only; `apply` also waits for a `devops` approval that is not the author's. A pull request can change any
+  deploy from `main` only; `apply` also waits for an approval from the platform team that is not the author's. A pull request can change any
   file, the workflows included, so everything it can reach is treated as readable by its author: the `plan` environment
   holds only the read App and a cloud identity that reads the state.
 - **`org` is planned on `main` only.** Its plan needs organisation administration write, so a pull request that changes
@@ -71,7 +71,7 @@ for what the App did since ([pipeline setup](../../operations/pipeline.md#if-a-k
 ## Third-party Apps
 
 An App another company publishes (a deploy platform, an error tracker, a chat or tracker integration) is installed by an Owner,
-on request, after `devops` reads its permissions. Each one:
+on request, after the platform team reads its permissions. Each one:
 
 - has an owner team and a reason, and an entry in `config/apps/<slug>.yaml` with the repositories and permissions it holds;
 - is installed on **selected repositories**. All repositories only for an App that holds no write on code or settings (for
@@ -83,7 +83,7 @@ on request, after `devops` reads its permissions. Each one:
   owner team is gone gets a new owner or is removed.
 
 The organisation's own Apps (the pipeline App, and any bot or reader App a team builds) follow the same rules and are owned
-by `devops` or the team that runs them.
+by the platform team or the team that runs them.
 
 ## Personal access tokens and OAuth Apps
 

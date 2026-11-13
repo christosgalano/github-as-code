@@ -17,7 +17,7 @@ that switch on the organisation's rulesets.
 
 ## Rules
 
-- The name is `<product>-<workload>[-<qualifier>]`, lowercase kebab-case (`docs/design/conventions/naming.md`).
+- The name follows `docs/design/conventions/naming.md` (by default `<product>-<workload>[-<qualifier>]`, lowercase kebab-case).
 - `visibility` is `private` or `internal`. `public` needs an `exception` with a reason.
 - `properties` has `secret_scanning: true` (required for a new repository), `branch_protection` (`standard` or `strict`) and
   `owner_team`.
@@ -25,5 +25,6 @@ that switch on the organisation's rulesets.
 
 ## Standard access
 
-A new repository normally grants `devops` as `admin` and the owner team `push`. Whether the owner team also needs to manage
-environments, which needs `admin`, is an open point.
+The template grants the owner team `push`. Anything the organisation grants on every repository (a platform team as `admin`,
+a security team as `pull`) goes in `config/templates/repo.yaml`, so each new file starts with it
+([repository access](../design/permissions-model/repository-access.md)).

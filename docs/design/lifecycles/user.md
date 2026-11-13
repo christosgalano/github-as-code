@@ -39,7 +39,7 @@ sequenceDiagram
   autonumber
   actor Req as Requester
   participant PR as Pull request and CI
-  actor Dev as devops
+  actor Dev as platform team
   participant Pipe as Pipeline (the App)
   participant GH as GitHub
   actor P as New user

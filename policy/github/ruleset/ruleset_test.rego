@@ -60,7 +60,7 @@ test_approvals_must_be_a_small_whole_number if {
 }
 
 test_names_is_a_valid_way_to_reach_repositories if {
-	count(ruleset.deny) == 0 with input as object.union(without_repositories, {"repositories": {"names": ["devops-*"]}})
+	count(ruleset.deny) == 0 with input as object.union(without_repositories, {"repositories": {"names": ["platform-*"]}})
 }
 
 test_all_with_exclusions_is_valid if {
@@ -92,7 +92,7 @@ test_a_bypass_app_is_valid if {
 }
 
 test_a_bypass_team_is_valid if {
-	count(ruleset.deny) == 0 with input as object.union(valid, {"bypass": [{"team": "devops"}]})
+	count(ruleset.deny) == 0 with input as object.union(valid, {"bypass": [{"team": "platform-admins"}]})
 }
 
 test_a_bypass_actor_names_exactly_one_account if {
@@ -102,7 +102,7 @@ test_a_bypass_actor_names_exactly_one_account if {
 }
 
 test_a_bypass_mode_must_be_known if {
-	denials := ruleset.deny with input as object.union(valid, {"bypass": [{"team": "devops", "bypass_mode": "sometimes"}]})
+	denials := ruleset.deny with input as object.union(valid, {"bypass": [{"team": "platform-admins", "bypass_mode": "sometimes"}]})
 	count(denials) == 1
 }
 
@@ -118,11 +118,11 @@ test_owners_bypassing_always_is_not_warned if {
 }
 
 test_a_team_bypassing_in_pull_request_mode_is_not_warned if {
-	count(ruleset.warn) == 0 with input as with_bypass([{"team": "devops", "bypass_mode": "pull_request"}])
+	count(ruleset.warn) == 0 with input as with_bypass([{"team": "platform-admins", "bypass_mode": "pull_request"}])
 }
 
 test_a_team_bypassing_always_is_warned if {
-	ruleset.warn == {"ruleset \"branch-protection-strict\": team devops bypasses a required pull request always; use pull_request mode"} with input as with_bypass([{"team": "devops", "bypass_mode": "always"}])
+	ruleset.warn == {"ruleset \"branch-protection-strict\": team platform-admins bypasses a required pull request always; use pull_request mode"} with input as with_bypass([{"team": "platform-admins", "bypass_mode": "always"}])
 }
 
 test_an_app_bypassing_always_is_warned_but_not_denied if {
@@ -131,11 +131,11 @@ test_an_app_bypassing_always_is_warned_but_not_denied if {
 }
 
 test_an_entry_naming_two_accounts_is_denied_without_a_conflict if {
-	count(ruleset.deny) == 1 with input as with_bypass([{"team": "devops", "app": "some-app", "bypass_mode": "always"}])
-	count(ruleset.warn) == 1 with input as with_bypass([{"team": "devops", "app": "some-app", "bypass_mode": "always"}])
+	count(ruleset.deny) == 1 with input as with_bypass([{"team": "platform-admins", "app": "some-app", "bypass_mode": "always"}])
+	count(ruleset.warn) == 1 with input as with_bypass([{"team": "platform-admins", "app": "some-app", "bypass_mode": "always"}])
 }
 
 test_a_team_bypassing_a_ruleset_without_a_pull_request_rule_always_is_not_warned if {
-	tags := object.union(object.remove(with_bypass([{"team": "devops", "bypass_mode": "always"}]), ["rules"]), {"rules": {"creation": true, "deletion": true}})
+	tags := object.union(object.remove(with_bypass([{"team": "platform-admins", "bypass_mode": "always"}]), ["rules"]), {"rules": {"creation": true, "deletion": true}})
 	count(ruleset.warn) == 0 with input as tags
 }

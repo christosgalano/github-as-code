@@ -10,7 +10,7 @@ repository) and the required secret scan (repositories whose `secret_scanning` p
 actors needs organisation administration. A ruleset is adopted with an import, its bypass actors already in the file, because
 applying over an existing ruleset replaces them.
 
-A ruleset reaches repositories by `all` (with `exclude`), by `names` (patterns such as `devops-*`), or by a `property` value.
+A ruleset reaches repositories by `all` (with `exclude`), by `names` (patterns such as `platform-*`), or by a `property` value.
 Accounts that may bypass it are named by GitHub App slug (`app:`) or team slug (`team:`) and looked up for their id.
 
 Own state key, `org.tfstate`. It runs as the pipeline App, with a token that asks for organisation administration and

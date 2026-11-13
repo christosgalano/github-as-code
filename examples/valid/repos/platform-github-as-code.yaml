@@ -1,6 +1,6 @@
-name: devops-github-as-code
+name: platform-github-as-code
 description: GitHub teams, users, org settings and access as code
-team: devops-engineers
+team: platform-engineers
 visibility: private
 properties:
   secret_scanning: true
