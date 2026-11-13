@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the cross-file access policy over the fixtures of terraform/access, changing nothing.
-#   - base, plus-additions and ignored-team must pass
+#   - base, plus-additions, ignored-team and identity-provider must pass
 #   - every fixture in expected.txt must fail on its rule, and on no other rule
 # The policy judges expiry against today and refuses a date more than a year ahead, so a fixed valid date would go stale. A
 # fixture writes 2099-12-31 for "a valid date"; each run checks a copy with that replaced by a date 90 days from today.
@@ -28,7 +28,7 @@ run() {
   printf '%s\n' "$json"
 }
 
-for dir in base plus-additions ignored-team; do
+for dir in base plus-additions ignored-team identity-provider; do
   failures="$(run "${fixtures}/${dir}" | jq -r '.[].failures // [] | .[].msg')"
   if [ -n "$failures" ]; then
     echo "expected ${dir} to pass, but:"; echo "  ${failures//$'\n'/$'\n'  }"; status=1

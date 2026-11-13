@@ -291,3 +291,26 @@ test_each_bad_limit_fails_closed if {
 		access.deny == {limits_are_set_message} with input as base with time.now_ns as now with data.limits as {"externals": {"max_expiry_months": months}}
 	}
 }
+
+idp := array.concat(base, [file("org/organization.yaml", {"organization": {"membership": "identity-provider"}})])
+
+test_identity_provider_teams_need_no_member_files if {
+	denials := access.deny with input as array.concat(idp, [file("teams/acme-ops.yaml", {"slug": "acme-ops", "name": "Acme Ops", "idp_group": "acme-ops"})])
+		with time.now_ns as now with data.limits as limits
+	count(denials) == 0
+}
+
+test_identity_provider_owner_need_not_have_a_member_file if {
+	no_members := [f | some f in idp; not startswith(f.path, "members/")]
+	denials := access.deny with input as no_members with time.now_ns as now with data.limits as limits
+	not "external-owner-is-a-member: example-vendor-1 owner example-lead" in denials
+}
+
+test_idp_group_needs_identity_provider if {
+	denials := access.deny with input as array.concat(base, [
+		file("teams/acme-ops.yaml", {"slug": "acme-ops", "name": "Acme Ops", "idp_group": "acme-ops"}),
+		file("members/example-ops.yaml", {"login": "example-ops", "role": "member", "teams": {"acme-ops": "member"}}),
+	])
+		with time.now_ns as now with data.limits as limits
+	denials == {"idp-group-needs-identity-provider: acme-ops"}
+}

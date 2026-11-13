@@ -1,6 +1,6 @@
-# Organisation members: one resource per member file.
+# Organisation members: one resource per member file. With membership from the identity provider, none: it owns accounts.
 resource "github_membership" "this" {
-  for_each = local.members
+  for_each = local.membership_from_files ? local.members : {}
 
   username = each.key
   role     = each.value.role
@@ -18,7 +18,7 @@ resource "github_team" "this" {
 
 resource "github_team_members" "this" {
   # The provider needs at least one member; a team without members is a broken rule (see checks.tf).
-  for_each = { for slug, members in local.team_members : slug => members if length(members) > 0 }
+  for_each = local.membership_from_files ? { for slug, members in local.team_members : slug => members if length(members) > 0 } : {}
 
   team_slug = github_team.this[each.key].slug
 
@@ -33,6 +33,24 @@ resource "github_team_members" "this" {
   }
 
   depends_on = [github_membership.this]
+}
+
+# With membership from the identity provider, a team takes its members from the group its file names. The groups are read
+# only when a team names one: the lookup needs an Enterprise Managed Users organisation.
+data "github_external_groups" "this" {
+  count = length(local.team_idp_groups) > 0 ? 1 : 0
+}
+
+locals {
+  idp_group_ids = { for g in try(data.github_external_groups.this[0].external_groups, []) : g.group_name => g.group_id }
+}
+
+resource "github_emu_group_mapping" "this" {
+  # An unknown group is a broken rule (see checks.tf); lookup keeps the plan going so every broken rule is reported.
+  for_each = local.membership_from_files ? {} : { for slug, group in local.team_idp_groups : slug => group if contains(keys(local.idp_group_ids), group) }
+
+  team_slug = github_team.this[each.key].slug
+  group_id  = local.idp_group_ids[each.value]
 }
 
 # Repository access: the teams a repository file grants, and the external collaborators who name it.

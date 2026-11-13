@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Team",
-  "description": "A team. Its members come from the member files. The file name is the slug.",
+  "description": "A team. Its members come from the member files, or, when the identity provider owns membership (org/organization.yaml), from idp_group. The file name is the slug.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -24,6 +24,11 @@
         "notifications_enabled",
         "notifications_disabled"
       ]
+    },
+    "idp_group": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The identity provider group whose members fill the team (Enterprise Managed Users only: membership: identity-provider in org/organization.yaml)."
     }
   }
 }

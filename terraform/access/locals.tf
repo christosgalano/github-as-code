@@ -12,6 +12,12 @@ locals {
   raw_externals = { for f in fileset(local.root, "externals/*.yaml") : trimsuffix(basename(f), ".yaml") => yamldecode(file("${local.root}/${f}")) }
   raw_ignored   = { for f in fileset(local.root, "ignored-teams/*.yaml") : trimsuffix(basename(f), ".yaml") => yamldecode(file("${local.root}/${f}")) }
 
+  # How people join, from org/organization.yaml: files (the member files are applied) or identity-provider (Enterprise Managed
+  # Users: the identity provider owns accounts and membership, so member files are records only and a team takes its members
+  # from an identity provider group, idp_group in its file).
+  membership            = try(yamldecode(file("${local.root}/org/organization.yaml")).organization.membership, "files")
+  membership_from_files = local.membership != "identity-provider"
+
   # Teams the collaborators resource must leave alone: they reach repositories by another route (a security manager
   # role), so a grant here would be wrong and their absence from the grants must not remove them.
   ignored_teams = toset(keys(local.raw_ignored))
@@ -30,6 +36,7 @@ locals {
       name                 = try(t.name, null)
       description          = try(t.description, "")
       notification_setting = try(t.notifications, "notifications_enabled")
+      idp_group            = try(t.idp_group, null)
     }
   }
 
@@ -45,6 +52,9 @@ locals {
       repos = try(e.repos, {})
     }
   }
+
+  # Teams linked to an identity provider group, by group name.
+  team_idp_groups = { for slug, t in local.teams : slug => t.idp_group if t.idp_group != null }
 
   # Inversions
   team_members = {

@@ -1,0 +1,5 @@
+slug: acme-web-qa
+name: Acme Web QA
+description: Acme Web QA
+notifications: notifications_disabled
+idp_group: Acme Web QA

@@ -11,3 +11,4 @@ invalid-file-name-mismatch file-name-is-the-key
 invalid-ignored-team-no-reason ignored-team-is-valid
 invalid-ignored-team-is-granted ignored-team-is-valid
 invalid-owner-not-in-access repository-has-an-owner-team-it-grants
+invalid-idp-group-with-member-files idp-group-needs-identity-provider

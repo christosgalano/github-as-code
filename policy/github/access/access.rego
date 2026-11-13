@@ -32,6 +32,18 @@ externals := files("externals")
 
 ignored_teams := files("ignored-teams")
 
+# How people join: files (the member files are applied) or identity-provider (Enterprise Managed Users: the identity provider
+# owns accounts and membership). From org/organization.yaml when it is in the input; files without it.
+default membership := "files"
+
+membership := m if {
+	some file in input
+	endswith(file.path, "org/organization.yaml")
+	m := object.get(object.get(file.contents, "organization", {}), "membership", "files")
+}
+
+membership_from_files if membership == "files"
+
 # Known debt: problems that are listed and so do not block. Loaded as data; empty means nothing is ignored.
 default ignores := []
 
@@ -264,11 +276,22 @@ problem contains msg if {
 
 # METADATA
 # title: A team has members.
-# description: A team no member file names is never created empty.
+# description: A team no member file names is never created empty. With membership from the identity provider, its groups fill the teams.
 problem contains msg if {
+	membership_from_files
 	some slug, _ in teams
 	count(team_members(slug)) == 0
 	msg := sprintf("team-has-members: %s", [slug])
+}
+
+# METADATA
+# title: A team takes an identity provider group only when the identity provider owns membership.
+# description: With membership from files, a team's members come from the member files, so an idp_group would fight them.
+problem contains msg if {
+	membership_from_files
+	some slug, team in teams
+	object.get(team, "idp_group", null) != null
+	msg := sprintf("idp-group-needs-identity-provider: %s", [slug])
 }
 
 # METADATA
@@ -320,8 +343,9 @@ problem contains msg if {
 
 # METADATA
 # title: The owner of an external collaborator is a member.
-# description: A named member answers for the access.
+# description: A named member answers for the access. With membership from the identity provider there are no member files to check against.
 problem contains msg if {
+	membership_from_files
 	some login, external in externals
 	owner := object.get(external, "owner", null)
 	owner != null

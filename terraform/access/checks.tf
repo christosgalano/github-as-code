@@ -13,8 +13,16 @@ locals {
       [for k, v in local.raw_externals : "externals/${k}.yaml says login ${try(v.login, "(none)")}" if try(v.login, null) != k],
     )
 
-    # The provider needs at least one member to manage a team's members.
-    "team-has-members" = [for slug, members in local.team_members : slug if length(members) == 0]
+    # The provider needs at least one member to manage a team's members. With membership from the identity provider, its group
+    # fills the team.
+    "team-has-members" = local.membership_from_files ? [for slug, members in local.team_members : slug if length(members) == 0] : []
+
+    # A team takes an identity provider group only when the identity provider owns membership, and the group exists.
+    "idp-group-needs-identity-provider" = local.membership_from_files ? keys(local.team_idp_groups) : []
+
+    "idp-group-is-known" = local.membership_from_files ? [] : [
+      for slug, group in local.team_idp_groups : "${slug} names ${group}" if !contains(keys(local.idp_group_ids), group)
+    ]
 
     "repository-grants-known-teams" = flatten([
       for name, r in local.repos : [for t in keys(r.access) : "${name} grants ${t}" if !contains(local.team_slugs, t)]
