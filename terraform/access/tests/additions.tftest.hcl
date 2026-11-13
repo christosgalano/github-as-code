@@ -35,9 +35,9 @@ run "add_files_only" {
 
   assert {
     condition = (
-      [for u in github_repository_collaborators.this["acme-data-api"].user : u.username] == ["example-vendor-2"]
+      [for u in github_repository_collaborators.this["acme-data-api"].user : u.username] == ["Example-Vendor-2"]
     )
-    error_message = "the new external collaborator is on the repository they name"
+    error_message = "the new external collaborator is on the repository they name, in the case GitHub keeps"
   }
 
   assert {

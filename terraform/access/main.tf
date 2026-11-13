@@ -81,7 +81,7 @@ resource "github_repository_collaborators" "this" {
     for_each = local.repo_externals[each.key]
 
     content {
-      username   = lower(user.key)
+      username   = user.key
       permission = user.value
     }
   }
