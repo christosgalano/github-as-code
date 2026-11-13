@@ -15,6 +15,7 @@ A file says what it **joins**, so adding something is adding a file and never ed
 | `repos/<name>.yaml` | A repository: owner team, visibility, the teams it grants, properties | [`repo`](../schemas/repo.schema.json) |
 | `externals/<login>.yaml` | Someone outside the organisation: reason, owner, expiry, repositories | [`external`](../schemas/external.schema.json) |
 | `ignored-teams/<slug>.yaml` | A team whose repository grants come from elsewhere (security manager role) | [`ignored-team`](../schemas/ignored-team.schema.json) |
+| `org/organization.yaml` | How people join (files or the identity provider), and the organisation settings and Actions, if managed | [`organization`](../schemas/organization.schema.json) |
 | `org/properties/<name>.yaml` | An organisation custom property | [`org-property`](../schemas/org-property.schema.json) |
 | `org/rulesets/<name>.yaml` | An organisation ruleset | [`org-ruleset`](../schemas/org-ruleset.schema.json) |
 

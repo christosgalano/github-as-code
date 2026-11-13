@@ -5,10 +5,10 @@ GitHub for the organisation (`acme`) as code. Read `README.md` for how it works 
 ## Layout
 
 - `config/` is the only place to edit data: one YAML file per thing, `members/<login>.yaml`, `teams/<slug>.yaml`,
-  `repos/<name>.yaml`, `externals/<login>.yaml`, `ignored-teams/<slug>.yaml`, and the organisation's `org/properties/` and `org/rulesets/`. The
+  `repos/<name>.yaml`, `externals/<login>.yaml`, `ignored-teams/<slug>.yaml`, and the organisation's `org/organization.yaml`, `org/properties/` and `org/rulesets/`. The
   shape of each is a JSON Schema in `schemas/`; `config/README.md` lists them.
 - `terraform/` has the units that read `config/`: `access` (members, teams, repository access, properties; state),
-  `repo-create` (creates repositories that do not exist yet; no state), and `org` (organisation properties and rulesets;
+  `repo-create` (creates repositories that do not exist yet; no state), and `org` (organisation settings, Actions, properties and rulesets;
   state). Each has a `README.md`.
 - `policy/` holds the Rego rules (`github.repository`, `github.team`, `github.access`, `github.ruleset`,
   `github.property`) and their data (`policy/data/legacy.yaml`, `ignores.yaml`). `docs/design/conventions/naming.md` must say what the

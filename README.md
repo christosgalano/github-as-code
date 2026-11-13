@@ -42,18 +42,18 @@ config/         the YAML people edit (the only place to edit data)
   repos/          <name>.yaml    a repository: owner team, visibility, grants, properties
   externals/      <login>.yaml   someone outside the organisation: reason, owner, expiry, repositories
   ignored-teams/  <slug>.yaml    a team whose repository grants come from elsewhere (security manager role)
-  org/            properties/ and rulesets/: the organisation's custom properties and rulesets
+  org/            organization.yaml (membership mode, settings, Actions), properties/ and rulesets/
   templates/      a starting file for each kind to copy and fill in (org/templates/ for the organisation files); nothing reads them
 schemas/        a JSON Schema for each kind of file in config/: the reference for their shape
 terraform/      the roots that read config/
   access/         members, teams, repository access, properties (with state)
   repo-create/    creates repositories that do not exist yet (no state)
-  org/            organisation properties and rulesets (with state)
+  org/            organisation settings, Actions, properties and rulesets (with state)
 policy/         Rego rules and their tests, plus their data (data/: naming word lists, limits, Owners, known debt)
 examples/       valid, invalid and legacy files the policy is tested against
 docs/           operations/ (how to make each change, and the pipeline setup), design/ (the permissions model, lifecycles
                 and naming)
-scripts/        what the checks and the pipeline call
+scripts/        what the checks and the pipeline call, and the adoption tools (export-org.sh, gen-imports.sh)
 .github/
   workflows/      checks.yml (static checks, every pull request) and terraform.yml (plan and apply)
   actions/        the composite actions the workflows use: setup, plan, apply, report, cloud sign-in, App token, linters
@@ -62,7 +62,7 @@ scripts/        what the checks and the pipeline call
 ```
 
 `members/`, `teams/`, `repos/`, `externals/` and `ignored-teams/` start empty: each is filled one file at a time, by pull
-request, starting from `config/templates/`. `config/org/` holds the baseline organisation properties and rulesets. Made-up
+request, starting from `config/templates/`. `config/org/` holds the baseline organisation properties and rulesets, and `organization.yaml`. Made-up
 entries for the tests are in `terraform/*/tests/fixtures/`.
 
 ## The pipeline

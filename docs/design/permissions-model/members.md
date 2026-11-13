@@ -29,3 +29,16 @@ What the pull request, Terraform and GitHub do at each step, including the invit
 GitHub identifies people by login, which can be renamed and is not tied to a person. Two things tie a login to a person: the
 `email` in every member file, and SAML SSO through the enterprise's identity provider, so a person who leaves the company loses
 their session to the organisation even before the file is removed.
+
+## Enterprise Managed Users
+
+On an Enterprise Managed Users organisation the identity provider creates the accounts and owns membership, so
+`config/org/organization.yaml` says `membership: identity-provider`. Then:
+
+- `terraform/access` manages no membership and no team members, so `config/members/` is not applied and can stay empty.
+  The policy no longer checks that an external collaborator's `owner` is a member, since there are no member files to check.
+- A team file names its identity provider group with `idp_group`, and `terraform/access` maps the team to it. A team without
+  one has no members from this repository.
+- Joining and leaving a team, and offboarding, happen in the identity provider. The rest of this page (who is a member, what
+  a member file says) describes the `files` mode.
+- Teams, repository grants, externals and the organisation baseline work as in `files` mode.

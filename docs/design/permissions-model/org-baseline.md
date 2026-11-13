@@ -46,8 +46,15 @@ to one team ([repository access](repository-access.md)) closes the rest.
 
 ## As code
 
-`terraform/org` manages these settings through `github_organization_settings`, next to the rulesets and properties. That
-resource writes every field it knows, so a setting changes only by a pull request whose plan shows that one field.
+The `settings` and `actions` sections of `config/org/organization.yaml` are applied by `terraform/org`
+(`github_organization_settings`, the Actions permissions and the default workflow permissions). A section that is absent is not
+managed. One that is present writes every field, and a field it leaves out takes the provider's default, so a section starts
+from `scripts/export-org.sh` and then changes one field per pull request. The table above is a target to reach in such pull
+requests, not what the commented example applies. Two-factor authentication, SAML SSO and the IP allow list are not in the
+provider's settings resource and stay with an Owner.
 
-If the organisation is on Enterprise Managed Users, the identity provider owns accounts and can own team membership; that
-would change this page and [members](members.md), and an enterprise admin answers it first.
+Destroying either resource resets the organisation (a placeholder billing email; Actions open to every repository and action),
+so both refuse to be destroyed. `terraform/org/settings.tf` says how to stop managing one.
+
+If the organisation is on Enterprise Managed Users, `membership: identity-provider` hands accounts and team membership to the
+identity provider ([members](members.md)).

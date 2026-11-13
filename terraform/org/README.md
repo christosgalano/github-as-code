@@ -1,8 +1,13 @@
 # terraform/org/
 
 Organisation-level settings that repositories inherit instead of each carrying their own: the custom properties
-(`secret_scanning`, `owner_team`, `branch_protection`) and the organisation rulesets. Data is in
-`config/org/properties/<name>.yaml` and `config/org/rulesets/<name>.yaml`.
+(`secret_scanning`, `owner_team`, `branch_protection`), the organisation rulesets, and, when `config/org/organization.yaml`
+has the sections, the organisation settings and Actions permissions (`settings.tf`). Data is in
+`config/org/properties/<name>.yaml`, `config/org/rulesets/<name>.yaml` and `config/org/organization.yaml`.
+
+The settings and Actions resources cannot be destroyed, because destroying them resets the organisation; `settings.tf` says
+how to stop managing one. Import ids: the organisation's numeric id for the settings, its login for the Actions and workflow
+permissions (`scripts/gen-imports.sh org` writes them).
 
 The rulesets are the organisation's branch protection: the baseline branch protection (the default branch of every
 repository) and the required secret scan (repositories whose `secret_scanning` property is true). One is opt-in:

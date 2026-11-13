@@ -29,8 +29,12 @@ Update `docs/design/conventions/naming.md` to match the policy if the naming cha
 
 ## 3. Decide the organisation baseline
 
-`config/org/` is what `terraform/org` applies to every repository:
+`config/org/` is what `terraform/org` applies to the organisation and every repository:
 
+- `organization.yaml`: `membership` is `files` (members and team memberships come from this repository) or
+  `identity-provider` (Enterprise Managed Users: the identity provider owns them, and a team names an `idp_group`). Its
+  `settings` and `actions` sections are commented out, so they are not managed. Turn one on only from the exporter's
+  output (step 5): a field left out takes the provider's default.
 - `properties/`: `secret_scanning`, `owner_team`, `branch_protection`. Delete one only together with the rulesets and repository
   files that use it.
 - `rulesets/branch-protection.yaml`: a pull request with a code owner's approval on every default branch. On an organisation
@@ -56,14 +60,25 @@ Leave `TF_BACKEND` unset for now.
 On an organisation that already has people, teams and repositories, write their files before the first apply. Members and
 team memberships are authoritative, so anything missing from the files is removed.
 
-- Add `config/members/`, `config/teams/`, `config/repos/` and `config/externals/` files from `config/templates/`.
-- Put names that cannot follow the conventions yet in `policy/data/legacy.yaml`. Teams whose grants come from elsewhere,
-  such as a security manager role, go in `config/ignored-teams/`.
+- Export the organisation as it is (read-only, ideally with an Owner's token: with less, the settings, Actions,
+  organisation roles and rulesets are left out):
+
+  ```sh
+  scripts/export-org.sh <org> /tmp/<org>-export
+  ```
+
+  It writes `config/`, `policy/data/legacy.yaml` (names that break the conventions) and `policy/data/owners.yaml`, and
+  `REPORT.md`: what needs a person to decide (repositories with no owner team, empty teams, externals without a reason, owner
+  and expiry, members granted a repository directly, rulesets it could not convert) and what the first apply would change.
+- Read the report, copy the files over this repository's, and settle each item in the files. `task check` passes once
+  they are settled.
 - Generate import blocks so that the first apply adopts what exists instead of recreating it:
   - `scripts/gen-imports.sh access <org> > terraform/access/imports.tf`
   - `scripts/gen-imports.sh org <org> > terraform/org/imports.tf`
 
-  Remove them in the next pull request.
+  Remove them in the next pull request. To see the result before any backend exists, run `terraform init -backend=false`
+  and `GITHUB_TOKEN=$(gh auth token) terraform plan -var organization=<org>` in `terraform/access`: it reads the
+  organisation and changes nothing.
 
 A new, empty organisation skips this step.
 
