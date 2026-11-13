@@ -1,0 +1,27 @@
+name: "Terraform: Gate"
+description: >-
+  One stable check for a set of jobs, for a ruleset or branch protection to require. Run it in a job with `if: always()` and
+  `needs: [...]`, and pass each job's result. It fails when a job it waited for failed, was cancelled or has no result,
+  and lists every job's result in the job summary. A matrix creates one job per directory, so their names change
+  with the pull request; the gate's name does not. The results are a short list, not the whole needs context, which can
+  grow past the size GitHub allows for one value in a large pull request.
+inputs:
+  results:
+    description: >-
+      One job=result per line, for example plan=<the result of the plan job>, built from the needs context in the caller
+      (see the templates). A result is success, failure, cancelled or skipped.
+    required: true
+  allow-skipped:
+    description: >-
+      Treat a skipped job as fine (true, default). A job is skipped when its if is false or its matrix is empty,
+      for example nothing to plan. false fails on any skipped job.
+    required: false
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        RESULTS: ${{ inputs.results }}
+        ALLOW_SKIPPED: ${{ inputs.allow-skipped }}
+      run: '"$GITHUB_ACTION_PATH/gate.sh"'

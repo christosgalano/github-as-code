@@ -1,0 +1,4 @@
+# expect: $.visibility: 'secret' is not one of
+name: acme-frontend
+team: acme-web-developers
+visibility: secret

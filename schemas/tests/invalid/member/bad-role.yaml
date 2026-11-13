@@ -1,0 +1,3 @@
+# expect: $.role: 'owner' is not one of
+login: example-dev
+role: owner

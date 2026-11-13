@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Repository",
+  "description": "A repository, its owner team, and what it grants. The file name is the repository name.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "team",
+    "visibility"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Equals the file name."
+    },
+    "description": {
+      "type": "string"
+    },
+    "team": {
+      "type": "string",
+      "description": "The owner team; it must also be in access."
+    },
+    "visibility": {
+      "enum": [
+        "private",
+        "internal",
+        "public"
+      ],
+      "description": "public needs an exception."
+    },
+    "exception": {
+      "type": "string",
+      "description": "Why a rule does not apply: a reason, not a flag."
+    },
+    "access": {
+      "type": "object",
+      "description": "Team slug to permission.",
+      "additionalProperties": {
+        "enum": [
+          "pull",
+          "triage",
+          "push",
+          "maintain",
+          "admin"
+        ]
+      }
+    },
+    "properties": {
+      "type": "object",
+      "description": "Custom properties (a text or a true/false value); the organisation defines which exist.",
+      "additionalProperties": {
+        "type": [
+          "string",
+          "boolean"
+        ]
+      }
+    },
+    "settings": {
+      "type": "object",
+      "description": "Overrides of the defaults of a new repository; needs an exception.",
+      "additionalProperties": false,
+      "properties": {
+        "has_issues": {
+          "type": "boolean"
+        },
+        "has_wiki": {
+          "type": "boolean"
+        },
+        "has_projects": {
+          "type": "boolean"
+        },
+        "has_discussions": {
+          "type": "boolean"
+        },
+        "delete_branch_on_merge": {
+          "type": "boolean"
+        },
+        "allow_merge_commit": {
+          "type": "boolean"
+        },
+        "allow_forking": {
+          "type": "boolean"
+        },
+        "allow_squash_merge": {
+          "type": "boolean"
+        },
+        "allow_rebase_merge": {
+          "type": "boolean"
+        },
+        "allow_auto_merge": {
+          "type": "boolean"
+        },
+        "allow_update_branch": {
+          "type": "boolean"
+        },
+        "squash_merge_commit_title": {
+          "enum": [
+            "PR_TITLE",
+            "COMMIT_OR_PR_TITLE"
+          ]
+        },
+        "squash_merge_commit_message": {
+          "enum": [
+            "PR_BODY",
+            "COMMIT_MESSAGES",
+            "BLANK"
+          ]
+        },
+        "vulnerability_alerts": {
+          "type": "boolean"
+        },
+        "web_commit_signoff_required": {
+          "type": "boolean"
+        },
+        "secret_scanning": {
+          "type": "boolean"
+        },
+        "push_protection": {
+          "type": "boolean"
+        },
+        "actions_enabled": {
+          "type": "boolean"
+        },
+        "actions_allowed": {
+          "enum": [
+            "all",
+            "local_only",
+            "selected"
+          ]
+        },
+        "actions_github_owned": {
+          "type": "boolean"
+        },
+        "actions_verified": {
+          "type": "boolean"
+        },
+        "actions_patterns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "topics": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

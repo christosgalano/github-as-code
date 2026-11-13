@@ -1,0 +1,4 @@
+# expect: $.type: 'multi_select' is not one of
+type: multi_select
+allowed_values:
+  - a

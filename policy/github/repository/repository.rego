@@ -1,0 +1,170 @@
+# METADATA
+# scope: package
+# description: |
+#  Naming and baseline rules for a repository entry. Input is one file from config/repos/, for example:
+#    name: shop-frontend
+#    team: web-frontend-developers
+#    visibility: private
+# entrypoint: true
+package github.repository
+
+# A name is lowercase kebab-case with at least two parts.
+name_pattern := `^[a-z][a-z0-9]*(-[a-z0-9]+)+$`
+
+max_name_length := 50
+
+# What a legacy name is still made of: letters and digits, single hyphens or underscores between them, at most GitHub's
+# 100 characters. Loose enough for every existing repository. Any other name follows name_pattern
+# and max_name_length, which are stricter.
+name_characters := `^[A-Za-z0-9]+([_-][A-Za-z0-9]+)*$`
+
+max_github_name_length := 100
+
+# Names that predate the convention. They skip the naming rules, are reported as a warning, and the list
+# only ever shrinks. Loaded as data (data.legacy.repositories); empty means nothing is exempt.
+default legacy_names := []
+
+legacy_names := data.legacy.repositories
+
+is_legacy if input.name in legacy_names
+
+# An exception is only a reason when it is a string; the lookup avoids Rego treating a missing field as undefined.
+has_exception if is_string(object.get(input, "exception", null))
+
+# The last part of a name says what the repository is. Advisory: many existing names use others.
+workload_types := {
+	"api", "app", "backend", "cms", "e2e", "frontend", "game", "infra",
+	"lib", "scripts", "service", "site", "tool", "tools",
+}
+
+# METADATA
+# title: Names are lowercase kebab-case with at least two parts.
+# description: Use lowercase letters, digits, and hyphens, start with a letter, and have at least two parts, for example shop-frontend.
+naming_violation contains msg if {
+	not regex.match(name_pattern, input.name)
+	msg := sprintf("repository %q: use lowercase kebab-case with at least two parts, for example shop-frontend", [input.name])
+}
+
+# METADATA
+# title: Names have a maximum length.
+# description: A name is at most 50 characters.
+naming_violation contains msg if {
+	count(input.name) > max_name_length
+	msg := sprintf("repository %q: the name is longer than %d characters", [input.name, max_name_length])
+}
+
+# METADATA
+# title: A repository needs a name, a team, and a visibility.
+# description: The entry must set name, team, and visibility.
+deny contains msg if {
+	some field in ["name", "team", "visibility"]
+	not input[field]
+	msg := sprintf("repository entry: %q is required", [field])
+}
+
+# METADATA
+# title: Naming rules apply unless the name is on the legacy list.
+# description: The violations of the naming rules block the entry, except for a legacy name.
+deny contains msg if {
+	not is_legacy
+	some msg in naming_violation
+}
+
+# METADATA
+# title: A legacy name still uses only letters, digits, hyphens and underscores.
+# description: The legacy list exempts a name from the naming rules, not from these characters or GitHub's length limit. A hyphen or underscore sits between letters or digits, never at an end or twice in a row; no dots.
+deny contains msg if {
+	is_legacy
+	is_string(input.name)
+	not regex.match(name_characters, input.name)
+	msg := sprintf("repository %q: use only letters, digits, and a single - or _ between them", [input.name])
+}
+
+deny contains msg if {
+	is_legacy
+	is_string(input.name)
+	count(input.name) > max_github_name_length
+	msg := sprintf("repository %q: GitHub allows at most %d characters", [input.name, max_github_name_length])
+}
+
+# METADATA
+# title: An exception says why.
+# description: An exception is a non-empty reason, not a flag.
+deny contains msg if {
+	object.get(input, "exception", null) != null
+	not is_string(input.exception)
+	msg := sprintf("repository %q: the exception must be a reason, not %v", [input.name, input.exception])
+}
+
+deny contains msg if {
+	is_string(input.exception)
+	trim_space(input.exception) == ""
+	msg := sprintf("repository %q: the exception is empty; say why", [input.name])
+}
+
+# METADATA
+# title: Visibility is private or internal.
+# description: A public repository needs an exception with a reason.
+deny contains msg if {
+	not input.visibility in {"private", "internal"}
+	not has_exception
+	msg := sprintf("repository %q: visibility %q needs an exception with a reason", [input.name, input.visibility])
+}
+
+# METADATA
+# title: A setting that overrides a default says why.
+# description: A repository file may override the creation defaults under settings, for example turn off push protection. Each override needs an exception with a reason. Topics are not an override.
+deny contains msg if {
+	some key, _ in object.get(input, "settings", {})
+	key != "topics"
+	not has_exception
+	msg := sprintf("repository %q: settings.%s overrides a default and needs an exception with a reason", [input.name, key])
+}
+
+# METADATA
+# title: A legacy name is exempt from the naming rules.
+# description: Advisory. Rename the repository when you can, then remove it from the legacy list.
+warn contains msg if {
+	is_legacy
+	count(naming_violation) > 0
+	msg := sprintf("repository %q: legacy name, exempt from the naming rules; rename it when you can", [input.name])
+}
+
+# METADATA
+# title: A legacy name that follows the rules comes off the list.
+# description: Advisory. The legacy list only shrinks, so a name that now passes is removed from it.
+warn contains msg if {
+	is_legacy
+	count(naming_violation) == 0
+	msg := sprintf("repository %q: follows the naming rules, so remove it from the legacy list", [input.name])
+}
+
+# METADATA
+# title: The secret scan is on.
+# description: Advisory. The secret scan runs where secret_scanning is true. terraform/repo-create requires it on a new repository; existing ones are onboarded one by one.
+warn contains msg if {
+	object.get(object.get(input, "properties", {}), "secret_scanning", null) != true
+	msg := sprintf("repository %q: secret_scanning is not true, so the organisation's secret scan does not run on it", [input.name])
+}
+
+# METADATA
+# title: A repository has a description.
+# description: Advisory. Only a quarter of the existing repositories have one, so say what the repository is for.
+warn contains msg if {
+	trim_space(object.get(input, "description", "")) == ""
+	msg := sprintf("repository %q: add a description, the README shows it", [input.name])
+}
+
+# METADATA
+# title: The last part of a name says what the repository is.
+# description: Advisory. Prefer one of the workload types, for example frontend or backend, not fe or be.
+warn contains msg if {
+	regex.match(name_pattern, input.name)
+	not workload(input.name) in workload_types
+	msg := sprintf("repository %q: the last part %q is not a usual workload type (%s)", [input.name, workload(input.name), concat(", ", sort(workload_types))])
+}
+
+# METADATA
+# title: The last part of a name.
+# description: What kind of workload the repository is.
+workload(name) := regex.split(`-`, name)[count(regex.split(`-`, name)) - 1]

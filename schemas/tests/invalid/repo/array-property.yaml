@@ -1,0 +1,8 @@
+# expect: $.properties.tags:
+name: acme-frontend
+team: acme-web-developers
+visibility: private
+properties:
+  tags:
+    - a
+    - b

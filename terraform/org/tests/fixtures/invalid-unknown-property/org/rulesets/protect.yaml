@@ -1,0 +1,8 @@
+name: protect
+enforcement: active
+repositories:
+  property:
+    name: branch_protectionn
+    values: [standard]
+rules:
+  deletion: true

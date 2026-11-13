@@ -1,0 +1,9 @@
+# yaml-language-server: $schema=../../schemas/member.schema.json
+# Copy to config/members/<login>.yaml. The file name is the GitHub login.
+login: <login>
+role: member                     # member; admin makes an organisation Owner and needs the login in policy/data/owners.yaml
+email: <name>@<company-domain>
+type: employee                   # employee or contractor
+company: <company>
+teams:                           # team slug: member or maintainer
+  <team-slug>: member

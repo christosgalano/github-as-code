@@ -1,0 +1,18 @@
+# terraform/org/
+
+Organisation-level settings that repositories inherit instead of each carrying their own: the custom properties
+(`secret_scanning`, `owner_team`, `branch_protection`) and the organisation rulesets. Data is in
+`config/org/properties/<name>.yaml` and `config/org/rulesets/<name>.yaml`.
+
+The rulesets are the organisation's branch protection: the baseline branch protection (the default branch of every
+repository) and the required secret scan (repositories whose `secret_scanning` property is true). One is opt-in:
+`branch-protection-strict`, which a repository joins by the `branch_protection` property. Reading a ruleset's conditions and bypass
+actors needs organisation administration. A ruleset is adopted with an import, its bypass actors already in the file, because
+applying over an existing ruleset replaces them.
+
+A ruleset reaches repositories by `all` (with `exclude`), by `names` (patterns such as `devops-*`), or by a `property` value.
+Accounts that may bypass it are named by GitHub App slug (`app:`) or team slug (`team:`) and looked up for their id.
+
+Own state key, `org.tfstate`. It runs as the pipeline App, with a token that asks for organisation administration and
+organisation custom properties only, and plans on `main`, not on a pull request: GitHub has no read level for rulesets, so
+its plan needs a token that could write ([pipeline setup](../../docs/operations/pipeline.md)).

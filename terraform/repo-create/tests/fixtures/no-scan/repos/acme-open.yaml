@@ -1,0 +1,5 @@
+name: acme-open
+team: acme-web-developers
+visibility: private
+access:
+  acme-web-developers: push

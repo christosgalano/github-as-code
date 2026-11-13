@@ -1,0 +1,4 @@
+# expect: $.notifications: 'sometimes' is not one of
+slug: acme-web-developers
+name: Acme Web Developers
+notifications: sometimes

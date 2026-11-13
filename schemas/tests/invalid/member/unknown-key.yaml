@@ -1,0 +1,5 @@
+# expect: Additional properties are not allowed ('team' was unexpected)
+login: example-dev
+role: member
+team:
+  acme-web-developers: member

@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=../../../schemas/org-ruleset.schema.json
+# Opt-in, for repositories that change infrastructure or access: two approvals, the last pusher cannot approve, and
+# conversations resolved, on top of the baseline. A repository joins by branch_protection: strict, not by a ruleset of its
+# own.
+name: branch-protection-strict
+enforcement: active
+target: branch
+branches:
+  - ~DEFAULT_BRANCH
+repositories:
+  property:
+    name: branch_protection
+    values:
+      - strict
+rules:
+  deletion: true
+  non_fast_forward: true
+  pull_request:
+    approvals: 2
+    dismiss_stale_reviews: true
+    code_owner_review: true
+    last_push_approval: true
+    thread_resolution: true

@@ -1,0 +1,7 @@
+login: example-vendor-1
+company: Vendor Ltd
+reason: Contract work
+owner: example-nobody
+expires: 2099-12-31
+repos:
+  acme-frontend: push

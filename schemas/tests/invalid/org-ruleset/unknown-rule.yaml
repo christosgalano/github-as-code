@@ -1,0 +1,7 @@
+# expect: Additional properties are not allowed ('force_push' was unexpected)
+name: Unknown rule
+enforcement: active
+repositories:
+  all: true
+rules:
+  force_push: true

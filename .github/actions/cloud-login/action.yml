@@ -1,0 +1,61 @@
+name: "Cloud: Sign in with OIDC"
+description: >-
+  Signs the job in to the cloud that holds the Terraform state, with GitHub's OIDC token: no stored cloud secret. aws
+  assumes a role (configure-aws-credentials); azure signs in an Entra ID app or managed identity (azure/login, for the
+  az CLI that stores and fetches plans) and sets the ARM_* variables the azurerm backend reads. none does nothing, for
+  a job without state. The job needs id-token: write. Which role or identity is used comes from the GitHub environment
+  the job runs in, so a plan job and an apply job get different rights with the same variable names.
+inputs:
+  cloud:
+    description: aws, azure or none.
+    required: true
+  aws-role-arn:
+    description: (aws) ARN of the role to assume.
+    required: false
+    default: ''
+  aws-region:
+    description: (aws) Region of the STS endpoint and the default region.
+    required: false
+    default: ''
+  azure-client-id:
+    description: >-
+      (azure) Client ID of the app registration or user-assigned managed identity with a federated credential for this
+      repository.
+    required: false
+    default: ''
+  azure-tenant-id:
+    description: (azure) Tenant ID.
+    required: false
+    default: ''
+  azure-subscription-id:
+    description: (azure) Subscription ID. Empty signs in without a subscription (enough for blob access with Entra ID).
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        CLOUD: ${{ inputs.cloud }}
+        AWS_ROLE_ARN: ${{ inputs.aws-role-arn }}
+        AWS_REGION_IN: ${{ inputs.aws-region }}
+        AZURE_CLIENT_ID: ${{ inputs.azure-client-id }}
+        AZURE_TENANT_ID: ${{ inputs.azure-tenant-id }}
+        AZURE_SUBSCRIPTION_ID: ${{ inputs.azure-subscription-id }}
+      run: '"$GITHUB_ACTION_PATH/check.sh"'
+
+    - if: inputs.cloud == 'aws'
+      uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c # v6.2.3
+      with:
+        role-to-assume: ${{ inputs.aws-role-arn }}
+        aws-region: ${{ inputs.aws-region }}
+        role-session-name: gh-${{ github.run_id }}-${{ github.run_attempt }}
+        mask-aws-account-id: true
+
+    - if: inputs.cloud == 'azure'
+      uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+      with:
+        client-id: ${{ inputs.azure-client-id }}
+        tenant-id: ${{ inputs.azure-tenant-id }}
+        subscription-id: ${{ inputs.azure-subscription-id }}
+        allow-no-subscriptions: ${{ inputs.azure-subscription-id == '' }}

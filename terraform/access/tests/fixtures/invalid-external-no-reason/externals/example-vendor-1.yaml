@@ -1,0 +1,6 @@
+login: example-vendor-1
+company: Vendor Ltd
+owner: example-lead
+expires: 2099-12-31
+repos:
+  acme-frontend: push

@@ -1,0 +1,8 @@
+name: protect
+enforcement: active
+repositories:
+  all: true
+bypass:
+  - team: devops
+rules:
+  deletion: true

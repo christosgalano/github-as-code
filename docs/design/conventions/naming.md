@@ -1,0 +1,57 @@
+# Naming conventions
+
+The rules are written as policy in `policy/github/` and enforced by the pull request check, so this page and
+the policy must say the same thing.
+
+## Repositories
+
+`<product>-<workload>[-<qualifier>]`, for example `shop-frontend` or `shop-frontend-e2e`.
+
+- Lowercase letters, digits, and hyphens. Start with a letter. At least two parts. At most 50 characters.
+- The first part is the product, brand, or domain.
+- The last part says what the workload is. Prefer `frontend`, `backend`, `api`, `app`, `cms`, `e2e`,
+  `game`, `infra`, `lib`, `scripts`, `service`, `site`, `tool`, `tools`. This is advisory: it warns and does not
+  block, so an unusual workload is possible, but prefer the list over abbreviations (`fe`, `be`, `react`).
+- `devops-` marks a platform repository that the devops team owns (`devops-github-as-code`, `devops-workflows`). It is a convention only: the policy does not check the ending (a `-repo` suffix is common but not required), and who may create one is not enforced.
+- Visibility is `private` or `internal`. `public` needs an exception with a reason.
+- The default branch is `main`, from the initial commit. A repository file cannot choose another one.
+
+## Teams
+
+`<domain>-<role>`, for example `web-frontend-developers`.
+
+- Same character rules as repositories, at least two parts.
+- The last part is one of: `admins`, `approvers`, `developers`, `engineers`, `leads`, `maintainers`,
+  `qa`, `readonly`, `release`, `reviewers`.
+- The slug is what GitHub makes of the name (lowercase, other characters become hyphens), so the name and the slug cannot disagree.
+- A team is never created empty: some member file must name it (`team-has-members`).
+- A team is named for what its members do, not for a person or a single repository.
+
+## Custom properties on every repository
+
+- `owner_team`: the team that answers for the repository.
+- `secret_scanning`: whether the organisation's pull request secret check runs.
+- `branch_protection`: `standard` or `strict`; strict adds two approvals and more.
+
+## Adopted names
+
+Every name starts out following the rules. When a repository or team made outside this repository is
+adopted and its name cannot be changed cheaply, `policy/data/legacy.yaml` lists it (repositories and
+teams). The list starts empty and only ever shrinks:
+
+- A name on the list skips the naming rules and shows up as a warning, so it is not forgotten.
+- A name on the list that already follows the rules gets a warning asking to remove it.
+- The list does not exempt anything else: a missing team, an empty team, or a public repository
+  without an exception still fails.
+- A name on the list still uses only letters, digits, and a single `-` or `_` between them (teams in
+  lowercase), and a repository name stays within GitHub's 100 characters. It is loose enough for most
+  adopted names and stops a name with a dot, a space or a doubled `-` from being added to the list.
+- A new name never goes on the list. The policy applies to every new and every changed entry from day one.
+
+An entry is added only in the pull request that brings an adopted repository or team under management,
+and is reviewed by the code owners like any rule change.
+
+## Where it is checked
+
+`policy/github/repository/` and `policy/github/team/`, run with `conftest` on the pull request that adds
+or changes the entry. See `policy/README.md`.

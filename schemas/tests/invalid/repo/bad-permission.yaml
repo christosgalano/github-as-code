@@ -1,0 +1,6 @@
+# expect: 'write' is not one of
+name: acme-frontend
+team: acme-web-developers
+visibility: private
+access:
+  acme-web-developers: write

@@ -1,0 +1,4 @@
+# expect: Additional properties are not allowed ('descripton' was unexpected)
+slug: acme-web-developers
+name: Acme Web Developers
+descripton: A typo

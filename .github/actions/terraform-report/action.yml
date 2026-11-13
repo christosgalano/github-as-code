@@ -1,0 +1,64 @@
+name: "Terraform: Report"
+description: >-
+  Renders a Terraform plan or apply log as Markdown (summary line, the command, a one-line-per-resource diff, the
+  full output when it adds something) and publishes it to the job summary and, on pull requests, as a sticky
+  comment. Both use the same rendering. The terraform-plan and terraform-apply actions already call this; use it
+  directly only with your own plan or apply step. Needs pull-requests: write to comment.
+inputs:
+  environment:
+    description: Name shown in the heading and used to find the sticky comment (one comment per environment and phase).
+    required: true
+  phase:
+    description: plan or apply.
+    required: true
+  command:
+    description: The Terraform command that produced the log, shown verbatim.
+    required: true
+  log-path:
+    description: ANSI-stripped Terraform output of this phase.
+    required: true
+  outcome:
+    description: Outcome of the step that ran Terraform (success or failure).
+    required: true
+  exit-code:
+    description: Exit code of Terraform.
+    required: true
+  extra-markdown-path:
+    description: Optional Markdown file appended to the report (for example a trivy section).
+    required: false
+    default: ''
+  comment:
+    description: Post the sticky pull request comment (only runs on pull_request events). false keeps the job summary only.
+    required: false
+    default: 'true'
+outputs:
+  report-path:
+    description: The whole report (also appended to the job summary).
+    value: ${{ steps.render.outputs.report-path }}
+  comment-path:
+    description: The report capped for a pull request comment.
+    value: ${{ steps.render.outputs.comment-path }}
+runs:
+  using: composite
+  steps:
+    - id: render
+      shell: bash
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+        PHASE: ${{ inputs.phase }}
+        TF_COMMAND: ${{ inputs.command }}
+        LOG_PATH: ${{ inputs.log-path }}
+        OUTCOME: ${{ inputs.outcome }}
+        EXIT_CODE: ${{ inputs.exit-code }}
+        EXTRA_MARKDOWN_PATH: ${{ inputs.extra-markdown-path }}
+      run: '"$GITHUB_ACTION_PATH/render-report.sh"'
+
+    - name: Sticky pull request comment
+      if: github.event_name == 'pull_request' && inputs.comment == 'true'
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        COMMENT_PATH: ${{ steps.render.outputs.comment-path }}
+        MARKER: "<!-- terraform-report:${{ inputs.environment }}:${{ inputs.phase }} -->"
+      with:
+        script: await require(`${process.env.ACTION_PATH}/post-comment.js`)({ github, context, core })

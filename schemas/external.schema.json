@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "External collaborator",
+  "description": "Someone outside the organisation. The file name is the GitHub login.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "login",
+    "repos"
+  ],
+  "properties": {
+    "login": {
+      "type": "string"
+    },
+    "company": {
+      "type": "string"
+    },
+    "reason": {
+      "type": "string",
+      "description": "Why they need access."
+    },
+    "owner": {
+      "type": "string",
+      "description": "A member who answers for the access."
+    },
+    "expires": {
+      "type": "string",
+      "description": "The date the access ends (YYYY-MM-DD).",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    },
+    "repos": {
+      "type": "object",
+      "description": "Repository to permission. The policy refuses admin.",
+      "additionalProperties": {
+        "enum": [
+          "pull",
+          "triage",
+          "push",
+          "maintain",
+          "admin"
+        ]
+      }
+    }
+  }
+}

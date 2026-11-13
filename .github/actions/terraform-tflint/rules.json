@@ -1,0 +1,70 @@
+{
+  "terraform_required_version": {
+    "why": "Without a version constraint, any Terraform version can run this code, including one that does not support it or that behaves differently.",
+    "fix": "Add `required_version = \">= 1.9\"` (the lowest version you test with) to the `terraform` block."
+  },
+  "terraform_required_providers": {
+    "why": "Without a source and a version constraint, `terraform init` takes the newest provider release. A new major version can break the code or change what it creates, with no change in the code.",
+    "fix": "Declare the provider in `required_providers` with `source` and `version`, for example `version = \">= 5.0\"`."
+  },
+  "terraform_unused_declarations": {
+    "why": "A variable, local value or data source that nothing uses is dead code. An unused variable in a module also misleads callers: they set a value that has no effect.",
+    "fix": "Remove it, or use it. Removing a module variable breaks callers that still pass it, so check them first."
+  },
+  "terraform_unused_required_providers": {
+    "why": "A provider listed in `required_providers` that no resource or data source uses is still downloaded, and it pins a version nobody needs.",
+    "fix": "Remove the provider from `required_providers`."
+  },
+  "terraform_typed_variables": {
+    "why": "A variable without a type accepts any value, so a wrong value fails late inside the plan instead of at the input.",
+    "fix": "Add `type = string` (or the right type) to the variable."
+  },
+  "terraform_documented_variables": {
+    "why": "Callers read the description to know what to set, and terraform-docs builds the README from it.",
+    "fix": "Add a `description` to the variable."
+  },
+  "terraform_documented_outputs": {
+    "why": "Callers read the description to know what an output holds, and terraform-docs builds the README from it.",
+    "fix": "Add a `description` to the output."
+  },
+  "terraform_naming_convention": {
+    "why": "One naming style (snake_case) makes resources easy to find and review.",
+    "fix": "Rename it. For a resource that already exists, add a `moved` block, or Terraform plans to destroy and create it."
+  },
+  "terraform_module_pinned_source": {
+    "why": "A module source without a pinned ref follows the default branch, so the module can change under you between two runs.",
+    "fix": "Pin the source to a tag or a commit, for example `?ref=v1.2.3`."
+  },
+  "terraform_module_version": {
+    "why": "A registry module without a version always takes the newest release.",
+    "fix": "Set `version` on the module block."
+  },
+  "terraform_deprecated_interpolation": {
+    "why": "`\"${var.x}\"` is the Terraform 0.11 style. Since 0.12 the reference stands on its own.",
+    "fix": "Write `var.x` without the quotes and `${ }`."
+  },
+  "terraform_deprecated_index": {
+    "why": "The `list.0` index syntax is deprecated.",
+    "fix": "Write `list[0]`."
+  },
+  "terraform_deprecated_lookup": {
+    "why": "`lookup(map, key)` without a default is deprecated.",
+    "fix": "Write `map[key]`."
+  },
+  "terraform_comment_syntax": {
+    "why": "`//` and `/* */` comments are not the style Terraform formats and documents; one style keeps diffs quiet.",
+    "fix": "Use `#` comments."
+  },
+  "terraform_empty_list_equality": {
+    "why": "Comparing a list with `[]` does not do what it reads like when the list holds unknown values.",
+    "fix": "Compare `length(list) == 0` instead."
+  },
+  "terraform_standard_module_structure": {
+    "why": "A module with `main.tf`, `variables.tf` and `outputs.tf` is easy to read: people know where to look.",
+    "fix": "Add the missing standard files (they can be empty if the module has no variables or outputs)."
+  },
+  "terraform_workspace_remote": {
+    "why": "`terraform.workspace` does not behave as expected with a remote backend.",
+    "fix": "Name the environment through a variable instead."
+  }
+}

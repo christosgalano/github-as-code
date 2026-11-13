@@ -1,0 +1,83 @@
+name: "Policy: conftest"
+description: >-
+  Installs a pinned conftest (release download verified against a checksum; there is no maintained vendor action) and
+  runs conftest test over files you name: YAML or JSON configuration, HCL, or the JSON of a Terraform plan
+  (terraform-plan with plan-json: 'true'). The policy and its data belong to the calling repository. When this judges
+  a pull request, take the policy from a checkout of the base branch, so the change cannot weaken the rule that checks
+  it. Failures and warnings become annotations and a section in the job summary. Policy unit tests and lint are a
+  separate concern: use open-policy-agent/setup-opa and setup-regal for those.
+inputs:
+  version:
+    description: conftest version, pinned (for example v0.71.1).
+    required: true
+  sha256:
+    description: Checksum of the conftest archive for the runner (Linux_x86_64 and so on). Empty uses the release's checksums.txt.
+    required: false
+    default: ''
+  path:
+    description: Files or directories to test, one per line (for example config/repos, or the path of a plan JSON).
+    required: true
+  policy:
+    description: Directory of the Rego policy.
+    required: false
+    default: policy
+  namespace:
+    description: Rego namespace (package) to evaluate. Empty evaluates all of them.
+    required: false
+    default: ''
+  data:
+    description: Data files or directories passed with --data, one per line.
+    required: false
+    default: ''
+  combine:
+    description: Evaluate all files together as one input (--combine), for rules that look across files.
+    required: false
+    default: 'false'
+  fail-on-warn:
+    description: Treat warnings as failures.
+    required: false
+    default: 'false'
+  extra-args:
+    description: More conftest test arguments, split on spaces (for example --parser yaml or --ignore <regex>).
+    required: false
+    default: ''
+  label:
+    description: Heading of the summary section. Default the first path.
+    required: false
+    default: ''
+  working-directory:
+    description: Directory the paths, policy and data are relative to.
+    required: false
+    default: .
+outputs:
+  failures:
+    description: Number of failures.
+    value: ${{ steps.run.outputs.failures }}
+  warnings:
+    description: Number of warnings.
+    value: ${{ steps.run.outputs.warnings }}
+  report-path:
+    description: Markdown report of the run.
+    value: ${{ steps.run.outputs.report-path }}
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        SHA256: ${{ inputs.sha256 }}
+      run: '"$GITHUB_ACTION_PATH/install.sh"'
+
+    - id: run
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        TEST_PATHS: ${{ inputs.path }}
+        POLICY: ${{ inputs.policy }}
+        NAMESPACE: ${{ inputs.namespace }}
+        DATA: ${{ inputs.data }}
+        COMBINE: ${{ inputs.combine }}
+        FAIL_ON_WARN: ${{ inputs.fail-on-warn }}
+        EXTRA_ARGS: ${{ inputs.extra-args }}
+        LABEL: ${{ inputs.label }}
+      run: '"$GITHUB_ACTION_PATH/run.sh"'

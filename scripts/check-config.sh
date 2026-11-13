@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Runs the policy over the real files in config/: each file against its own rules, then the access files together. The shape of
+# each file (JSON Schema) is checked by the pre-commit hooks. Needs conftest. A directory with no files yet is skipped.
+# Usage: scripts/check-config.sh [data-dir]   (data-dir holds legacy.yaml and ignores.yaml; default policy/data)
+# The limits (limits.yaml) come from policy/data unless data-dir has its own.
+set -euo pipefail
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+data="${1:-policy/data}"
+data_args=(--data "$data")
+[ -f "${data}/limits.yaml" ] || data_args+=(--data policy/data/limits.yaml)
+status=0
+checked=0
+
+single() { # directory, namespace
+  [ -d "config/$1" ] && ls "config/$1"/*.yaml >/dev/null 2>&1 || return 0
+  checked=1
+  conftest test "config/$1" --policy policy "${data_args[@]}" --namespace "$2" || status=1
+}
+
+single repos github.repository
+single teams github.team
+single org/rulesets github.ruleset
+single org/properties github.property
+
+dirs=()
+for d in members teams repos externals ignored-teams; do
+  if [ -d "config/$d" ] && ls "config/$d"/*.yaml >/dev/null 2>&1; then dirs+=("config/$d"); fi
+done
+if [ "${#dirs[@]}" -gt 0 ]; then
+  checked=1
+  conftest test --combine "${dirs[@]}" --policy policy "${data_args[@]}" --namespace github.access || status=1
+fi
+
+[ "$checked" -eq 0 ] && echo "config/ has no entries yet, nothing to check"
+exit "$status"

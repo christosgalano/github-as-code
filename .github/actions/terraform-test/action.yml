@@ -1,0 +1,26 @@
+name: "Terraform: Test"
+description: >-
+  Runs terraform test (init -backend=false first) in a module or root directory and reports the result in the job
+  summary. Tests that use command = plan with mocked providers need no credentials and create nothing. Install
+  Terraform first with terraform-setup (init: false). Terraform 1.7 or later is needed for mock_provider.
+inputs:
+  working-directory:
+    description: Directory that holds the tests (for a module, the module directory).
+    required: true
+  filter:
+    description: Test files to run, one per line, relative to the working directory. Empty runs all of them.
+    required: false
+    default: ''
+  verbose:
+    description: Print the plan or state of each run block (terraform test -verbose).
+    required: false
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        FILTER: ${{ inputs.filter }}
+        VERBOSE: ${{ inputs.verbose }}
+      run: '"$GITHUB_ACTION_PATH/test.sh"'

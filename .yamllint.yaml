@@ -1,0 +1,12 @@
+extends: default
+
+rules:
+  document-start: disable     # files do not start with ---
+  line-length:
+    max: 140
+    allow-non-breakable-inline-mappings: true
+  comments:
+    min-spaces-from-content: 1  # `uses: owner/action@<sha> # vX.Y.Z`
+  truthy:
+    allowed-values: ["true", "false"]
+    check-keys: false

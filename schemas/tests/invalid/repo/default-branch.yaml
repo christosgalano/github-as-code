@@ -1,0 +1,7 @@
+# expect: default_branch
+name: acme-api
+team: acme-web-developers
+visibility: private
+exception: the team wants another default branch
+settings:
+  default_branch: develop

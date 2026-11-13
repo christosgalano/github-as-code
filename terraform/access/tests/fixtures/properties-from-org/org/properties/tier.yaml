@@ -1,0 +1,5 @@
+type: single_select
+required: false
+allowed_values:
+  - gold
+  - silver

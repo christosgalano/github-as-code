@@ -1,0 +1,43 @@
+# Runs on every commit that touches a matching file (pre-commit install), and on the pull request with
+# `pre-commit run --all-files`. One schema hook per kind of file: the path says which schema a file must match.
+repos:
+  - repo: https://github.com/adrienverge/yamllint
+    rev: cba56bcde1fdd01c1deb3f945e69764c291a6530  # frozen: v1.38.0
+    hooks:
+      - id: yamllint
+        args: ["-c", ".yamllint.yaml"]
+
+  - repo: https://github.com/python-jsonschema/check-jsonschema
+    rev: 39478bf2c099a58683d3f1aedf675105318b078d  # frozen: 0.39.0
+    hooks:
+      - id: check-metaschema
+        name: the schemas are valid JSON Schemas
+        files: ^schemas/[^/]+\.schema\.json$
+      - id: check-jsonschema
+        name: member shape
+        files: ^config/(members/.+|templates/member)\.yaml$
+        args: ["--schemafile", "schemas/member.schema.json"]
+      - id: check-jsonschema
+        name: team shape
+        files: ^config/(teams/.+|templates/team)\.yaml$
+        args: ["--schemafile", "schemas/team.schema.json"]
+      - id: check-jsonschema
+        name: repo shape
+        files: ^config/(repos/.+|templates/repo)\.yaml$
+        args: ["--schemafile", "schemas/repo.schema.json"]
+      - id: check-jsonschema
+        name: external shape
+        files: ^config/(externals/.+|templates/external)\.yaml$
+        args: ["--schemafile", "schemas/external.schema.json"]
+      - id: check-jsonschema
+        name: ignored-team shape
+        files: ^config/(ignored-teams/.+|templates/ignored-team)\.yaml$
+        args: ["--schemafile", "schemas/ignored-team.schema.json"]
+      - id: check-jsonschema
+        name: org-property shape
+        files: ^config/org/(properties/.+|templates/org-property)\.yaml$
+        args: ["--schemafile", "schemas/org-property.schema.json"]
+      - id: check-jsonschema
+        name: org-ruleset shape
+        files: ^config/org/(rulesets/.+|templates/org-ruleset)\.yaml$
+        args: ["--schemafile", "schemas/org-ruleset.schema.json"]

@@ -1,0 +1,6 @@
+# expect: $.settings.has_wiki: 'yes' is not of type 'boolean'
+name: acme-frontend
+team: acme-web-developers
+visibility: private
+settings:
+  has_wiki: "yes"

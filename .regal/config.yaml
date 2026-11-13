@@ -1,0 +1,16 @@
+rules:
+  imports:
+    # data.legacy and data.ignores are loaded from outside the policy (policy/data)
+    unresolved-reference:
+      level: ignore
+  idiomatic:
+    # the sprintf form works on older OPA versions
+    prefer-string-interpolation:
+      level: ignore
+  style:
+    line-length:
+      max-line-length: 200
+      level: warning
+      ignore:
+        files:
+          - "*_test.rego"

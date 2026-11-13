@@ -1,0 +1,9 @@
+# yaml-language-server: $schema=../../schemas/external.schema.json
+# Copy to config/externals/<login>.yaml. The file name is the GitHub login of someone outside the organisation.
+login: <login>
+company: <company>
+reason: <why they need access>
+owner: <login of a member who answers for it>
+expires: 2027-06-30              # the date the access ends: a real date, at most 12 months from today (policy/data/limits.yaml)
+repos:                           # repository: pull, triage, push or maintain (never admin)
+  <repository>: pull

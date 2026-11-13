@@ -1,0 +1,4 @@
+# One part only, but on the legacy list in examples/data: it passes with a warning
+name: bastion
+team: acme-web-developers
+visibility: private

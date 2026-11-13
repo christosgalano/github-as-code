@@ -1,0 +1,156 @@
+name: "Terraform: Plan"
+description: >-
+  Runs terraform plan with a saved plan file, publishes the report (job summary and, on pull requests, a sticky
+  comment) and, when the plan has changes and save is true, stores the plan in plans/ next to the state (S3 or Azure
+  Blob, the backend terraform-setup wrote) so a later job applies exactly that file (terraform-apply). The run's
+  artifact holds only the plan's location and SHA-256. The plan file holds every planned value in clear text and is
+  never printed or uploaded to GitHub. Run terraform-setup and cloud-login first. Needs pull-requests: write to comment.
+inputs:
+  working-directory:
+    description: Terraform root module.
+    required: true
+  environment:
+    description: >-
+      Name shown in the report; also names the artifact (tfplan-<environment>, characters an artifact name does not
+      allow become _) and the sticky comment.
+    required: true
+  plan-file:
+    description: File name of the saved plan, created in the working directory.
+    required: false
+    default: tfplan
+  lock:
+    description: Take the state lock. false (default) suits the read-only identity of a plan job, which cannot write the lock.
+    required: false
+    default: 'false'
+  var-files:
+    description: Var files, one path per line (relative to the working directory).
+    required: false
+    default: ''
+  extra-args:
+    description: Extra terraform plan arguments, split on spaces (for example -var=organization=acme).
+    required: false
+    default: ''
+  retries:
+    description: >-
+      Extra attempts after a failed plan (default 0: a failure fails at once). For a provider whose API runs out of its
+      request budget in the middle of a large plan and recovers after a wait.
+    required: false
+    default: '0'
+  retry-wait-seconds:
+    description: Seconds to wait before another attempt.
+    required: false
+    default: '150'
+  plan-json:
+    description: >-
+      Also write the plan as JSON (terraform show -json) for a policy check, for example the conftest action. The path is
+      the plan-json output. The file holds planned values in clear text, like the plan file; it is never printed or uploaded.
+    required: false
+    default: 'false'
+  save:
+    description: Save the plan when it has changes, for an apply later in the run. false for pull request previews that never apply.
+    required: false
+    default: 'true'
+  artifact-name:
+    description: Artifact name. Default tfplan-<environment>. terraform-apply must be given the same name.
+    required: false
+    default: ''
+  retention-days:
+    description: Days the plan metadata artifact is kept (the location and SHA-256 of the stored plan, no planned value).
+    required: false
+    default: '1'
+  comment:
+    description: Post the sticky pull request comment (pull_request events only).
+    required: false
+    default: 'true'
+  extra-markdown-path:
+    description: Optional Markdown file appended to the report (for example a trivy section).
+    required: false
+    default: ''
+outputs:
+  has_changes:
+    description: true when the plan has changes.
+    value: ${{ steps.plan.outputs.has_changes }}
+  exit-code:
+    description: Terraform exit code (0 no changes, 2 changes).
+    value: ${{ steps.plan.outputs.exit-code }}
+  artifact-name:
+    description: Name of the plan artifact. It is uploaded only when the plan has changes and save is true.
+    value: ${{ steps.name.outputs.artifact-name }}
+  plan-path:
+    description: Path of the saved plan on this runner (only when the plan has changes).
+    value: ${{ steps.plan.outputs.plan-path }}
+  artifact-dir:
+    description: >-
+      Directory on this runner with the plan and plan-meta.json (only when the plan has changes). With save false, give
+      it to terraform-apply as plan-dir to apply in the same job (a root without state).
+    value: ${{ steps.plan.outputs.artifact-dir }}
+  plan-json:
+    description: Path of the plan as JSON on this runner (only with plan-json true and changes in the plan).
+    value: ${{ steps.plan.outputs.plan-json }}
+runs:
+  using: composite
+  steps:
+    - id: name
+      shell: bash
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+        ARTIFACT_NAME: ${{ inputs.artifact-name }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: '"$ACTION_PATH/../terraform-report/artifact-name.sh"'
+
+    - id: plan
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+        PLAN_FILE: ${{ inputs.plan-file }}
+        LOCK: ${{ inputs.lock }}
+        VAR_FILES: ${{ inputs.var-files }}
+        EXTRA_ARGS: ${{ inputs.extra-args }}
+        PLAN_JSON: ${{ inputs.plan-json }}
+        RETRIES: ${{ inputs.retries }}
+        RETRY_WAIT_SECONDS: ${{ inputs.retry-wait-seconds }}
+      run: '"$GITHUB_ACTION_PATH/plan.sh"'
+
+    - id: report
+      if: always() && steps.plan.outputs.log-path != ''
+      shell: bash
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+        PHASE: plan
+        TF_COMMAND: ${{ steps.plan.outputs.command }}
+        LOG_PATH: ${{ steps.plan.outputs.log-path }}
+        OUTCOME: ${{ steps.plan.outcome }}
+        EXIT_CODE: ${{ steps.plan.outputs.exit-code || '1' }}
+        EXTRA_MARKDOWN_PATH: ${{ inputs.extra-markdown-path }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: '"$ACTION_PATH/../terraform-report/render-report.sh"'
+
+    - name: Sticky pull request comment
+      if: always() && github.event_name == 'pull_request' && inputs.comment == 'true' && steps.report.outputs.comment-path != ''
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        COMMENT_PATH: ${{ steps.report.outputs.comment-path }}
+        MARKER: "<!-- terraform-report:${{ inputs.environment }}:plan -->"
+      with:
+        script: await require(`${process.env.ACTION_PATH}/../terraform-report/post-comment.js`)({ github, context, core })
+
+    - name: Store the plan next to the state
+      if: steps.plan.outputs.has_changes == 'true' && inputs.save == 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        ARTIFACT_DIR: ${{ steps.plan.outputs.artifact-dir }}
+      run: '"$GITHUB_ACTION_PATH/store-plan.sh"'
+
+    - name: Upload the plan metadata
+      if: steps.plan.outputs.has_changes == 'true' && inputs.save == 'true'
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      with:
+        name: ${{ steps.name.outputs.artifact-name }}
+        path: ${{ steps.plan.outputs.artifact-dir }}
+        retention-days: ${{ inputs.retention-days }}
+        if-no-files-found: error
+        # "Re-run all jobs" plans again in the same run: the artifact of the first attempt is replaced, not a conflict.
+        overwrite: true

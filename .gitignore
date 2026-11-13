@@ -1,0 +1,33 @@
+# Terraform: state, plans, variable files and local overrides can hold sensitive data and never belong in git
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+plan.json
+*.tfvars
+*.tfvars.json
+override.tf
+override.tf.json
+*_override.tf
+*_override.tf.json
+.terraformrc
+terraform.rc
+crash.log
+crash.*.log
+# The state backend the pipeline writes (terraform-setup): the code declares none
+_backend.tf
+
+# Keys and environment files
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Editors and the OS
+.DS_Store
+.idea/
+.vscode/
+

@@ -1,0 +1,4 @@
+login: example-lead
+role: member
+teams:
+  acme-web-developers: maintainer

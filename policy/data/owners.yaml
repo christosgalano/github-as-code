@@ -1,0 +1,4 @@
+# The logins that may be organisation Owners (role: admin in a member file). A new Owner is added here in the same pull
+# request as the member file, so the change is in two places and a reviewer cannot miss it. Keep the list short.
+owners:
+  logins: []

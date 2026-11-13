@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Member",
+  "description": "A person in the organisation and the teams they are in. The file name is the GitHub login.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "login",
+    "role"
+  ],
+  "properties": {
+    "login": {
+      "type": "string",
+      "description": "GitHub login; equals the file name."
+    },
+    "role": {
+      "enum": [
+        "member",
+        "admin"
+      ],
+      "description": "admin makes the person an organisation Owner."
+    },
+    "email": {
+      "type": "string",
+      "description": "Company email."
+    },
+    "type": {
+      "enum": [
+        "employee",
+        "contractor"
+      ]
+    },
+    "company": {
+      "type": "string"
+    },
+    "teams": {
+      "type": "object",
+      "description": "Team slug to the person's role in it.",
+      "additionalProperties": {
+        "enum": [
+          "member",
+          "maintainer"
+        ]
+      }
+    }
+  }
+}

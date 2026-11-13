@@ -1,0 +1,31 @@
+name: "Terraform: Format and validate"
+description: >-
+  Runs terraform fmt -check and terraform validate (after init -backend=false, so no credentials or state) in one
+  directory. Both always run. Unformatted files become annotations, and the result is a section in the job summary.
+  Install Terraform first with terraform-setup (init: false).
+inputs:
+  working-directory:
+    description: Terraform root or module directory.
+    required: true
+  fmt:
+    description: Run terraform fmt -check.
+    required: false
+    default: 'true'
+  validate:
+    description: Run terraform init -backend=false and terraform validate.
+    required: false
+    default: 'true'
+  recursive:
+    description: Check subdirectories too (fmt).
+    required: false
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        FMT: ${{ inputs.fmt }}
+        VALIDATE: ${{ inputs.validate }}
+        RECURSIVE: ${{ inputs.recursive }}
+      run: '"$GITHUB_ACTION_PATH/fmt-validate.sh"'

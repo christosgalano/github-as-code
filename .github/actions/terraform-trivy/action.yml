@@ -1,0 +1,72 @@
+name: "Terraform: Trivy config scan"
+description: >-
+  Installs a pinned Trivy (aquasecurity/setup-trivy, SHA-pinned) and scans Terraform for misconfigurations
+  (trivy config), replacing tfsec. The policy is the repository's own trivy.yaml (severity, exit code, tfvars,
+  scanners); trivy.yaml at the repository root is the start. The inputs below only override what you set. Accept a
+  finding in the code, next to the resource, with a reason and an expiry: #trivy:ignore:<id>:exp:<date> <reason>.
+  The result is a section in the job summary, also written to a file for terraform-plan's extra-markdown-path.
+inputs:
+  version:
+    description: Trivy version to install (pin it, for example v0.74.0).
+    required: true
+  target:
+    description: Directory to scan, from the repository root.
+    required: false
+    default: .
+  config:
+    description: Path of the trivy.yaml, from the repository root. Empty runs without a config file.
+    required: false
+    default: trivy.yaml
+  severity:
+    description: Override the severities that are reported (for example HIGH,CRITICAL). Empty uses trivy.yaml.
+    required: false
+    default: ''
+  exit-code:
+    description: Override the exit code Trivy returns when it finds something. Empty uses trivy.yaml.
+    required: false
+    default: ''
+  report-only:
+    description: Report findings without failing the job (exit code 0). For introducing Trivy to a repository with existing findings.
+    required: false
+    default: 'false'
+  ignorefile:
+    description: Path of a .trivyignore file (check IDs with reasons and expiries). Empty uses Trivy's default lookup.
+    required: false
+    default: ''
+  skip-dirs:
+    description: Directories to skip, comma separated.
+    required: false
+    default: ''
+  tf-vars:
+    description: >-
+      Var files Trivy evaluates the configuration with, one path per line. Without them, anything that depends on a
+      variable (for_each, count) is skipped.
+    required: false
+    default: ''
+outputs:
+  report-path:
+    description: Markdown report of the scan.
+    value: ${{ steps.scan.outputs.report-path }}
+  exit-code:
+    description: Exit code of trivy.
+    value: ${{ steps.scan.outputs.exit-code }}
+runs:
+  using: composite
+  steps:
+    - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+      with:
+        version: ${{ inputs.version }}
+        cache: true
+
+    - id: scan
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+        CONFIG: ${{ inputs.config }}
+        SEVERITY: ${{ inputs.severity }}
+        EXIT_CODE: ${{ inputs.exit-code }}
+        REPORT_ONLY: ${{ inputs.report-only }}
+        IGNOREFILE: ${{ inputs.ignorefile }}
+        SKIP_DIRS: ${{ inputs.skip-dirs }}
+        TF_VARS: ${{ inputs.tf-vars }}
+      run: '"$GITHUB_ACTION_PATH/scan.sh"'

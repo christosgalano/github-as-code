@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=../../schemas/repo.schema.json
+# Copy to config/repos/<name>.yaml. The name is <product>-<workload> and equals the file name.
+name: <product>-<workload>
+description: <what the repository is for>
+team: <owner-team-slug>          # the owner team; it must also be in access
+visibility: private              # private or internal; public needs an exception with a reason
+access:                          # team slug: pull, triage, push, maintain or admin
+  devops: admin                  # the platform team
+  <owner-team-slug>: push
+properties:
+  secret_scanning: true          # required for a new repository
+  branch_protection: standard    # standard or strict
+  owner_team: <owner-team-slug>

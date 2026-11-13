@@ -1,0 +1,7 @@
+login: example-vendor-2
+company: Vendor Ltd
+reason: Contract work
+owner: example-lead
+expires: 2099-12-31
+repos:
+  acme-data-api: pull

@@ -1,0 +1,333 @@
+# Plans and applies the organisation from config/. Off until the repository variable TF_BACKEND is set (s3 or azurerm)
+# and GH_ORGANIZATION names the organisation: until then every job is skipped and only the checks run.
+# Setup (state store, identities, environments, the GitHub App): docs/operations/pipeline.md.
+#
+#   pull request  plan-access plans terraform/access and, when a repository file is new, terraform/repo-create. Read-only,
+#                 nothing is saved; the plans are sticky comments on the pull request.
+#   main          plan-access and plan-org plan and store each plan in plans/ next to its state. apply-repo-create,
+#                 apply-access and apply-org wait for the approval on the apply environment and apply exactly the
+#                 stored plan. A new repository is created before its access is applied.
+#
+# Environments, each with its own identities under the same variable names:
+#   plan       pull requests. A cloud identity that reads the state; a GitHub App that reads the organisation.
+#   plan-main  main only, no reviewers. Also writes plans/*; its App can write organisation administration, which
+#              GitHub requires even to read rulesets, so it must never be reachable from a pull request.
+#   apply      main only, required reviewers. Reads and writes the state; the App writes what each root manages.
+name: terraform
+
+on:
+  pull_request:
+    paths:
+      - config/**
+      - terraform/**
+      - scripts/new-repos.sh
+      - .github/actions/**
+      - .github/workflows/terraform.yml
+  push:
+    branches: [main]
+    paths:
+      - config/**
+      - terraform/**
+      - scripts/new-repos.sh
+      - .github/actions/**
+      - .github/workflows/terraform.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time on main, never cancelled halfway: a newer run waits, then plans from the state this one leaves.
+concurrency:
+  group: terraform-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  TF_IN_AUTOMATION: 'true'
+  TF_INPUT: 'false'
+  BACKEND: ${{ vars.TF_BACKEND }}
+  CLOUD: ${{ vars.TF_BACKEND == 's3' && 'aws' || vars.TF_BACKEND == 'azurerm' && 'azure' || 'none' }}
+  ORGANIZATION: ${{ vars.GH_ORGANIZATION }}
+  TF_VAR_organization: ${{ vars.GH_ORGANIZATION }}
+  # Where the state lives: one store for every root, so repository variables (docs/operations/pipeline.md).
+  TF_STATE_PREFIX: ${{ vars.TF_STATE_PREFIX }}
+  TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+  TF_STATE_REGION: ${{ vars.TF_STATE_REGION }}
+  TF_STATE_STORAGE_ACCOUNT: ${{ vars.TF_STATE_STORAGE_ACCOUNT }}
+  TF_STATE_CONTAINER: ${{ vars.TF_STATE_CONTAINER }}
+  TF_STATE_RESOURCE_GROUP: ${{ vars.TF_STATE_RESOURCE_GROUP }}
+  # true on a push to main or a manual run of main: the only runs that save plans and apply.
+  ON_MAIN: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+
+jobs:
+  plan-access:
+    name: plan (access)
+    if: vars.TF_BACKEND != '' && vars.GH_ORGANIZATION != ''
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    environment: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && 'plan-main' || 'plan' }}
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    outputs:
+      has_changes: ${{ steps.access.outputs.has_changes }}
+      new_repos: ${{ steps.new.outputs.repos }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/cloud-login
+        with:
+          cloud: ${{ env.CLOUD }}
+          aws-role-arn: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: ./.github/actions/github-app-token
+        with:
+          client-id: ${{ vars.GH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          owner: ${{ env.ORGANIZATION }}
+          administration: read
+          members: read
+          repository-custom-properties: read
+
+      - id: new
+        name: Repositories to create
+        run: |
+          repos="$(scripts/new-repos.sh "${ORGANIZATION}")"
+          echo "repos=${repos}" >>"${GITHUB_OUTPUT}"
+          echo "New repositories: ${repos}"
+
+      - uses: ./.github/actions/terraform-setup
+        with:
+          working-directory: terraform/access
+          backend: ${{ env.BACKEND }}
+          backend-key: access.tfstate
+
+      - id: access
+        uses: ./.github/actions/terraform-plan
+        with:
+          working-directory: terraform/access
+          environment: access
+          save: ${{ env.ON_MAIN }}
+
+      # A preview only: repo-create keeps no state, and apply-repo-create plans again behind the approval.
+      - if: env.ON_MAIN != 'true' && steps.new.outputs.repos != '[]'
+        uses: ./.github/actions/terraform-setup
+        with:
+          working-directory: terraform/repo-create
+
+      - if: env.ON_MAIN != 'true' && steps.new.outputs.repos != '[]'
+        uses: ./.github/actions/terraform-plan
+        env:
+          TF_VAR_new_repos: ${{ steps.new.outputs.repos }}
+        with:
+          working-directory: terraform/repo-create
+          environment: repo-create
+          save: 'false'
+
+  apply-repo-create:
+    name: apply (repo-create)
+    needs: plan-access
+    if: >-
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+      && needs.plan-access.outputs.new_repos != '[]' && needs.plan-access.outputs.new_repos != ''
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    environment: apply
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/terraform-newest-run
+
+      - uses: ./.github/actions/github-app-token
+        with:
+          client-id: ${{ vars.GH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          owner: ${{ env.ORGANIZATION }}
+          administration: write
+
+      # Listed again after the approval: a repository created in the meantime must not be created twice.
+      - id: new
+        name: Repositories to create
+        run: |
+          repos="$(scripts/new-repos.sh "${ORGANIZATION}")"
+          echo "repos=${repos}" >>"${GITHUB_OUTPUT}"
+          echo "New repositories: ${repos}"
+
+      - if: steps.new.outputs.repos != '[]'
+        uses: ./.github/actions/terraform-setup
+        with:
+          working-directory: terraform/repo-create
+
+      - id: plan
+        if: steps.new.outputs.repos != '[]'
+        uses: ./.github/actions/terraform-plan
+        env:
+          TF_VAR_new_repos: ${{ steps.new.outputs.repos }}
+        with:
+          working-directory: terraform/repo-create
+          environment: repo-create
+          save: 'false'
+
+      - if: steps.plan.outputs.has_changes == 'true'
+        uses: ./.github/actions/terraform-apply
+        with:
+          working-directory: terraform/repo-create
+          environment: repo-create
+          plan-dir: ${{ steps.plan.outputs.artifact-dir }}
+
+  apply-access:
+    name: apply (access)
+    needs: [plan-access, apply-repo-create]
+    if: >-
+      always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.plan-access.outputs.has_changes == 'true'
+      && (needs.apply-repo-create.result == 'success' || needs.apply-repo-create.result == 'skipped')
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    environment: apply
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/terraform-newest-run
+
+      - uses: ./.github/actions/cloud-login
+        with:
+          cloud: ${{ env.CLOUD }}
+          aws-role-arn: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: ./.github/actions/github-app-token
+        with:
+          client-id: ${{ vars.GH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          owner: ${{ env.ORGANIZATION }}
+          administration: write
+          members: write
+          repository-custom-properties: write
+
+      - uses: ./.github/actions/terraform-setup
+        with:
+          working-directory: terraform/access
+          backend: ${{ env.BACKEND }}
+          backend-key: access.tfstate
+
+      - uses: ./.github/actions/terraform-apply
+        with:
+          working-directory: terraform/access
+          environment: access
+
+  plan-org:
+    name: plan (org)
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.TF_BACKEND != '' && vars.GH_ORGANIZATION != ''
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    environment: plan-main
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      has_changes: ${{ steps.org.outputs.has_changes }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/cloud-login
+        with:
+          cloud: ${{ env.CLOUD }}
+          aws-role-arn: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      # GitHub requires organisation administration write to read rulesets, hence plan-main, never a pull request.
+      - uses: ./.github/actions/github-app-token
+        with:
+          client-id: ${{ vars.GH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          owner: ${{ env.ORGANIZATION }}
+          administration: read
+          organization-administration: write
+          organization-custom-properties: read
+
+      - uses: ./.github/actions/terraform-setup
+        with:
+          working-directory: terraform/org
+          backend: ${{ env.BACKEND }}
+          backend-key: org.tfstate
+
+      - id: org
+        uses: ./.github/actions/terraform-plan
+        with:
+          working-directory: terraform/org
+          environment: org
+
+  apply-org:
+    name: apply (org)
+    needs: plan-org
+    if: needs.plan-org.outputs.has_changes == 'true'
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    environment: apply
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/terraform-newest-run
+
+      - uses: ./.github/actions/cloud-login
+        with:
+          cloud: ${{ env.CLOUD }}
+          aws-role-arn: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - uses: ./.github/actions/github-app-token
+        with:
+          client-id: ${{ vars.GH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          owner: ${{ env.ORGANIZATION }}
+          administration: read
+          organization-administration: write
+          organization-custom-properties: admin
+
+      - uses: ./.github/actions/terraform-setup
+        with:
+          working-directory: terraform/org
+          backend: ${{ env.BACKEND }}
+          backend-key: org.tfstate
+
+      - uses: ./.github/actions/terraform-apply
+        with:
+          working-directory: terraform/org
+          environment: org

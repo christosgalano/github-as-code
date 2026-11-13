@@ -1,0 +1,81 @@
+# Local checks. Nothing here applies or changes anything: run `task check` before a commit.
+version: '3'
+
+silent: true
+
+tasks:
+  default:
+    desc: List the tasks
+    cmds:
+      - task --list
+
+  check:
+    desc: Run every local check
+    cmds:
+      - task: fmt
+      - task: lint
+      - task: test
+      - task: examples
+      - task: entries
+      - task: fixtures
+      - task: scripts
+      - task: terraform
+      - task: actions
+
+  fmt:
+    desc: Rego formatting (fails if a file needs formatting)
+    cmds:
+      - opa fmt --list --fail policy
+
+  lint:
+    desc: Lint the policy with regal
+    cmds:
+      - regal lint policy
+
+  test:
+    desc: Unit-test the policy
+    cmds:
+      - opa test policy
+
+  examples:
+    desc: Valid and legacy examples must pass the policy, invalid ones must each fail
+    cmds:
+      - scripts/check-examples.sh
+
+  entries:
+    desc: The policy over the real files in config/ (what to run after adding a file)
+    cmds:
+      - scripts/check-config.sh
+
+  fixtures:
+    desc: The access fixtures must pass the cross-file policy, and each invalid one must fail on its own rule
+    cmds:
+      - scripts/check-access-fixtures.sh
+
+  scripts:
+    desc: Test the scripts that call GitHub against a stub gh, and shellcheck them
+    cmds:
+      - shellcheck scripts/*.sh scripts/tests/*.sh
+      - scripts/tests/new-repos-test.sh
+      - scripts/tests/gen-imports-test.sh
+      - scripts/tests/schemas-test.sh
+
+  terraform:
+    desc: Format, validate, and test every Terraform unit against a mocked provider (needs a one-time init)
+    cmds:
+      - for: [access, repo-create, org]
+        cmd: |
+          cd terraform/{{.ITEM}}
+          echo "== {{.ITEM}}"
+          terraform init -backend=false -input=false -no-color >/dev/null
+          terraform fmt -check -recursive
+          terraform validate -no-color
+          tflint --chdir=. --config="$PWD/../../.tflint.hcl" --init >/dev/null
+          tflint --config="$PWD/../../.tflint.hcl"
+          terraform test -no-color
+
+  actions:
+    desc: Lint the workflows (actionlint) and shellcheck the scripts of the actions
+    cmds:
+      - actionlint
+      - shellcheck .github/actions/*/*.sh .github/scripts/*.sh

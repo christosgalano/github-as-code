@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Ignored team",
+  "description": "A team whose repository grants come from elsewhere (a security manager role). The file name is the slug.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "slug",
+    "reason"
+  ],
+  "properties": {
+    "slug": {
+      "type": "string"
+    },
+    "reason": {
+      "type": "string"
+    }
+  }
+}

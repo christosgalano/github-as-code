@@ -1,0 +1,7 @@
+# Names that predate the naming convention. They skip the naming rules and show up as a warning.
+# The list only ever shrinks: rename the repository or team, then remove it here. When a name on the
+# list already follows the rules, the policy asks for it to be removed.
+# Do not add a new name; a new entry must follow the convention.
+legacy:
+  repositories: []
+  teams: []

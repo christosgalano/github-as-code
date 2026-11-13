@@ -1,0 +1,224 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Organisation ruleset",
+  "description": "An organisation ruleset. The file name is its key.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "enforcement",
+    "repositories",
+    "rules"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "enforcement": {
+      "enum": [
+        "active",
+        "evaluate",
+        "disabled"
+      ]
+    },
+    "target": {
+      "enum": [
+        "branch",
+        "tag"
+      ]
+    },
+    "branches": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Ref patterns, for example ~DEFAULT_BRANCH or refs/heads/main."
+    },
+    "repositories": {
+      "description": "Exactly one of all, names or property.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "all"
+          ],
+          "properties": {
+            "all": {
+              "const": true
+            },
+            "exclude": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "names"
+          ],
+          "properties": {
+            "names": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "string"
+              }
+            },
+            "exclude": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "property"
+          ],
+          "properties": {
+            "property": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "values"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "values": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "bypass": {
+      "type": "array",
+      "description": "Accounts that may bypass it: an App or a team by slug.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "team": {
+            "type": "string"
+          },
+          "actor_type": {
+            "enum": [
+              "Integration",
+              "OrganizationAdmin",
+              "RepositoryRole",
+              "Team",
+              "DeployKey"
+            ]
+          },
+          "actor_id": {
+            "type": "integer"
+          },
+          "bypass_mode": {
+            "enum": [
+              "always",
+              "pull_request"
+            ]
+          }
+        }
+      }
+    },
+    "rules": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "creation": {
+          "type": "boolean"
+        },
+        "update": {
+          "type": "boolean"
+        },
+        "deletion": {
+          "type": "boolean"
+        },
+        "non_fast_forward": {
+          "type": "boolean"
+        },
+        "pull_request": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "approvals": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10
+            },
+            "dismiss_stale_reviews": {
+              "type": "boolean"
+            },
+            "code_owner_review": {
+              "type": "boolean"
+            },
+            "last_push_approval": {
+              "type": "boolean"
+            },
+            "thread_resolution": {
+              "type": "boolean"
+            },
+            "merge_methods": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "merge",
+                  "squash",
+                  "rebase"
+                ]
+              }
+            }
+          }
+        },
+        "required_workflows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "repository",
+              "path"
+            ],
+            "properties": {
+              "repository": {
+                "type": "string"
+              },
+              "path": {
+                "type": "string"
+              },
+              "ref": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "required_workflows_do_not_enforce_on_create": {
+          "type": "boolean"
+        }
+      }
+    }
+  }
+}

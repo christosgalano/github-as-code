@@ -1,0 +1,4 @@
+name: acme-frontend
+description: Customer-facing web application for Acme
+team: acme-web-developers
+visibility: private

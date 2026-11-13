@@ -1,0 +1,3 @@
+# expect: $.type: 'number' is not one of
+type: number
+required: true

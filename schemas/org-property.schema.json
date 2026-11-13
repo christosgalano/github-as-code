@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Organisation custom property",
+  "description": "A custom property of the organisation. The file name is the property name.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "type"
+  ],
+  "properties": {
+    "type": {
+      "enum": [
+        "string",
+        "single_select",
+        "true_false"
+      ]
+    },
+    "required": {
+      "type": "boolean"
+    },
+    "default": {
+      "type": "string"
+    },
+    "allowed_values": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "description": {
+      "type": "string"
+    },
+    "editable_by": {
+      "enum": [
+        "org_actors",
+        "org_and_repo_actors"
+      ]
+    }
+  }
+}

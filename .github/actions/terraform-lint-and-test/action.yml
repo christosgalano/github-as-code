@@ -1,0 +1,58 @@
+name: "Terraform: Lint and test several directories"
+description: >-
+  Runs terraform fmt and validate, tflint and terraform test over a list of directories in one job, each in turn, sharing
+  one provider cache. Every directory is checked even after a failure. Run terraform-setup first (init false). The
+  single-directory actions terraform-fmt-validate, terraform-tflint and terraform-test do the same for one directory.
+inputs:
+  directories:
+    description: >-
+      JSON array of the directories to check, from the repository root, for example ["."] or
+      ["terraform/access","terraform/org"].
+    required: true
+  fmt-validate:
+    description: Run terraform fmt -check and terraform validate.
+    required: false
+    default: 'true'
+  tflint:
+    description: Run tflint.
+    required: false
+    default: 'true'
+  tflint-version:
+    description: tflint version to install. Needed when tflint is true.
+    required: false
+    default: ''
+  tflint-config:
+    description: Path of the tflint config, from the repository root.
+    required: false
+    default: .tflint.hcl
+  tflint-minimum-failure-severity:
+    description: Lowest tflint severity that fails (error, warning or notice). Empty fails on any finding.
+    required: false
+    default: ''
+  tests:
+    description: Run terraform test (a directory without tests passes with a notice).
+    required: false
+    default: 'true'
+  token:
+    description: GitHub token used to download tflint rulesets without hitting API rate limits.
+    required: false
+    default: ${{ github.token }}
+runs:
+  using: composite
+  steps:
+    - if: inputs.tflint == 'true'
+      uses: terraform-linters/setup-tflint@6ffdbaa3be476b3431f7275c26966ef32ff60337 # v6.3.2
+      with:
+        tflint_version: ${{ inputs.tflint-version }}
+        github_token: ${{ inputs.token }}
+
+    - shell: bash
+      env:
+        DIRECTORIES: ${{ inputs.directories }}
+        FMT_VALIDATE: ${{ inputs.fmt-validate }}
+        TFLINT: ${{ inputs.tflint }}
+        TFLINT_CONFIG: ${{ inputs.tflint-config }}
+        MIN_SEVERITY: ${{ inputs.tflint-minimum-failure-severity }}
+        TESTS: ${{ inputs.tests }}
+        GITHUB_TOKEN: ${{ inputs.token }}
+      run: '"$GITHUB_ACTION_PATH/lint-and-test.sh"'

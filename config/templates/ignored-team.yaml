@@ -1,0 +1,4 @@
+# yaml-language-server: $schema=../../schemas/ignored-team.schema.json
+# Copy to config/ignored-teams/<slug>.yaml, for a team whose repository grants come from elsewhere (a security manager role).
+slug: <team-slug>
+reason: <why its grants are left alone>

@@ -1,0 +1,6 @@
+# expect: Additional properties are not allowed ('has_wikis' was unexpected)
+name: acme-frontend
+team: acme-web-developers
+visibility: private
+settings:
+  has_wikis: true

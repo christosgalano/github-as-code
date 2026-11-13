@@ -1,0 +1,6 @@
+# A made-up legacy list for the examples
+legacy:
+  repositories:
+    - bastion
+  teams:
+    - architect

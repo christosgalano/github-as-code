@@ -1,0 +1,10 @@
+# expect: $.bypass[0].bypass_mode: 'sometimes' is not one of
+name: Bad bypass
+enforcement: active
+repositories:
+  all: true
+bypass:
+  - team: devops
+    bypass_mode: sometimes
+rules:
+  deletion: true

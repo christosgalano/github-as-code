@@ -1,0 +1,6 @@
+# expect: Additional properties are not allowed ('acess' was unexpected)
+name: acme-frontend
+team: acme-web-developers
+visibility: private
+acess:
+  acme-web-developers: push

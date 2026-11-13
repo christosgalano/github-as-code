@@ -1,0 +1,7 @@
+# expect: $.expires: 'next week'
+login: example-vendor
+reason: Work
+owner: example-lead
+expires: next week
+repos:
+  acme-frontend: pull

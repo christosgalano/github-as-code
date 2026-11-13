@@ -1,0 +1,60 @@
+name: "GitHub: App installation token for the provider"
+description: >-
+  Mints an installation token of the pipeline's GitHub App (actions/create-github-app-token) for the organisation, asking
+  only for the permissions given here, and sets GITHUB_TOKEN for the rest of the job, which the integrations/github
+  provider reads. The token is masked, blanked out of the Terraform reports, and revoked when the job ends. Give each job
+  the least it needs: read in a plan, its unit's writes in an apply. A permission left empty is not asked for.
+inputs:
+  client-id:
+    description: Client ID of the GitHub App.
+    required: true
+  private-key:
+    description: Private key of the GitHub App (a secret of the job's GitHub environment).
+    required: true
+  owner:
+    description: The organisation the App is installed in.
+    required: true
+  administration:
+    description: Repository administration (read or write).
+    required: false
+    default: ''
+  members:
+    description: Organisation members, which also covers teams (read or write).
+    required: false
+    default: ''
+  repository-custom-properties:
+    description: Repository custom property values (read or write).
+    required: false
+    default: ''
+  organization-administration:
+    description: Organisation administration, which covers rulesets (read or write; reading rulesets needs write).
+    required: false
+    default: ''
+  organization-custom-properties:
+    description: Organisation custom property definitions (read, write or admin).
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - id: token
+      uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+      with:
+        client-id: ${{ inputs.client-id }}
+        private-key: ${{ inputs.private-key }}
+        owner: ${{ inputs.owner }}
+        permission-metadata: read
+        permission-administration: ${{ inputs.administration }}
+        permission-members: ${{ inputs.members }}
+        permission-repository-custom-properties: ${{ inputs.repository-custom-properties }}
+        permission-organization-administration: ${{ inputs.organization-administration }}
+        permission-organization-custom-properties: ${{ inputs.organization-custom-properties }}
+
+    - shell: bash
+      env:
+        TOKEN: ${{ steps.token.outputs.token }}
+      run: |
+        {
+          echo "GITHUB_TOKEN=${TOKEN}"
+          echo "TERRAFORM_REDACT_ENV=${TERRAFORM_REDACT_ENV:-} GITHUB_TOKEN"
+        } >>"${GITHUB_ENV}"

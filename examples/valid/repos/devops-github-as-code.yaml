@@ -1,0 +1,6 @@
+name: devops-github-as-code
+description: GitHub teams, users, org settings and access as code
+team: devops-engineers
+visibility: private
+properties:
+  secret_scanning: true

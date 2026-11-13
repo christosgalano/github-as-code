@@ -1,0 +1,104 @@
+name: "Terraform: Apply saved plan"
+description: >-
+  Downloads the metadata that terraform-plan uploaded, fetches the plan it stored next to the state (refused when its
+  SHA-256 differs) and applies exactly that file, then publishes the apply report to
+  the job summary. It refuses to apply when the plan was made from another commit, with another Terraform version,
+  another lock file or in another directory, and Terraform rejects a plan made against state that has since moved.
+  Run it after terraform-setup (same version and lock file as the plan job), in a job that waits for the
+  environment approval. Applying is the only step that needs the write identity.
+inputs:
+  working-directory:
+    description: Terraform root module. Must be the same directory the plan was made in.
+    required: true
+  environment:
+    description: Name shown in the report; also names the artifact (tfplan-<environment>) unless artifact-name is set.
+    required: true
+  artifact-name:
+    description: Name of the plan artifact. Default tfplan-<environment>, as terraform-plan names it.
+    required: false
+    default: ''
+  plan-dir:
+    description: >-
+      A plan made earlier in this same job (the artifact-dir output of terraform-plan, with save false), for a root that
+      keeps no state and plans and applies in one job (terraform/repo-create). Skips the artifact download and the fetch
+      from plans/; the commit, version, lock file and directory checks still run. Empty (default) applies the stored plan.
+    required: false
+    default: ''
+  parallelism:
+    description: Value for -parallelism. Empty keeps Terraform's default (10).
+    required: false
+    default: ''
+  comment:
+    description: >-
+      Post the apply report as a sticky comment on the pull request that introduced the commit (after a merge the apply
+      runs on a push, so the reviewers see the result where they approved it). Needs pull-requests: write; without it the
+      job summary still has the report.
+    required: false
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - id: name
+      shell: bash
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+        ARTIFACT_NAME: ${{ inputs.artifact-name }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: '"$ACTION_PATH/../terraform-report/artifact-name.sh"'
+
+    - name: Download the plan
+      if: inputs.plan-dir == ''
+      uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      with:
+        name: ${{ steps.name.outputs.artifact-name }}
+        path: ${{ runner.temp }}/terraform-plan-download
+
+    - id: apply
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+        PLAN_DIR: ${{ inputs.plan-dir || format('{0}/terraform-plan-download', runner.temp) }}
+        LOCAL_PLAN: ${{ inputs.plan-dir != '' }}
+        PARALLELISM: ${{ inputs.parallelism }}
+      run: '"$GITHUB_ACTION_PATH/apply.sh"'
+
+    - id: report
+      if: always() && steps.apply.outputs.log-path != ''
+      shell: bash
+      env:
+        ENVIRONMENT: ${{ inputs.environment }}
+        PHASE: apply
+        TF_COMMAND: ${{ steps.apply.outputs.command }}
+        LOG_PATH: ${{ steps.apply.outputs.log-path }}
+        OUTCOME: ${{ steps.apply.outcome }}
+        EXIT_CODE: ${{ steps.apply.outputs.exit-code || '1' }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: '"$ACTION_PATH/../terraform-report/render-report.sh"'
+
+    - id: pr
+      if: always() && inputs.comment == 'true' && steps.report.outputs.comment-path != ''
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: '"$ACTION_PATH/../terraform-report/find-pr.sh"'
+
+    - name: Sticky pull request comment
+      if: always() && steps.pr.outputs.number != ''
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        COMMENT_PATH: ${{ steps.report.outputs.comment-path }}
+        MARKER: "<!-- terraform-report:${{ inputs.environment }}:apply -->"
+        PR_NUMBER: ${{ steps.pr.outputs.number }}
+      with:
+        script: await require(`${process.env.ACTION_PATH}/../terraform-report/post-comment.js`)({ github, context, core })
+
+    - name: Remove the downloaded plan
+      if: always()
+      shell: bash
+      env:
+        PLAN_DIR: ${{ inputs.plan-dir || format('{0}/terraform-plan-download', runner.temp) }}
+      run: rm -rf "${PLAN_DIR}"

@@ -1,0 +1,16 @@
+# Trivy misconfiguration scan of terraform/, read by the checks workflow. HIGH and CRITICAL findings fail: `severity`
+# lists what is reported, and `exit-code: 1` makes whatever is reported fail.
+#
+# Accept a finding in the code, next to the resource, with a reason and, when the decision is temporary, an expiry:
+#
+#   #trivy:ignore:<check-id>:exp:2027-03-31 reason
+exit-code: 1
+severity:
+  - HIGH
+  - CRITICAL
+scan:
+  scanners:
+    - misconfig
+misconfiguration:
+  scanners:
+    - terraform

@@ -1,0 +1,169 @@
+# Static checks of every change: Terraform (fmt, validate, tflint, test), Trivy, the policy (OPA, regal, conftest over
+# config/), the shape of every file (pre-commit: yamllint and JSON Schema), the scripts, and the workflows themselves.
+# Nothing here signs in to a cloud or to the organisation, so it runs on every pull request with a read-only token.
+# Require the `checks` job (the gate) in the branch ruleset: its name stays the same whatever runs behind it.
+name: checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  TFLINT_VERSION: v0.66.0
+  TRIVY_VERSION: v0.76.2
+  CONFTEST_VERSION: v0.71.1
+  OPA_VERSION: 1.21.1
+  REGAL_VERSION: v0.43.0
+  PRE_COMMIT_VERSION: 4.7.0
+  CHECK_JSONSCHEMA_VERSION: 0.39.0
+
+jobs:
+  terraform:
+    name: terraform
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/terraform-setup
+        with:
+          working-directory: terraform/access
+          init: 'false'
+
+      - uses: ./.github/actions/terraform-lint-and-test
+        with:
+          directories: '["terraform/access", "terraform/org", "terraform/repo-create"]'
+          tflint-version: ${{ env.TFLINT_VERSION }}
+
+  trivy:
+    name: trivy
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/terraform-trivy
+        with:
+          version: ${{ env.TRIVY_VERSION }}
+          target: terraform
+
+  policy:
+    name: policy
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: open-policy-agent/setup-opa@b2b258e089860efaadaaf71bf6e3aecb4a3eeff1 # v2.4.0
+        with:
+          version: ${{ env.OPA_VERSION }}
+
+      - uses: open-policy-agent/setup-regal@761188c3b435761fa254beca508a44875619648f # v2.0.0
+        with:
+          version: ${{ env.REGAL_VERSION }}
+
+      - name: Install conftest
+        env:
+          VERSION: ${{ env.CONFTEST_VERSION }}
+        run: .github/actions/conftest/install.sh
+
+      - name: Rego format
+        run: opa fmt --list --fail policy
+
+      - name: Rego lint
+        run: regal lint --format github policy
+
+      - name: Policy tests
+        run: opa test policy --verbose --explain=fails
+
+      - name: Examples
+        run: scripts/check-examples.sh
+
+      # A pull request is judged by the policy of the branch it merges into, so it cannot weaken the rule that checks it.
+      # The policy tests above still run the pull request's own policy.
+      - name: Take the policy from the base branch
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/base-policy.sh
+
+      - name: The policy over config/
+        run: scripts/check-config.sh
+
+      - name: The cross-file policy over the Terraform fixtures
+        run: scripts/check-access-fixtures.sh
+
+  files:
+    name: files
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Install pre-commit and check-jsonschema
+        run: python -m pip install --quiet "pre-commit==${PRE_COMMIT_VERSION}" "check-jsonschema==${CHECK_JSONSCHEMA_VERSION}"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
+
+      - name: Shape of every file (yamllint, JSON Schema)
+        run: pre-commit run --all-files --show-diff-on-failure --color always
+
+      - name: Schema tests
+        run: scripts/tests/schemas-test.sh
+
+      - name: Script tests
+        run: |
+          scripts/tests/new-repos-test.sh
+          scripts/tests/gen-imports-test.sh
+
+      - name: shellcheck
+        run: shellcheck scripts/*.sh scripts/tests/*.sh .github/actions/*/*.sh .github/scripts/*.sh
+
+      - name: actionlint
+        run: .github/scripts/actionlint.sh
+
+  checks:
+    name: checks
+    if: always()
+    needs: [terraform, trivy, policy, files]
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions
+
+      - uses: ./.github/actions/terraform-gate
+        with:
+          allow-skipped: 'false'
+          results: |
+            terraform=${{ needs.terraform.result }}
+            trivy=${{ needs.trivy.result }}
+            policy=${{ needs.policy.result }}
+            files=${{ needs.files.result }}

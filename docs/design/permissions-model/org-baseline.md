@@ -1,0 +1,51 @@
+# Organisation baseline
+
+What every member gets from being in the organisation, before any team or repository grant: nothing but the ability to be
+granted something. Members cannot change the shape of the organisation on their own; the pipeline does that from reviewed files.
+
+## Settings
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| Base repository permission | `none` | Access comes from a repository's file only |
+| Members can create repositories | Off, for public, private and internal | Repositories are created by the pipeline from a file |
+| Members can delete or transfer repositories | Off | Only Owners; deleting a file never deletes a repository |
+| Members can change repository visibility | Off | Visibility is in the repository file |
+| Repository admins can invite outside collaborators | Off | Externals come from `config/externals/` only; the pipeline App still adds them |
+| Members can create teams | Off | A team is a reviewed file with a naming check ([naming](../conventions/naming.md)) |
+| Forking of private repositories | Off | A fork leaves the organisation's controls |
+| Two-factor authentication | Required, secure methods only | Every account is a path into the code and its history |
+| SAML SSO | On, through the enterprise's identity provider | Ties a login to a company identity and ends the session when the identity ends ([members](members.md)) |
+| IP allow list | On | Limits where the API and Git can be reached from. The pipeline runs on a runner with a fixed egress IP, which it admits |
+| Web commit sign-off | Required | Every commit made in the browser carries its author's sign-off |
+
+## Visibility
+
+A new repository is `private`. `internal` (every member of the enterprise can read it) and `public` are exceptions with a
+reason in the repository's file; the policy allows `private` and `internal` and refuses `public`. Broad read, when a group needs
+it, is a team such as `engineering-readonly` with `pull` on a listed set of repositories, never the base permission, so
+sensitive repositories and contractors stay out.
+
+## Actions
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| Actions can create and approve pull requests | Off | Otherwise a job with `pull-requests: write` approves its own change |
+| Default `GITHUB_TOKEN` | Read-only | A workflow asks for write per job |
+| Which actions may run | GitHub's, verified creators', and a reviewed list | A third-party action runs with the job's token and secrets |
+| SHA pinning | Required | A tag can be moved to new code; a commit SHA cannot |
+| Organisation Actions secrets, variables and runners | Managed by `devops` | The `ci_cd_admin` role is held by no team but `devops`, if by any ([Owners](org-owners.md)) |
+
+## Secret scanning
+
+The organisation's own scan (`devops-workflows`, gitleaks and trufflehog) is required by the `secret-scan` ruleset on every
+repository whose `secret_scanning` property is `true`, and the policy keeps the property on for new repositories. A repository
+admin cannot switch it off, because only `devops` holds `admin` ([repository access](repository-access.md)).
+
+## As code
+
+`terraform/org` manages these settings through `github_organization_settings`, next to the rulesets and properties. That
+resource writes every field it knows, so a setting changes only by a pull request whose plan shows that one field.
+
+If the organisation is on Enterprise Managed Users, the identity provider owns accounts and can own team membership; that
+would change this page and [members](members.md), and an enterprise admin answers it first.

@@ -1,0 +1,8 @@
+login: example-lead
+role: member
+email: example-lead@example.com
+type: employee
+company: Example Co
+teams:
+  acme-web-developers: maintainer
+  acme-web-leads: member

@@ -1,0 +1,5 @@
+name: acme-orphan
+visibility: private
+access: {}
+properties:
+  secret_scanning: true

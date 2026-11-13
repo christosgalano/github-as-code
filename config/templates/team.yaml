@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=../../schemas/team.schema.json
+# Copy to config/teams/<slug>.yaml. The slug is <domain>-<role> and equals the file name.
+# The team's members are not listed here: each member names the team in their own file.
+slug: <domain>-<role>
+name: <Domain Role>              # GitHub makes the slug from this name, so it must give the same slug
+description: <what the team does>
