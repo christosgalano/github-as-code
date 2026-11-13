@@ -58,6 +58,7 @@ tasks:
       - shellcheck scripts/*.sh scripts/tests/*.sh
       - scripts/tests/new-repos-test.sh
       - scripts/tests/gen-imports-test.sh
+      - scripts/tests/export-org-test.sh
       - scripts/tests/schemas-test.sh
 
   terraform:

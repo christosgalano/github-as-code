@@ -58,13 +58,28 @@ names() { # directory
   done
 }
 
+# The membership mode from org/organization.yaml: files or identity-provider.
+membership() {
+  local f="${config}/org/organization.yaml" m=""
+  [ -f "$f" ] && m="$(awk '/^  membership:/ { sub(/^  membership:[[:space:]]*/, ""); gsub(/["#].*$|[[:space:]]+$/, ""); print; exit }' "$f")"
+  echo "${m:-files}"
+}
+
+# Whether org/organization.yaml has a section (settings, actions) or a sub-section (workflow under actions) switched on.
+has_section() { # name indent
+  local f="${config}/org/organization.yaml"
+  [ -f "$f" ] && grep -qE "^$2$1:" "$f"
+}
+
 block() { # to, id
   printf 'import {\n  to = %s\n  id = "%s"\n}\n\n' "$1" "$2"
 }
 
 access() {
-  local login slug id name prop
-  for login in $(names members); do
+  local login slug id name prop mode
+  mode="$(membership)"
+  # With membership from the identity provider, members and team members are not managed here: nothing to import.
+  [ "$mode" = files ] && for login in $(names members); do
     if get "orgs/${org}/memberships/${login}" '.state'; then
       block "github_membership.this[\"${login}\"]" "${org}:${login}"
     fi
@@ -74,8 +89,13 @@ access() {
     if get "orgs/${org}/teams/${slug}" '.id'; then
       id="$GOT"
       block "github_team.this[\"${slug}\"]" "${id}"
+      if [ "$mode" != files ]; then
+        # A team already linked to its group: the mapping is imported as group_id:slug.
+        if get "orgs/${org}/teams/${slug}/external-groups" '.groups[0].group_id // empty' && [ -n "$GOT" ]; then
+          block "github_emu_group_mapping.this[\"${slug}\"]" "${GOT}:${slug}"
+        fi
       # A team with no member in the files has no github_team_members resource, so nothing to import.
-      if grep -qlE "^[[:space:]]+\"?${slug}\"?:[[:space:]]" "${config}"/members/*.yaml 2>/dev/null; then
+      elif grep -qlE "^[[:space:]]+\"?${slug}\"?:[[:space:]]" "${config}"/members/*.yaml 2>/dev/null; then
         block "github_team_members.this[\"${slug}\"]" "${id}"
       fi
     fi
@@ -96,6 +116,16 @@ access() {
 
 org_unit() {
   local prop file name id
+  # The organisation settings always exist, so a section in organization.yaml always adopts them.
+  if has_section settings "  "; then
+    get "orgs/${org}" '.id'
+    block "github_organization_settings.this[0]" "${GOT}"
+  fi
+  if has_section actions "  "; then
+    block "github_actions_organization_permissions.this[0]" "${org}"
+    has_section workflow "    " && block "github_actions_organization_workflow_permissions.this[0]" "${org}"
+  fi
+
   for prop in $(names org/properties); do
     if get "orgs/${org}/properties/schema/${prop}" '.property_name'; then
       block "github_organization_custom_properties.this[\"${prop}\"]" "${prop}"

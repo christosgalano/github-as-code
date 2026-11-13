@@ -94,6 +94,10 @@ jobs:
       - name: Examples
         run: scripts/check-examples.sh
 
+      # It runs the pull request's own policy over a stubbed export, so it comes before the base branch's policy is taken.
+      - name: The export of an organisation passes the policy
+        run: scripts/tests/export-org-test.sh
+
       # A pull request is judged by the policy of the branch it merges into, so it cannot weaken the rule that checks it.
       # The policy tests above still run the pull request's own policy.
       - name: Take the policy from the base branch

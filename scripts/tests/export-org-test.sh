@@ -1,0 +1,166 @@
+#!/usr/bin/env bash
+# Tests scripts/export-org.sh against a stub `gh`, so nothing talks to GitHub: the export must pass this repository's own
+# checks wherever a person has nothing to decide, and the report must name every place where they do.
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/bin" "$tmp/api"
+
+# One response per path, in $tmp/api (see the stub below). A path with no file is a 404.
+api() { printf '%s' "$2" >"$tmp/api/$(tr '/' '_' <<<"$1").json"; }
+# Members: the one Owner and two members. A team with a maintainer and a member, a secret team with no members, a team that
+# holds an organisation role. A repository with an owner_team property, one whose owner is the single admin team, a public
+# one with no clear owner (an outside collaborator, a member granted directly, a custom role), and an archived one.
+api "orgs/example-org/teams" '[
+  {"id":1,"slug":"acme-web-developers","name":"Acme Web Developers","description":"Builds the web","privacy":"closed","notification_setting":"notifications_enabled","parent":null},
+  {"id":2,"slug":"hidden","name":"Hidden","description":"","privacy":"secret","notification_setting":"notifications_disabled","parent":null},
+  {"id":4,"slug":"ent:platform","name":"platform","description":"","privacy":"closed","notification_setting":"notifications_enabled","parent":null},
+  {"id":3,"slug":"acme-security-managers","name":"Acme Security Managers","description":"","privacy":"closed","notification_setting":"notifications_enabled","parent":null}]'
+api "orgs/example-org/teams/acme-web-developers/members" '[{"login":"example-dev"}]'
+api "orgs/example-org/teams/acme-security-managers/members" '[{"login":"example-owner"}]'
+api "orgs/example-org/repos" '[
+  {"id":11,"name":"acme-api","description":"The API","visibility":"private","archived":false},
+  {"id":12,"name":"acme-frontend","description":null,"visibility":"internal","archived":false},
+  {"id":13,"name":"Website","description":"Public site","visibility":"public","archived":false},
+  {"id":14,"name":"old-thing","description":null,"visibility":"private","archived":true},
+  {"id":15,"name":"acme-locked","description":null,"visibility":"internal","archived":false}]'
+api "repos/example-org/acme-api/teams" '[{"slug":"acme-web-developers","permission":"push","role_name":"write"},{"slug":"ent:platform","permission":"admin","role_name":"admin"},{"slug":"acme-security-managers","permission":"pull","role_name":"read"}]'
+api "repos/example-org/acme-api/collaborators" '[]'
+api "repos/example-org/acme-frontend/teams" '[{"slug":"acme-web-developers","permission":"admin","role_name":"admin"},{"slug":"hidden","permission":"pull","role_name":"read"}]'
+api "repos/example-org/acme-frontend/collaborators" '[]'
+api "repos/example-org/Website/teams" '[{"slug":"acme-web-developers","permission":"push","role_name":"write"},{"slug":"hidden","permission":"push","role_name":"write"},{"slug":"acme-web-developers-2","permission":"push","role_name":"release-manager"}]'
+api "repos/example-org/Website/collaborators" '[{"login":"example-vendor","role_name":"write"},{"login":"example-dev","role_name":"admin"}]'
+api "repos/example-org/acme-frontend/invitations" '[{"invitee":{"login":"example-invitee"},"permissions":"read"},{"invitee":null,"permissions":"write"}]'
+api "orgs/example-org/properties/schema" '[
+  {"property_name":"owner_team","value_type":"string","required":false,"description":"Owner"},
+  {"property_name":"secret_scanning","value_type":"true_false","required":false,"default_value":"true","values_editable_by":"org_actors"},
+  {"property_name":"links","value_type":"url","required":false}]'
+api "orgs/example-org/properties/values" '[
+  {"repository_name":"acme-api","properties":[{"property_name":"owner_team","value":"acme-web-developers"},{"property_name":"secret_scanning","value":"true"},{"property_name":"links","value":"https://x"}]},
+  {"repository_name":"acme-frontend","properties":[{"property_name":"owner_team","value":null}]}]'
+api "orgs/example-org/organization-roles" '{"total_count":1,"roles":[{"id":7,"name":"security_manager"}]}'
+api "orgs/example-org/organization-roles/7/teams" '[{"slug":"acme-security-managers"}]'
+api "orgs/example-org/rulesets" '[{"id":501},{"id":502}]'
+api "orgs/example-org/rulesets/501" '{"id":501,"name":"Branch protection","target":"branch","enforcement":"active",
+  "conditions":{"ref_name":{"include":["~DEFAULT_BRANCH"],"exclude":[]},"repository_name":{"include":["~ALL"],"exclude":["acme-sandbox"],"protected":false}},
+  "bypass_actors":[{"actor_id":1,"actor_type":"OrganizationAdmin","bypass_mode":"always"},{"actor_id":1,"actor_type":"Team","bypass_mode":"pull_request"}],
+  "rules":[{"type":"deletion"},{"type":"non_fast_forward"},{"type":"pull_request","parameters":{"required_approving_review_count":1,"dismiss_stale_reviews_on_push":true,"require_code_owner_review":false,"require_last_push_approval":false,"required_review_thread_resolution":false,"allowed_merge_methods":["squash"]}},
+           {"type":"workflows","parameters":{"do_not_enforce_on_create":true,"workflows":[{"repository_id":11,"path":".github/workflows/scan.yml","ref":"refs/heads/main"}]}}]}'
+api "orgs/example-org/rulesets/502" '{"id":502,"name":"Signed","target":"branch","enforcement":"active",
+  "conditions":{"ref_name":{"include":["~ALL"],"exclude":[]},"repository_name":{"include":["~ALL"],"exclude":[]}},
+  "rules":[{"type":"required_signatures"}]}'
+api "orgs/example-org" '{"login":"example-org","id":42,"billing_email":"billing@example.com","name":"Example","blog":"","default_repository_permission":"read","members_can_create_repositories":true,"members_can_create_internal_repositories":null}'
+api "orgs/example-org/actions/permissions" '{"enabled_repositories":"all","allowed_actions":"selected","sha_pinning_required":false}'
+api "orgs/example-org/actions/permissions/selected-actions" '{"github_owned_allowed":true,"verified_allowed":false,"patterns_allowed":["example-org/*"]}'
+api "orgs/example-org/actions/permissions/workflow" '{"default_workflow_permissions":"read","can_approve_pull_request_reviews":false}'
+
+# The stub: member lists by the role in the query, everything else from $tmp/api. `--slurp` wraps the page as gh does.
+cat >"$tmp/bin/gh" <<'STUB'
+#!/usr/bin/env bash
+slurp=false path=""
+for a in "$@"; do
+  case "$a" in --slurp) slurp=true ;; -*|api) ;; *) path="$a" ;; esac
+done
+case "$path" in
+  */teams/*/members\?role=maintainer*) case "$path" in */acme-web-developers/*) body='[{"login":"example-dev"}]' ;; *) body='[]' ;; esac ;;
+  */teams/*/members\?role=member*) case "$path" in */acme-security-managers/*) body='[{"login":"example-owner"}]' ;; *) body='[]' ;; esac ;;
+  */members\?role=admin*) body='[{"login":"example-owner"}]' ;;
+  */members\?role=member*) body='[{"login":"example-dev"},{"login":"example-owner"}]' ;; # GitHub can list an Owner here too
+  *)
+    f="${STUB_API}/$(printf '%s' "${path%%\?*}" | tr '/' '_').json"
+    [ -f "$f" ] || { echo "gh: Not Found (HTTP 404)" >&2; exit 1; }
+    body="$(cat "$f")" ;;
+esac
+if [ "$slurp" = true ]; then printf '[%s]' "$body"; else printf '%s' "$body"; fi
+STUB
+chmod +x "$tmp/bin/gh"
+
+status=0
+export STUB_API="$tmp/api" EXPORT_RETRY_SLEEP=0
+out="$tmp/out"
+PATH="$tmp/bin:$PATH" "$root/scripts/export-org.sh" example-org "$out" 2>"$tmp/export.log" || { cat "$tmp/export.log"; exit 1; }
+
+fail() { echo "export-org test failed: $1"; status=1; }
+has() { # name, file, text
+  grep -qF -- "$3" "$out/$2" 2>/dev/null || fail "$1 (missing in $2: $3)"
+}
+hasnt() {
+  if grep -qF -- "$3" "$out/$2" 2>/dev/null; then fail "$1 (unexpected in $2: $3)"; fi
+}
+
+has "an Owner keeps the admin role" config/members/example-owner.yaml 'role: admin'
+has "a team maintainer is a maintainer" config/members/example-dev.yaml 'acme-web-developers: maintainer'
+hasnt "a team with an organisation role is not a managed team" config/members/example-owner.yaml 'acme-security-managers'
+has "the Owner is listed" policy/data/owners.yaml '- example-owner'
+has "the schema line points at schemas/" config/teams/acme-web-developers.yaml 'schema=../../schemas/team.schema.json'
+has "a team keeps its description" config/teams/acme-web-developers.yaml 'description: Builds the web'
+has "a team keeps notifications off" config/teams/hidden.yaml 'notifications: notifications_disabled'
+has "a team with an organisation role is ignored, with the reason" config/ignored-teams/acme-security-managers.yaml 'security_manager'
+has "the owner_team property names the owner" config/repos/acme-api.yaml 'team: acme-web-developers'
+hasnt "an ignored team's grant is left out" config/repos/acme-api.yaml 'acme-security-managers'
+has "an enterprise team is ignored" 'config/ignored-teams/ent:platform.yaml' 'an enterprise team'
+hasnt "and its grant left out" config/repos/acme-api.yaml 'ent:platform'
+[ -e "$out/config/teams/ent:platform.yaml" ] && fail "an enterprise team is not an organisation team"
+has "a true_false property is a boolean" config/repos/acme-api.yaml 'secret_scanning: true'
+hasnt "a property of an unsupported type is left out" config/repos/acme-api.yaml 'links'
+has "the single admin team owns" config/repos/acme-frontend.yaml 'team: acme-web-developers'
+hasnt "no owner when it is unclear" config/repos/Website.yaml 'team:'
+hasnt "a custom role is left out" config/repos/Website.yaml 'acme-web-developers-2'
+[ -e "$out/config/repos/old-thing.yaml" ] && fail "an archived repository is left out"
+[ -e "$out/config/repos/acme-locked.yaml" ] && fail "a repository whose access cannot be read is left out"
+has "an outside collaborator is an external" config/externals/example-vendor.yaml 'Website: push'
+has "a pending invitation is kept" config/externals/example-invitee.yaml 'acme-frontend: pull'
+[ -e "$out/config/externals/example-dev.yaml" ] && fail "a member granted directly is not an external"
+has "a ruleset is converted" config/org/rulesets/branch-protection.yaml 'name: Branch protection'
+has "with its excluded repositories" config/org/rulesets/branch-protection.yaml '- acme-sandbox'
+has "a team bypass by slug" config/org/rulesets/branch-protection.yaml 'team: acme-web-developers'
+has "a required workflow by repository name" config/org/rulesets/branch-protection.yaml 'repository: acme-api'
+has "the ref pattern is quoted only when it must be" config/org/rulesets/branch-protection.yaml '- ~DEFAULT_BRANCH'
+[ -e "$out/config/org/rulesets/signed.yaml" ] && fail "a ruleset with an unsupported rule is not exported"
+has "the property type" config/org/properties/secret_scanning.yaml 'type: true_false'
+has "the default is a string" config/org/properties/secret_scanning.yaml 'default: "true"'
+has "the settings, with the billing email" config/org/organization.yaml 'billing_email: billing@example.com'
+hasnt "an empty setting is left out" config/org/organization.yaml 'blog'
+has "the Actions permissions" config/org/organization.yaml '- example-org/*'
+has "the workflow token" config/org/organization.yaml 'default_workflow_permissions: read'
+has "Website breaks the naming rules: legacy" policy/data/legacy.yaml '- Website'
+has "hidden too" policy/data/legacy.yaml '- hidden'
+hasnt "an ignored team is not a team file, so it is not legacy" policy/data/legacy.yaml 'acme-security-managers'
+
+for item in "Website" "acme-frontend: acme-web-developers (the only admin team)" "example-vendor: Website push" \
+  "Website: example-dev" "acme-frontend: example-invitee" "Website: acme-web-developers-2 (release-manager)" "hidden: secret" \
+  "Signed: rule required_signatures" "links (url)" "- acme-locked" "Archived repositories (read-only, so their access cannot be applied): 1"; do
+  has "the report names: $item" REPORT.md "$item"
+done
+
+# The export checks against this repository's own schemas and policies, but for what the report asks a person to decide.
+work="$tmp/repo"
+mkdir -p "$work"
+cp -R "$root/policy" "$root/schemas" "$root/scripts" "$work/"
+cp -R "$out/config" "$work/config"
+cp "$out/policy/data/"*.yaml "$work/policy/data/"
+check="$(cd "$work" && scripts/check-config.sh 2>&1 | sed $'s/\x1b\\[[0-9;]*m//g' || true)"
+for want in 'repository entry: "team" is required' 'visibility "public" needs an exception' \
+  'external-has-reason-owner-and-expiry: example-vendor has no reason'; do
+  grep -qF -- "$want" <<<"$check" || fail "the checks should ask for: $want"
+done
+unexpected="$(grep -E '^FAIL' <<<"$check" | grep -vE 'Website|example-vendor|example-invitee|team-has-members: hidden' || true)"
+[ -z "$unexpected" ] || fail "the export breaks checks no person was asked about: ${unexpected}"
+if command -v check-jsonschema >/dev/null; then
+  for kind in members:member teams:team repos:repo externals:external ignored-teams:ignored-team org/properties:org-property org/rulesets:org-ruleset; do
+    files=("$out/config/${kind%%:*}"/*.yaml)
+    [ -e "${files[0]}" ] || continue
+    [ "${kind%%:*}" = repos ] && files=("$out/config/repos/acme-api.yaml" "$out/config/repos/acme-frontend.yaml")
+    check-jsonschema -q --schemafile "$root/schemas/${kind##*:}.schema.json" "${files[@]}" || fail "${kind%%:*} do not fit their schema"
+  done
+  check-jsonschema -q --schemafile "$root/schemas/organization.schema.json" "$out/config/org/organization.yaml" || fail "organization.yaml does not fit its schema"
+fi
+
+code=0
+PATH="$tmp/bin:$PATH" "$root/scripts/export-org.sh" example-org "$out" >/dev/null 2>&1 || code=$?
+[ "$code" = 2 ] || fail "a non-empty output directory must stop the export (wanted 2, got $code)"
+
+[ "$status" -eq 0 ] && echo "export-org: the export passes the checks but for what the report asks a person to decide"
+exit "$status"

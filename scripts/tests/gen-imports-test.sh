@@ -14,7 +14,9 @@ cat >"$tmp/bin/gh" <<'STUB'
 path="$2"
 case "$path" in
   orgs/example-org/memberships/example-dev) echo active ;;
+  orgs/example-org) echo 42 ;;
   orgs/example-org/teams/acme-web-developers) echo 101 ;;
+  orgs/example-org/teams/acme-web-developers/external-groups) echo 9001 ;;
   repos/example-org/acme-api) echo 7 ;;
   repos/example-org/acme-api/properties/values) echo secret_scanning ;;
   orgs/example-org/properties/schema/secret_scanning) echo secret_scanning ;;
@@ -81,6 +83,7 @@ printf 'name: boom-service\nteam: acme-web-developers\nvisibility: private\nacce
 code=0
 run access >/dev/null || code=$?
 if [ "$code" != "2" ]; then echo "gen-imports test failed: a server error must stop the script (wanted 2, got $code)"; status=1; fi
+rm "$tmp/config/repos/boom-service.yaml"
 
 # An error on a team lookup, and a failed listing of the rulesets, must stop the script too, not look like "missing".
 mkdir -p "$tmp/boom/members" "$tmp/boom/teams" "$tmp/boom/org/rulesets"
@@ -91,6 +94,21 @@ if [ "$code" != "2" ]; then echo "gen-imports test failed: an error on a team lo
 code=0
 STUB_NO_RULESETS=1 PATH="$tmp/bin:$PATH" "$root/scripts/gen-imports.sh" org example-org "$tmp/config" >/dev/null 2>&1 || code=$?
 if [ "$code" != "2" ]; then echo "gen-imports test failed: a failed listing of the rulesets must stop the script (wanted 2, got $code)"; status=1; fi
+
+hasnt "without settings in organization.yaml, none are imported" 'github_organization_settings' "$org"
+printf 'organization:\n  membership: files\n  settings:\n    billing_email: b@example.com\n  actions:\n    enabled_repositories: all\n    workflow:\n      default_workflow_permissions: read\n' >"$tmp/config/org/organization.yaml"
+org="$(run org)"
+has "the settings are imported by the organisation's id" 'id = "42"' "$org"
+has "the Actions permissions by its login" 'github_actions_organization_permissions.this[0]' "$org"
+has "and the workflow permissions" 'github_actions_organization_workflow_permissions.this[0]' "$org"
+
+printf 'organization:\n  membership: identity-provider\n' >"$tmp/config/org/organization.yaml"
+access="$(run access)"
+hasnt "with an identity provider, members are not imported" 'github_membership' "$access"
+hasnt "nor team members" 'github_team_members' "$access"
+has "a team's group mapping is imported as group:slug" 'id = "9001:acme-web-developers"' "$access"
+hasnt "a team with no linked group has no mapping to import" 'github_emu_group_mapping.this["acme-new-team"]' "$access"
+rm "$tmp/config/org/organization.yaml"
 
 [ "$status" -eq 0 ] && echo "gen-imports: existing things are imported, missing ones are left to be created, an error never looks like missing"
 exit "$status"
