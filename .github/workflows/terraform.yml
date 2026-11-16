@@ -73,11 +73,13 @@ jobs:
       has_changes: ${{ steps.access.outputs.has_changes }}
       new_repos: ${{ steps.new.outputs.repos }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/cloud-login
+      - name: Sign in to the cloud (OIDC)
+        uses: ./.github/actions/cloud-login
         with:
           cloud: ${{ env.CLOUD }}
           aws-role-arn: ${{ vars.AWS_ROLE_ARN }}
@@ -86,7 +88,8 @@ jobs:
           azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
           azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
-      - uses: ./.github/actions/github-app-token
+      - name: Get a read-only App token
+        uses: ./.github/actions/github-app-token
         with:
           client-id: ${{ vars.GH_APP_CLIENT_ID }}
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
@@ -95,20 +98,22 @@ jobs:
           members: read
           repository-custom-properties: read
 
-      - id: new
-        name: Repositories to create
+      - name: List the repositories to create
+        id: new
         run: |
           repos="$(scripts/new-repos.sh "${ORGANIZATION}")"
           echo "repos=${repos}" >>"${GITHUB_OUTPUT}"
           echo "New repositories: ${repos}"
 
-      - uses: ./.github/actions/terraform-setup
+      - name: Set up Terraform (access)
+        uses: ./.github/actions/terraform-setup
         with:
           working-directory: terraform/access
           backend: ${{ env.BACKEND }}
           backend-key: access.tfstate
 
-      - id: access
+      - name: Plan access
+        id: access
         uses: ./.github/actions/terraform-plan
         with:
           working-directory: terraform/access
@@ -116,12 +121,14 @@ jobs:
           save: ${{ env.ON_MAIN }}
 
       # A preview only: repo-create keeps no state, and apply-repo-create plans again behind the approval.
-      - if: env.ON_MAIN != 'true' && steps.new.outputs.repos != '[]'
+      - name: Set up Terraform (repo-create)
+        if: env.ON_MAIN != 'true' && steps.new.outputs.repos != '[]'
         uses: ./.github/actions/terraform-setup
         with:
           working-directory: terraform/repo-create
 
-      - if: env.ON_MAIN != 'true' && steps.new.outputs.repos != '[]'
+      - name: Preview the new repositories
+        if: env.ON_MAIN != 'true' && steps.new.outputs.repos != '[]'
         uses: ./.github/actions/terraform-plan
         env:
           TF_VAR_new_repos: ${{ steps.new.outputs.repos }}
@@ -144,13 +151,16 @@ jobs:
       actions: read
       pull-requests: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/terraform-newest-run
+      - name: Refuse if a newer run started
+        uses: ./.github/actions/terraform-newest-run
 
-      - uses: ./.github/actions/github-app-token
+      - name: Get an App token
+        uses: ./.github/actions/github-app-token
         with:
           client-id: ${{ vars.GH_APP_CLIENT_ID }}
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
@@ -158,19 +168,21 @@ jobs:
           administration: write
 
       # Listed again after the approval: a repository created in the meantime must not be created twice.
-      - id: new
-        name: Repositories to create
+      - name: List the repositories to create
+        id: new
         run: |
           repos="$(scripts/new-repos.sh "${ORGANIZATION}")"
           echo "repos=${repos}" >>"${GITHUB_OUTPUT}"
           echo "New repositories: ${repos}"
 
-      - if: steps.new.outputs.repos != '[]'
+      - name: Set up Terraform (repo-create)
+        if: steps.new.outputs.repos != '[]'
         uses: ./.github/actions/terraform-setup
         with:
           working-directory: terraform/repo-create
 
-      - id: plan
+      - name: Plan the new repositories
+        id: plan
         if: steps.new.outputs.repos != '[]'
         uses: ./.github/actions/terraform-plan
         env:
@@ -180,7 +192,8 @@ jobs:
           environment: repo-create
           save: 'false'
 
-      - if: steps.plan.outputs.has_changes == 'true'
+      - name: Create the new repositories
+        if: steps.plan.outputs.has_changes == 'true'
         uses: ./.github/actions/terraform-apply
         with:
           working-directory: terraform/repo-create
@@ -202,13 +215,16 @@ jobs:
       id-token: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/terraform-newest-run
+      - name: Refuse if a newer run started
+        uses: ./.github/actions/terraform-newest-run
 
-      - uses: ./.github/actions/cloud-login
+      - name: Sign in to the cloud (OIDC)
+        uses: ./.github/actions/cloud-login
         with:
           cloud: ${{ env.CLOUD }}
           aws-role-arn: ${{ vars.AWS_ROLE_ARN }}
@@ -217,7 +233,8 @@ jobs:
           azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
           azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
-      - uses: ./.github/actions/github-app-token
+      - name: Get an App token
+        uses: ./.github/actions/github-app-token
         with:
           client-id: ${{ vars.GH_APP_CLIENT_ID }}
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
@@ -226,13 +243,15 @@ jobs:
           members: write
           repository-custom-properties: write
 
-      - uses: ./.github/actions/terraform-setup
+      - name: Set up Terraform (access)
+        uses: ./.github/actions/terraform-setup
         with:
           working-directory: terraform/access
           backend: ${{ env.BACKEND }}
           backend-key: access.tfstate
 
-      - uses: ./.github/actions/terraform-apply
+      - name: Apply access
+        uses: ./.github/actions/terraform-apply
         with:
           working-directory: terraform/access
           environment: access
@@ -249,11 +268,13 @@ jobs:
     outputs:
       has_changes: ${{ steps.org.outputs.has_changes }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/cloud-login
+      - name: Sign in to the cloud (OIDC)
+        uses: ./.github/actions/cloud-login
         with:
           cloud: ${{ env.CLOUD }}
           aws-role-arn: ${{ vars.AWS_ROLE_ARN }}
@@ -263,7 +284,8 @@ jobs:
           azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
       # GitHub requires organisation administration write to read rulesets, hence plan-main, never a pull request.
-      - uses: ./.github/actions/github-app-token
+      - name: Get an App token
+        uses: ./.github/actions/github-app-token
         with:
           client-id: ${{ vars.GH_APP_CLIENT_ID }}
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
@@ -272,13 +294,15 @@ jobs:
           organization-administration: write
           organization-custom-properties: read
 
-      - uses: ./.github/actions/terraform-setup
+      - name: Set up Terraform (org)
+        uses: ./.github/actions/terraform-setup
         with:
           working-directory: terraform/org
           backend: ${{ env.BACKEND }}
           backend-key: org.tfstate
 
-      - id: org
+      - name: Plan org
+        id: org
         uses: ./.github/actions/terraform-plan
         with:
           working-directory: terraform/org
@@ -297,13 +321,16 @@ jobs:
       id-token: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/terraform-newest-run
+      - name: Refuse if a newer run started
+        uses: ./.github/actions/terraform-newest-run
 
-      - uses: ./.github/actions/cloud-login
+      - name: Sign in to the cloud (OIDC)
+        uses: ./.github/actions/cloud-login
         with:
           cloud: ${{ env.CLOUD }}
           aws-role-arn: ${{ vars.AWS_ROLE_ARN }}
@@ -312,7 +339,8 @@ jobs:
           azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
           azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
-      - uses: ./.github/actions/github-app-token
+      - name: Get an App token
+        uses: ./.github/actions/github-app-token
         with:
           client-id: ${{ vars.GH_APP_CLIENT_ID }}
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
@@ -321,13 +349,15 @@ jobs:
           organization-administration: write
           organization-custom-properties: admin
 
-      - uses: ./.github/actions/terraform-setup
+      - name: Set up Terraform (org)
+        uses: ./.github/actions/terraform-setup
         with:
           working-directory: terraform/org
           backend: ${{ env.BACKEND }}
           backend-key: org.tfstate
 
-      - uses: ./.github/actions/terraform-apply
+      - name: Apply org
+        uses: ./.github/actions/terraform-apply
         with:
           working-directory: terraform/org
           environment: org

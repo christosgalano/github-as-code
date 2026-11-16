@@ -20,7 +20,8 @@ inputs:
 runs:
   using: composite
   steps:
-    - shell: bash
+    - name: Check the results of the jobs
+      shell: bash
       env:
         RESULTS: ${{ inputs.results }}
         ALLOW_SKIPPED: ${{ inputs.allow-skipped }}

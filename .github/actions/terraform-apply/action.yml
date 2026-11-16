@@ -38,7 +38,8 @@ inputs:
 runs:
   using: composite
   steps:
-    - id: name
+    - name: Name the plan artifact
+      id: name
       shell: bash
       env:
         ENVIRONMENT: ${{ inputs.environment }}
@@ -53,7 +54,8 @@ runs:
         name: ${{ steps.name.outputs.artifact-name }}
         path: ${{ runner.temp }}/terraform-plan-download
 
-    - id: apply
+    - name: Apply the plan
+      id: apply
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
@@ -63,7 +65,8 @@ runs:
         PARALLELISM: ${{ inputs.parallelism }}
       run: '"$GITHUB_ACTION_PATH/apply.sh"'
 
-    - id: report
+    - name: Write the apply report
+      id: report
       if: always() && steps.apply.outputs.log-path != ''
       shell: bash
       env:
@@ -76,7 +79,8 @@ runs:
         ACTION_PATH: ${{ github.action_path }}
       run: '"$ACTION_PATH/../terraform-report/render-report.sh"'
 
-    - id: pr
+    - name: Find the pull request
+      id: pr
       if: always() && inputs.comment == 'true' && steps.report.outputs.comment-path != ''
       shell: bash
       env:

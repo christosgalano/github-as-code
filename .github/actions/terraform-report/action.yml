@@ -41,7 +41,8 @@ outputs:
 runs:
   using: composite
   steps:
-    - id: render
+    - name: Write the report
+      id: render
       shell: bash
       env:
         ENVIRONMENT: ${{ inputs.environment }}

@@ -62,13 +62,15 @@ outputs:
 runs:
   using: composite
   steps:
-    - shell: bash
+    - name: Install conftest
+      shell: bash
       env:
         VERSION: ${{ inputs.version }}
         SHA256: ${{ inputs.sha256 }}
       run: '"$GITHUB_ACTION_PATH/install.sh"'
 
-    - id: run
+    - name: Run conftest
+      id: run
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:

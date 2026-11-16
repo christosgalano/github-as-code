@@ -34,7 +34,8 @@ inputs:
 runs:
   using: composite
   steps:
-    - shell: bash
+    - name: Check the cloud inputs
+      shell: bash
       env:
         CLOUD: ${{ inputs.cloud }}
         AWS_ROLE_ARN: ${{ inputs.aws-role-arn }}
@@ -44,7 +45,8 @@ runs:
         AZURE_SUBSCRIPTION_ID: ${{ inputs.azure-subscription-id }}
       run: '"$GITHUB_ACTION_PATH/check.sh"'
 
-    - if: inputs.cloud == 'aws'
+    - name: Sign in to AWS
+      if: inputs.cloud == 'aws'
       uses: aws-actions/configure-aws-credentials@e6de054238d6b7531b4efff3b6587d9aade6a06c # v6.2.3
       with:
         role-to-assume: ${{ inputs.aws-role-arn }}
@@ -52,7 +54,8 @@ runs:
         role-session-name: gh-${{ github.run_id }}-${{ github.run_attempt }}
         mask-aws-account-id: true
 
-    - if: inputs.cloud == 'azure'
+    - name: Sign in to Azure
+      if: inputs.cloud == 'azure'
       uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
       with:
         client-id: ${{ inputs.azure-client-id }}

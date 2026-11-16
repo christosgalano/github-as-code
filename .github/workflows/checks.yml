@@ -32,16 +32,19 @@ jobs:
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/terraform-setup
+      - name: Set up Terraform
+        uses: ./.github/actions/terraform-setup
         with:
           working-directory: terraform/access
           init: 'false'
 
-      - uses: ./.github/actions/terraform-lint-and-test
+      - name: Lint and test every root
+        uses: ./.github/actions/terraform-lint-and-test
         with:
           directories: '["terraform/access", "terraform/org", "terraform/repo-create"]'
           tflint-version: ${{ env.TFLINT_VERSION }}
@@ -51,11 +54,13 @@ jobs:
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/terraform-trivy
+      - name: Scan the Terraform with Trivy
+        uses: ./.github/actions/terraform-trivy
         with:
           version: ${{ env.TRIVY_VERSION }}
           target: terraform
@@ -65,15 +70,18 @@ jobs:
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: open-policy-agent/setup-opa@b2b258e089860efaadaaf71bf6e3aecb4a3eeff1 # v2.4.0
+      - name: Install OPA
+        uses: open-policy-agent/setup-opa@b2b258e089860efaadaaf71bf6e3aecb4a3eeff1 # v2.4.0
         with:
           version: ${{ env.OPA_VERSION }}
 
-      - uses: open-policy-agent/setup-regal@761188c3b435761fa254beca508a44875619648f # v2.0.0
+      - name: Install Regal
+        uses: open-policy-agent/setup-regal@761188c3b435761fa254beca508a44875619648f # v2.0.0
         with:
           version: ${{ env.REGAL_VERSION }}
 
@@ -82,20 +90,20 @@ jobs:
           VERSION: ${{ env.CONFTEST_VERSION }}
         run: .github/actions/conftest/install.sh
 
-      - name: Rego format
+      - name: Check the Rego format
         run: opa fmt --list --fail policy
 
-      - name: Rego lint
+      - name: Lint the Rego
         run: regal lint --format github policy
 
-      - name: Policy tests
+      - name: Test the policy
         run: opa test policy --verbose --explain=fails
 
-      - name: Examples
+      - name: Check the examples
         run: scripts/check-examples.sh
 
       # It runs the pull request's own policy over a stubbed export, so it comes before the base branch's policy is taken.
-      - name: The export of an organisation passes the policy
+      - name: Check a stubbed export against the policy
         run: scripts/tests/export-org-test.sh
 
       # A pull request is judged by the policy of the branch it merges into, so it cannot weaken the rule that checks it.
@@ -107,10 +115,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: .github/scripts/base-policy.sh
 
-      - name: The policy over config/
+      - name: Check config/ against the policy
         run: scripts/check-config.sh
 
-      - name: The cross-file policy over the Terraform fixtures
+      - name: Check the Terraform fixtures against the policy
         run: scripts/check-access-fixtures.sh
 
   files:
@@ -118,37 +126,40 @@ jobs:
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
 
       - name: Install pre-commit and check-jsonschema
         run: python -m pip install --quiet "pre-commit==${PRE_COMMIT_VERSION}" "check-jsonschema==${CHECK_JSONSCHEMA_VERSION}"
 
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore the pre-commit cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/pre-commit
           key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
 
-      - name: Shape of every file (yamllint, JSON Schema)
+      - name: Check every file (yamllint, JSON Schema)
         run: pre-commit run --all-files --show-diff-on-failure --color always
 
-      - name: Schema tests
+      - name: Test the schemas
         run: scripts/tests/schemas-test.sh
 
-      - name: Script tests
+      - name: Test the scripts
         run: |
           scripts/tests/new-repos-test.sh
           scripts/tests/gen-imports-test.sh
 
-      - name: shellcheck
+      - name: Lint the shell scripts (ShellCheck)
         run: shellcheck scripts/*.sh scripts/tests/*.sh .github/actions/*/*.sh .github/scripts/*.sh
 
-      - name: actionlint
+      - name: Lint the workflows (actionlint)
         run: .github/scripts/actionlint.sh
 
   checks:
@@ -158,12 +169,14 @@ jobs:
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           sparse-checkout: .github/actions
 
-      - uses: ./.github/actions/terraform-gate
+      - name: Require every check to pass
+        uses: ./.github/actions/terraform-gate
         with:
           allow-skipped: 'false'
           results: |

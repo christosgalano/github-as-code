@@ -37,7 +37,8 @@ inputs:
 runs:
   using: composite
   steps:
-    - id: token
+    - name: Create the App installation token
+      id: token
       uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
       with:
         client-id: ${{ inputs.client-id }}
@@ -50,7 +51,8 @@ runs:
         permission-organization-administration: ${{ inputs.organization-administration }}
         permission-organization-custom-properties: ${{ inputs.organization-custom-properties }}
 
-    - shell: bash
+    - name: Hand the token to Terraform
+      shell: bash
       env:
         TOKEN: ${{ steps.token.outputs.token }}
       run: |

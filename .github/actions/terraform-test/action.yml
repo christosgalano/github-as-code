@@ -18,7 +18,8 @@ inputs:
 runs:
   using: composite
   steps:
-    - shell: bash
+    - name: Run terraform test
+      shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
         FILTER: ${{ inputs.filter }}

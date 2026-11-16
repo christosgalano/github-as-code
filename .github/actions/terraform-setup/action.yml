@@ -46,33 +46,38 @@ inputs:
 runs:
   using: composite
   steps:
-    - id: version
+    - name: Resolve the Terraform version
+      id: version
       shell: bash
       env:
         VERSION: ${{ inputs.terraform-version }}
         WORKING_DIRECTORY: ${{ inputs.working-directory }}
       run: '"$GITHUB_ACTION_PATH/resolve-version.sh"'
 
-    - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+    - name: Install Terraform
+      uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
       with:
         terraform_version: ${{ steps.version.outputs.version }}
         terraform_wrapper: false
 
     # One provider directory for every init in the job. Kept between runs only for a root with a committed lock file,
     # where Terraform checks each cached provider against the lock's checksums (see provider-cache.sh).
-    - id: cache
+    - name: Prepare the provider cache
+      id: cache
       shell: bash
       env:
         WORKING_DIRECTORY: ${{ inputs.working-directory }}
       run: '"$GITHUB_ACTION_PATH/provider-cache.sh"'
 
-    - if: steps.cache.outputs.lock-file != ''
+    - name: Restore the provider cache
+      if: steps.cache.outputs.lock-file != ''
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.cache.outputs.dir }}
         key: terraform-providers-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(steps.cache.outputs.lock-file) }}
 
-    - shell: bash
+    - name: Initialise
+      shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
         INIT: ${{ inputs.init }}

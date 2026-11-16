@@ -90,7 +90,8 @@ outputs:
 runs:
   using: composite
   steps:
-    - id: name
+    - name: Name the plan artifact
+      id: name
       shell: bash
       env:
         ENVIRONMENT: ${{ inputs.environment }}
@@ -98,7 +99,8 @@ runs:
         ACTION_PATH: ${{ github.action_path }}
       run: '"$ACTION_PATH/../terraform-report/artifact-name.sh"'
 
-    - id: plan
+    - name: Plan
+      id: plan
       shell: bash
       working-directory: ${{ inputs.working-directory }}
       env:
@@ -112,7 +114,8 @@ runs:
         RETRY_WAIT_SECONDS: ${{ inputs.retry-wait-seconds }}
       run: '"$GITHUB_ACTION_PATH/plan.sh"'
 
-    - id: report
+    - name: Write the plan report
+      id: report
       if: always() && steps.plan.outputs.log-path != ''
       shell: bash
       env:
