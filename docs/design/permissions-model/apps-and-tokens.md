@@ -31,12 +31,13 @@ flowchart LR
 | Repository: Custom properties | write | a repository's property values |
 | Repository: Metadata | read | required by GitHub |
 | Organisation: Members | write | membership, the Owner role, teams and team members |
-| Organisation: Administration | write | rulesets and organisation settings (GitHub has no read level for rulesets) |
+| Organisation: Administration | write | rulesets, organisation settings and the organisation's Actions policy (GitHub has no read level for rulesets) |
 | Organisation: Custom properties | admin | define the organisation's custom properties |
 
 It is installed on all repositories, because it grants access on every repository and must reach a new one at once. It holds
-nothing else: no Secrets, Variables, Workflows, Environments, Webhooks, self-hosted runners or Actions settings of the
-organisation. A permission is added by a pull request to this table, with the unit that needs it.
+nothing else: no Contents, Secrets, Variables, Workflows, Environments, Webhooks or self-hosted runners. The read App holds
+the read level of the same permissions, without organisation administration ([pipeline setup](../../operations/pipeline.md#3-the-github-apps)
+has both, as GitHub's pages name them). A permission is added by a pull request to this table, with the unit that needs it.
 
 ### What keeps it in check
 
@@ -45,9 +46,10 @@ organisation. A permission is added by a pull request to this table, with the un
   any ruleset lists an App as a bypass actor.
 - **Nothing destroys a repository.** Administration write could delete one, but no unit does: `terraform/repo-create` keeps no
   state, and `terraform/access` does not manage repositories. Deleting a repository is an Owner's act in GitHub's pages.
-- **Each job asks for less than the App holds.** The token of a plan asks for read permissions, and each apply asks only for
-  its root's: `access` members, administration and custom properties; `repo-create` administration; `org` organisation
-  administration and custom properties. The token is revoked when the job ends.
+- **Each job asks for less than the App holds.** The token of a plan asks for read permissions (except organisation
+  administration, which `org` needs to read rulesets), and each apply asks to write only what its root manages: `access`
+  members, administration and custom property values; `repo-create` administration; `org` organisation administration and
+  custom properties. The token is revoked when the job ends.
 - **Code under review cannot reach the key.** Its private key is a secret of the `plan-main` and `apply` environments, which
   deploy from `main` only; `apply` also waits for an approval from the platform team that is not the author's. A pull request can change any
   file, the workflows included, so everything it can reach is treated as readable by its author: the `plan` environment
@@ -58,7 +60,8 @@ organisation. A permission is added by a pull request to this table, with the un
 - **Only Owners manage it.** The App is owned by the organisation, private (installable here only), with no webhook and no
   user authorisation, so it never acts as a person. No App manager role is granted.
 - **Its actions are visible.** Everything it does is in the organisation audit log as `acme-github-as-code[bot]`, and
-  the daily plan shows any change that no apply made.
+  the next plan shows any change that no apply made. Ideas: a scheduled run of the plans, to see such drift without waiting
+  for a change.
 
 ### Its key
 

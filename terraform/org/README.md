@@ -19,5 +19,5 @@ A ruleset reaches repositories by `all` (with `exclude`), by `names` (patterns s
 Accounts that may bypass it are named by GitHub App slug (`app:`) or team slug (`team:`) and looked up for their id.
 
 Own state key, `org.tfstate`. It runs as the pipeline App, with a token that asks for organisation administration and
-organisation custom properties only, and plans on `main`, not on a pull request: GitHub has no read level for rulesets, so
+organisation custom properties, and reads repositories and teams (a ruleset's workflow repositories and bypass teams), and plans on `main`, not on a pull request: GitHub has no read level for rulesets, so
 its plan needs a token that could write ([pipeline setup](../../docs/operations/pipeline.md)).

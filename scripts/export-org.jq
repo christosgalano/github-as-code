@@ -286,7 +286,8 @@ def bullets($items): if ($items | length) == 0 then "- none" else $items | map("
       "",
       "1. Copy config/ over the repository's config/, and policy/data/legacy.yaml and owners.yaml over policy/data/.",
       "2. Settle every item above, then run `task check` until it passes.",
-      "3. Generate the imports: `scripts/gen-imports.sh access <org>` and `scripts/gen-imports.sh org <org>` (SETUP.md).",
-      "4. Open the adoption pull request and read the plan: every change should be one this report names."
+      "3. Merge policy/data/ first, in a pull request of its own: a pull request is checked with the policy of main.",
+      "4. Generate the imports: `scripts/gen-imports.sh access <org>` and `scripts/gen-imports.sh org <org>` (terraform/access/README.md).",
+      "5. Open the adoption pull request and read the plan: every change should be one this report names."
     ] | join("\n") + "\n")
   }

@@ -7,8 +7,8 @@ A member is an account in the organisation. Membership alone grants nothing (bas
 ## Who is a member
 
 - An employee with a company email.
-- A contractor who works inside a team for months, with a company account if one exists. Their file says `type: contractor`, the
-  `company`, and an `ends` date. The policy warns 14 days before `ends` and fails after it.
+- A contractor who works inside a team for months, with a company account if one exists. Their file says `type: contractor` and the
+  `company`. Ideas: an end date in the member file, checked by the policy like an external's `expires`.
 - Anyone else who needs a repository is an [external collaborator](externals.md), not a member.
 
 The schema requires `login`, `role`, `email`, `type`, `company` and `teams` in every file. A member is in at least one team, or

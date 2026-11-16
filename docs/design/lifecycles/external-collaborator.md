@@ -19,10 +19,9 @@ stateDiagram-v2
   Invited --> Lapsed: 7 days pass
   Lapsed --> Invited: next apply invites again
   Collaborator --> Collaborator: repository added or removed, expires renewed
-  Collaborator --> Expiring: 14 days before expires
-  Expiring --> Collaborator: expires renewed
-  Expiring --> Expired: the date passes
-  Expired --> [*]: grant dropped, file deleted
+  Collaborator --> Expired: the date passes
+  Expired --> Collaborator: expires renewed
+  Expired --> [*]: pull request deletes the file
   Collaborator --> [*]: pull request deletes the file
 ```
 
@@ -32,8 +31,7 @@ stateDiagram-v2
 | Invited | one invitation per repository | no change: the provider reads pending invitations with the collaborators |
 | Lapsed | nothing: the invitations expired | the user added again |
 | Collaborator | an outside collaborator on exactly those repositories (a paid seat on a private one) | no change |
-| Expiring | as Collaborator | no change; the policy warns the owner |
-| Expired | see below | see below |
+| Expired | as Collaborator, until the file goes | no change; the checks fail on every pull request (see below) |
 
 ## Joining
 
@@ -65,8 +63,8 @@ The plan shows only the repositories gaining a user. The reason, owner and date 
 
 | | What happens |
 | --- | --- |
-| 14 days before the date | the policy warns; the daily run lists it in one issue, for the owner to renew or let go |
-| After the date | `terraform/access` leaves the user out of the plan, so the next approved apply ends the access; the policy warns until the file is deleted |
+| Before the date | nothing automatic: the owner renews or lets it go (ideas in [external collaborators](../permissions-model/externals.md#ending)) |
+| After the date | the checks fail on every pull request until the file is renewed or deleted; deleting it ends the access at the next approved apply |
 | Renewal | edit `expires`, at most `max_expiry_months` ahead ([`policy/data/limits.yaml`](../../../policy/data/limits.yaml)), approved with the owner in the pull request |
 
 The rules are in [external collaborators](../permissions-model/externals.md).

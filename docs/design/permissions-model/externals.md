@@ -30,12 +30,12 @@ per-repository invitations, is in the [external collaborator lifecycle](../lifec
 
 ## Ending
 
-- **The grant ends on its date.** `terraform/access` leaves out an external whose `expires` has passed, so the next apply
-  removes the access without anyone editing a file.
-- **The policy warns, it does not block**: 14 days before the date (the owner renews or lets it go) and after it (delete the
-  file). A pull request is never blocked by someone else's expiry.
-- **A daily run** plans `terraform/access` and keeps one issue listing what expires soon and what has expired. The removal is
-  applied behind the usual approval; the daily run does not apply.
+- **The grant ends when the file goes.** Terraform does not read `expires`: the access stays until a pull request deletes
+  the file (or renews the date), and the apply removes it.
+- **An expired grant blocks the checks** (`external-has-not-expired`) on every pull request, so it cannot be overlooked: the
+  owner renews it or deletes the file, in a pull request of its own.
+- Ideas: a scheduled workflow that lists what expires in the next two weeks in an issue, so the owner renews before anyone
+  is blocked.
 
 Renewal is an edit of `expires`, with the reason still true, approved by the owner in the pull request. A different piece of work
 gets its own reason.

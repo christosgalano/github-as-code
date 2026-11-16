@@ -20,7 +20,7 @@ committed.
 ## Adopting what already exists
 
 The first apply over an organisation that already has the teams and memberships would fail ("already exists") or remove grants
-the files do not list. So adoption is one pull request that adds the files (from `scripts/export-org.sh`, see `SETUP.md`) and an
+the files do not list. So adoption is one pull request that adds the files (from `scripts/export-org.sh`) and an
 `imports.tf`, made by:
 
 ```sh

@@ -68,7 +68,6 @@ sequenceDiagram
 | Join or leave a team | a line under `teams:` | that team `~` only |
 | Become a team maintainer | `member` to `maintainer` on that line | that team `~` |
 | Become or stop being an Owner | `role:` and `policy/data/owners.yaml` | `~ github_membership` in place |
-| Contractor end date | `ends:` | nothing; the policy warns 14 days before and fails after |
 
 A change made in GitHub's pages (a maintainer adding someone to a team) is reverted by the next apply.
 

@@ -42,9 +42,9 @@ reviewer on the `apply` environment.
 
 ## Environments, secrets and webhooks
 
-These need `admin`, which the owner team does not have by default. Environments, their protection rules and required reviewers are code in
-this repository (`github_repository_environment` and its deployment branch policies): the owner team proposes the file, the platform team
-reviews it. Secret values stay out of code: the platform team or a workflow sets them. A webhook is a request to the platform team. Ideas: a team gets
+These need `admin`, which the owner team does not have by default. This repository does not manage environments: a person
+with `admin` on the repository sets them up in its settings. Ideas: manage them here with `github_repository_environment` and its
+deployment branch policies, the owner team proposing the file and the platform team reviewing it. Secret values stay out of code: the platform team or a workflow sets them. A webhook is a request to the platform team. Ideas: a team gets
 `admin` on one repository only as an exception with a reason and an end date.
 
 ## Who approves

@@ -67,7 +67,7 @@ variable "defaults" {
     web_commit_signoff_required = true
     secret_scanning             = true
     push_protection             = true
-    default_branch              = "main"
+    default_branch              = "main" # must match the organisation's "Repository default branch": GitHub creates a repository on that
     actions_enabled             = true
     actions_allowed             = "selected"
     actions_github_owned        = true
