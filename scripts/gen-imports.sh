@@ -23,9 +23,10 @@ config="${3:-config}"
 # exit would be lost. A dropped connection or a 5xx is tried again (three times, GEN_IMPORTS_RETRY_SLEEP seconds apart) before it
 # counts: the script makes hundreds of calls and one blip should not lose the run.
 GOT=""
-get() { # path [jq filter]
+get() { # path [jq filter] [paginate]
   local out args=("$1") attempt
   [ -n "${2:-}" ] && args+=(--jq "$2")
+  [ "${3:-}" = paginate ] && args+=(--paginate)
   GOT=""
   for attempt in 1 2 3; do
     if out="$(gh api "${args[@]}" 2>&1)"; then
@@ -134,7 +135,7 @@ org_unit() {
 
   # Listing the rulesets needs organisation admin. Without it nothing is known, and every ruleset would be planned as new.
   local live=""
-  if get "orgs/${org}/rulesets" '.[] | "\(.id)\t\(.name)"'; then
+  if get "orgs/${org}/rulesets" '.[] | "\(.id)\t\(.name)"' paginate; then
     live="$GOT"
   else
     echo "cannot list the organisation's rulesets (needs organisation admin)" >&2

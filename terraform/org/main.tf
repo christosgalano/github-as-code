@@ -31,6 +31,9 @@ data "github_team" "bypass" {
 resource "github_organization_ruleset" "this" {
   for_each = local.rulesets
 
+  # A ruleset may target repositories by a property this apply is defining.
+  depends_on = [github_organization_custom_properties.this]
+
   name        = each.value.name
   enforcement = each.value.enforcement
   target      = each.value.target

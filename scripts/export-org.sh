@@ -143,8 +143,8 @@ if fetch "orgs/${org}/actions/permissions"; then
     fetch "orgs/${org}/actions/permissions/selected-actions" && selected_actions="$GOT"
   fi
   if [ "$(jq -r .enabled_repositories <<<"$actions")" = selected ]; then
-    need "orgs/${org}/actions/permissions/repositories?per_page=100"
-    actions_repositories="$(jq -c '[.repositories[].name]' <<<"$GOT")"
+    need "orgs/${org}/actions/permissions/repositories?per_page=100" list
+    actions_repositories="$(jq -c '[.[].repositories[].name]' <<<"$GOT")"
   fi
   fetch "orgs/${org}/actions/permissions/workflow" && workflow="$GOT"
 fi

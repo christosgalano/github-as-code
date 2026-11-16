@@ -6,7 +6,7 @@
 #                 nothing is saved; the plans are sticky comments on the pull request.
 #   main          plan-access and plan-org plan and store each plan in plans/ next to its state. apply-repo-create,
 #                 apply-access and apply-org wait for the approval on the apply environment and apply exactly the
-#                 stored plan. A new repository is created before its access is applied.
+#                 stored plan. A new repository is created, and the organisation applied, before access is applied.
 #
 # Environments, each with its own identities under the same variable names:
 #   plan       pull requests. A cloud identity that reads the state; a GitHub App that reads the organisation.
@@ -97,6 +97,7 @@ jobs:
           administration: read
           members: read
           repository-custom-properties: read
+          organization-custom-properties: read
 
       - name: List the repositories to create
         id: new
@@ -202,10 +203,13 @@ jobs:
 
   apply-access:
     name: apply (access)
-    needs: [plan-access, apply-repo-create]
+    # After org: a repository's property values need the property defined, which apply-org may be adding in this run.
+    needs: [plan-access, apply-repo-create, plan-org, apply-org]
     if: >-
       always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.plan-access.outputs.has_changes == 'true'
       && (needs.apply-repo-create.result == 'success' || needs.apply-repo-create.result == 'skipped')
+      && (needs.plan-org.result == 'success' || needs.plan-org.result == 'skipped')
+      && (needs.apply-org.result == 'success' || needs.apply-org.result == 'skipped')
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     environment: apply
@@ -242,6 +246,7 @@ jobs:
           administration: write
           members: write
           repository-custom-properties: write
+          organization-custom-properties: read
 
       - name: Set up Terraform (access)
         uses: ./.github/actions/terraform-setup
@@ -291,6 +296,7 @@ jobs:
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
           owner: ${{ env.ORGANIZATION }}
           administration: read
+          members: read
           organization-administration: write
           organization-custom-properties: read
 
@@ -346,6 +352,7 @@ jobs:
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
           owner: ${{ env.ORGANIZATION }}
           administration: read
+          members: read
           organization-administration: write
           organization-custom-properties: admin
 

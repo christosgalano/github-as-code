@@ -52,7 +52,8 @@ api "orgs/example-org/rulesets/502" '{"id":502,"name":"Signed","target":"branch"
   "conditions":{"ref_name":{"include":["~ALL"],"exclude":[]},"repository_name":{"include":["~ALL"],"exclude":[]}},
   "rules":[{"type":"required_signatures"}]}'
 api "orgs/example-org" '{"login":"example-org","id":42,"billing_email":"billing@example.com","name":"Example","blog":"","default_repository_permission":"read","members_can_create_repositories":true,"members_can_create_internal_repositories":null}'
-api "orgs/example-org/actions/permissions" '{"enabled_repositories":"all","allowed_actions":"selected","sha_pinning_required":false}'
+api "orgs/example-org/actions/permissions" '{"enabled_repositories":"selected","allowed_actions":"selected","sha_pinning_required":false}'
+api "orgs/example-org/actions/permissions/repositories" '{"total_count":2,"repositories":[{"name":"acme-api"},{"name":"acme-frontend"}]}'
 api "orgs/example-org/actions/permissions/selected-actions" '{"github_owned_allowed":true,"verified_allowed":false,"patterns_allowed":["example-org/*"]}'
 api "orgs/example-org/actions/permissions/workflow" '{"default_workflow_permissions":"read","can_approve_pull_request_reviews":false}'
 
@@ -125,6 +126,7 @@ has "the settings, with the billing email" config/org/organization.yaml 'billing
 hasnt "an empty setting is left out" config/org/organization.yaml 'blog'
 has "the Actions permissions" config/org/organization.yaml '- example-org/*'
 has "the workflow token" config/org/organization.yaml 'default_workflow_permissions: read'
+has "the repositories Actions is enabled for, from every page" config/org/organization.yaml '- acme-frontend'
 has "Website breaks the naming rules: legacy" policy/data/legacy.yaml '- Website'
 has "hidden too" policy/data/legacy.yaml '- hidden'
 hasnt "an ignored team is not a team file, so it is not legacy" policy/data/legacy.yaml 'acme-security-managers'
