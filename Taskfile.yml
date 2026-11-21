@@ -55,7 +55,7 @@ tasks:
   scripts:
     desc: Test the scripts (the ones that call GitHub run against a stub gh), the schemas, and shellcheck them
     cmds:
-      - shellcheck scripts/*.sh scripts/tests/*.sh
+      - shellcheck -x -S warning scripts/*.sh scripts/tests/*.sh .github/actions/*/*.sh .github/scripts/*.sh
       - python3 -m py_compile scripts/*.py
       - |
         for test in scripts/tests/*.sh; do

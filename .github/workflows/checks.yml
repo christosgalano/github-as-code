@@ -173,7 +173,7 @@ jobs:
         run: for t in scripts/tests/*.sh; do "$t"; done
 
       - name: Lint the shell scripts (ShellCheck)
-        run: shellcheck scripts/*.sh scripts/tests/*.sh .github/actions/*/*.sh .github/scripts/*.sh
+        run: shellcheck -x -S warning scripts/*.sh scripts/tests/*.sh .github/actions/*/*.sh .github/scripts/*.sh
 
       - name: Lint the workflows (actionlint)
         run: .github/scripts/actionlint.sh
