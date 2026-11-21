@@ -1,6 +1,6 @@
 # Static checks of every change: Terraform (fmt, validate, tflint, test) of the three roots, Trivy, the policy (OPA, regal,
 # conftest over config/, the change checks against the base branch), the shape of every file (pre-commit: yamllint and JSON
-# Schema), the scripts and the workflows themselves.
+# Schema), the scripts, the tests of the actions and the workflows themselves.
 # Nothing here signs in to a cloud or to the organisation, so it runs on every pull request with a read-only token.
 # Require the `checks` job (the gate) in the branch ruleset: its name stays the same whatever runs behind it.
 name: checks
@@ -178,10 +178,35 @@ jobs:
       - name: Lint the workflows (actionlint)
         run: .github/scripts/actionlint.sh
 
+  actions:
+    name: actions
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Terraform
+        uses: ./.github/actions/terraform-setup
+        with:
+          working-directory: terraform/identity
+          init: 'false'
+
+      - name: Install conftest
+        env:
+          VERSION: ${{ env.CONFTEST_VERSION }}
+        run: .github/actions/conftest/install.sh
+
+      # Real terraform against stub aws and az commands: no cloud account, no credentials. tflint and Trivy tests skip when absent.
+      - name: Test the actions
+        run: tests/actions/run.sh
+
   checks:
     name: checks
     if: always()
-    needs: [terraform, trivy, policy, files]
+    needs: [terraform, trivy, policy, files, actions]
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
@@ -200,3 +225,4 @@ jobs:
             trivy=${{ needs.trivy.result }}
             policy=${{ needs.policy.result }}
             files=${{ needs.files.result }}
+            actions=${{ needs.actions.result }}

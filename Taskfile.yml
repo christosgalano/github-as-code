@@ -21,6 +21,7 @@ tasks:
       - task: scripts
       - task: terraform
       - task: actions
+      - task: action-tests
 
   fmt:
     desc: Rego formatting (fails if a file needs formatting)
@@ -82,3 +83,8 @@ tasks:
     cmds:
       - actionlint
       - shellcheck -x -S warning .github/actions/*/*.sh .github/scripts/*.sh
+
+  action-tests:
+    desc: Test the actions (real terraform, stub aws and az; no cloud, no credentials)
+    cmds:
+      - tests/actions/run.sh
