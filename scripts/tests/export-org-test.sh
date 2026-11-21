@@ -40,8 +40,9 @@ api "orgs/example-org/properties/schema" '[
 api "orgs/example-org/properties/values" '[
   {"repository_name":"acme-api","properties":[{"property_name":"owner_team","value":"acme-web-developers"},{"property_name":"secret_scanning","value":"true"},{"property_name":"links","value":"https://x"}]},
   {"repository_name":"acme-frontend","properties":[{"property_name":"owner_team","value":null}]}]'
-api "orgs/example-org/organization-roles" '{"total_count":1,"roles":[{"id":7,"name":"security_manager"}]}'
+api "orgs/example-org/organization-roles" '{"total_count":2,"roles":[{"id":7,"name":"security_manager"},{"id":8,"name":"all_repo_admin"}]}'
 api "orgs/example-org/organization-roles/7/teams" '[{"slug":"acme-security-managers"}]'
+api "orgs/example-org/organization-roles/8/teams" '[{"slug":"acme-web-developers"}]'
 api "orgs/example-org/rulesets" '[{"id":501},{"id":502}]'
 api "orgs/example-org/rulesets/501" '{"id":501,"name":"Branch protection","target":"branch","enforcement":"active",
   "conditions":{"ref_name":{"include":["~DEFAULT_BRANCH"],"exclude":[]},"repository_name":{"include":["~ALL"],"exclude":["acme-sandbox"],"protected":false}},
@@ -100,6 +101,8 @@ has "an Owner keeps the admin role" config/members/example-owner.yaml 'role: adm
 has "a team maintainer who is not an Owner is a member" config/members/example-dev.yaml 'acme-web-developers: member'
 has "and the team's lead" config/teams/acme-web-developers.yaml '- example-dev'
 has "a team with an organisation role is still a team, with the role" config/teams/acme-security-managers.yaml '- security_manager'
+hasnt "all_repo_admin is never written to a team file" config/teams/acme-web-developers.yaml 'all_repo_admin'
+has "the report names a team that holds all_repo_admin" REPORT.md '### Teams holding all_repo_admin'
 has "the Owner is listed" policy/data/owners.yaml '- example-owner'
 has "the schema line points at schemas/" config/teams/acme-web-developers.yaml 'schema=../../schemas/team.schema.json'
 has "a team keeps its description" config/teams/acme-web-developers.yaml 'description: Builds the web'

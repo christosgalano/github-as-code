@@ -56,7 +56,10 @@ def bullets($items): if ($items | length) == 0 then "- none" else $items | map("
 | ($raw.member_logins = ($raw.members | map(.login))) as $raw
 # Organisation roles by team, as the names a team file uses.
 | (["security_manager", "all_repo_read", "all_repo_triage", "all_repo_write", "all_repo_maintain", "all_repo_admin"]) as $repo_wide
-| ($raw.org_role_teams // [] | map(.role |= (ascii_downcase | gsub("[^a-z0-9]+"; "_"))) | group_by(.slug)
+| ($raw.org_role_teams // [] | map(.role |= (ascii_downcase | gsub("[^a-z0-9]+"; "_")))) as $role_rows
+# all_repo_admin goes to a named person, never a team: it is left out of the team file and reported.
+| ([$role_rows[] | select(.role == "all_repo_admin") | .slug] | unique) as $admin_teams
+| ($role_rows | map(select(.role != "all_repo_admin")) | group_by(.slug)
     | map({key: .[0].slug, value: (map(.role) | unique)}) | from_entries) as $roles_of
 # A team that holds a role reaching every repository is ignored by the collaborators resource, with the role as the reason; the
 # policy requires the team file to name that role. An enterprise team (slug ent:<name>) belongs to the enterprise: no file at all.
@@ -282,6 +285,12 @@ def bullets($items): if ($items | length) == 0 then "- none" else $items | map("
       "The schema holds the base permission at `none`: members reach a repository only through a team, a person's grant or an organisation role. The apply sets it.",
       "",
       (if $raw.settings.default_repository_permission and $raw.settings.default_repository_permission != "none" then "- now \($raw.settings.default_repository_permission)" else "- none" end),
+      "",
+      "### Teams holding all_repo_admin",
+      "",
+      "Admin on every repository goes to a named person, never a team, so the team files leave the role out. Give it to each person in their own file, or remove it from the team.",
+      "",
+      bullets($admin_teams),
       "",
       "### Pending invitations",
       "",
