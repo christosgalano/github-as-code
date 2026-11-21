@@ -1,97 +1,152 @@
 # Apps, tokens and deploy keys
 
-Everything that reaches the organisation without being a person: the App this repository runs as, the Apps other tools
-install, personal access tokens, OAuth Apps and deploy keys. Each is a path to code that no team grant shows, so each has an
-owner, a reason and the least scope that works.
-How to set up and rotate the App: [pipeline setup](../../operations/pipeline.md).
+Everything that reaches the organisation without being a person: the Apps this repository runs as, the Apps other tools install,
+personal access tokens, OAuth Apps and deploy keys. Each is a path to code that no team grant shows, so each has an owner, a reason
+and the least scope that works. How to set up and rotate the Apps: [pipeline setup](../../operations/pipeline.md).
 
-## The pipeline App
+## The pipeline Apps
 
-This repository changes the organisation through one GitHub App, `acme-github-as-code`. It is the only identity that
-applies the files in `config/`, and it is elevated on purpose: it creates repositories, sets every repository's access, and
-manages membership, teams, organisation properties, rulesets and settings. Pull requests plan with a second App,
-`acme-github-as-code-read`, which can only read.
+This repository changes the organisation through `.github/workflows/terraform.yml` ([pipeline](../pipeline.md)) and two GitHub Apps
+(named for example `acme-github-as-code` and `acme-github-as-code-read`):
+
+- **The elevated App** applies `config/`. It is elevated on purpose: it creates repositories, sets every repository's access, and
+  manages membership, teams, organisation roles, environments, organisation properties, rulesets, custom repository roles, the
+  Actions policy and settings. Only jobs on `main`, after an approval, reach its key.
+- **The read-only App** plans. It can only read, so a pull request, which runs the Terraform it changes, reaches nothing that writes.
 
 ```mermaid
 flowchart LR
-  PR["Pull request<br/>(the platform team pushes a branch)"] --> PLAN["Plan job<br/>environment plan"]
-  MAIN["Merge to main"] --> PM["Plan job<br/>environment plan-main"]
-  PM --> APPLY["Apply job<br/>environment apply<br/>a second platform team approval"]
-  PLAN --> RKEY[("read App key<br/>secret of plan")]
-  PM & APPLY --> KEY[("pipeline App key<br/>secret of plan-main and apply,<br/>main only")]
+  PR["Pull request"] --> PLAN["Plan jobs<br/>env identity-plan, repos-plan"]
+  MAIN["Merge to main"] --> APPLY["Apply jobs<br/>env &lt;root&gt;-apply, org-plan<br/>a platform team approval"]
+  PLAN -->|"plan identity"| RKEY[("read-only App key<br/>secret of the plan environments")]
+  APPLY -->|"apply identity"| KEY[("elevated App key<br/>secret of the apply environments")]
   RKEY & KEY --> TOK["Installation token<br/>asks only for the job's permissions<br/>revoked when the job ends"]
   TOK --> GH(("Organisation"))
 ```
 
 ### What it may do
 
-| Permission | Level | For |
-| --- | --- | --- |
-| Repository: Administration | write | create repositories, team and collaborator grants, default branch, Actions settings of a repository |
-| Repository: Custom properties | write | a repository's property values |
-| Repository: Metadata | read | required by GitHub |
-| Organisation: Members | write | membership, the Owner role, teams and team members |
-| Organisation: Administration | write | rulesets, organisation settings and the organisation's Actions policy (GitHub has no read level for rulesets) |
-| Organisation: Custom properties | admin | define the organisation's custom properties |
+The elevated App's permissions as its settings page names them, the key the installation shows them under
+(`gh api orgs/<org>/installations --jq '.installations[] | select(.app_slug=="<app>") | .permissions'`), and the roots that use each.
+The levels follow GitHub's
+[permissions required for GitHub Apps](https://docs.github.com/en/rest/authentication/permissions-required-for-github-apps).
 
-It is installed on all repositories, because it grants access on every repository and must reach a new one at once. It holds
-nothing else: no Contents, Secrets, Variables, Workflows, Environments, Webhooks or self-hosted runners. The read App holds
-the read level of the same permissions, without organisation administration ([pipeline setup](../../operations/pipeline.md#3-the-github-apps)
-has both, as GitHub's pages name them). A permission is added by a pull request to this table, with the unit that needs it.
+| Permission (settings page) | Level | Key | Used by | For |
+| --- | --- | --- | --- | --- |
+| Repository permissions: Administration | Read and write | `administration` | `repos` | create a repository from the template; its settings, topics, default branch and vulnerability alerts; team and collaborator grants and invitations; environments, their reviewers and deployment branches |
+| Repository permissions: Contents | Read and write | `contents` | `repos` | read the template; the owner branch and its `.github/CODEOWNERS` commit (only when the organisation has a template repository) |
+| Repository permissions: Pull requests | Read and write | `pull_requests` | `repos` | the owner pull request |
+| Repository permissions: Actions | Read-only | `actions` | `repos` | read an environment, its deployment branch policies and its protection rules (writing them needs Administration) |
+| Repository permissions: Custom properties | Read and write | `repository_custom_properties` | `repos` | a repository's property values |
+| Repository permissions: Pages | Read-only | `pages` | `repos` | the provider reads a repository's Pages settings whenever the repository has Pages on, so the plan and the refresh fail without it; nothing sets Pages |
+| Repository permissions: Metadata | Read-only | `metadata` | all | mandatory; repositories, collaborators and topics |
+| Organization permissions: Members | Read and write | `members` | `identity` (write), `repos` and `org` (read) | membership and the Owner role, teams and team members; GitHub requires it, with repository Administration, to add, change or remove a team's grant on a repository; `org` looks up the teams a ruleset lets bypass |
+| Organization permissions: Administration | Read and write | `organization_administration` | `org` | rulesets, organisation settings, and which repositories run Actions and which actions they may use. GitHub has no read level for organisation rulesets: listing them needs write |
+| Organization permissions: Custom properties | Admin | `organization_custom_properties` | `org` | define the organisation's custom properties |
+| Organization permissions: Custom repository roles | Read and write | `organization_custom_roles` | `org` | define the custom repository roles |
+| Organization permissions: Custom organization roles | Read-only | `organization_custom_org_roles` | `identity` | look up an organisation role's id by name; giving a role to a team or a person uses Members |
+
+Every other permission is "No access". The App is installed on all repositories, because it sets access on every repository and
+must reach a new one at once. It holds no Secrets, Variables, Workflows, Environments, Webhooks or self-hosted runners: an
+environment and its protection rules need Administration, and its secrets and variables would need Environments, so the App never
+reads or sets one. Without Workflows it cannot write under `.github/workflows/`, so a template repository holds none. A permission is
+added by a pull request to this table, naming the root that needs it and the job's `github-app-token` permission input.
+
+The read-only App holds Repository Actions, Administration, Custom properties, Metadata and Pages, and Organization Members and
+Custom organization roles, all Read-only, and nothing else.
+
+### What each job's token asks for
+
+Each job's token is made by the `github-app-token` action (`.github/actions/github-app-token`), which narrows it with the
+permission inputs of `actions/create-github-app-token`. Metadata read is always included. With no permission input the token holds
+what the App holds, so a plan, which uses the read-only App, asks for none.
+
+| Job | App | Environment | Token permissions |
+| --- | --- | --- | --- |
+| plan of `identity` and `repos` | read-only | `identity-plan`, `repos-plan` (pull requests and `main`) | everything the read-only App holds |
+| `identity` apply | elevated | `identity-apply` | `members: write`, `organization_custom_org_roles: read` |
+| `repos` apply | elevated | `repos-apply` | `administration: write`, `contents: write`, `pull_requests: write`, `actions: read`, `members: read`, `pages: read`, `repository_custom_properties: write` |
+| `org` plan, then apply | elevated | `org-plan`, then `org-apply` | `organization_administration: write`, `organization_custom_properties: admin`, `organization_custom_roles: write`, `members: read` |
+
+The `org` plan is not read-only, because reading rulesets needs organisation administration write, so it runs on `main` only, after
+an approval ([pipeline](../pipeline.md#one-run)). The environments and who approves them are there too.
+
+### What the permissions also allow
+
+A token with every permission above can do more than the roots do, which is why the key is guarded as below:
+
+- **Administration** on all repositories: delete, archive, rename or transfer any repository, change its visibility, turn off
+  secret scanning and push protection, add a deploy key or an `admin` collaborator.
+- **Members**: invite anyone, make anyone an Owner, remove any member, change any team, give anyone an organisation role.
+- **Organisation administration**: change or delete any ruleset (branch protection, the secret scan), change the organisation's
+  settings, allow any action to run.
+- **Actions read** on all repositories: read every repository's workflow runs, logs and artifacts, which the read-only App's token on
+  a pull request can do too. A secret in a log is masked, an artifact is not, so a workflow never puts a secret in one.
+- **Custom repository roles**: add a permission to a role, and so to every team that holds it.
+- **Organisation custom properties**: delete a property that a ruleset targets.
+- **Contents and pull requests**: push to any branch no ruleset protects, and open pull requests anywhere. A protected branch still
+  needs a reviewed pull request, because the App bypasses no ruleset.
+
+Every Owner can also generate a key for an App in its settings, so few Owners ([organisation Owners](org-owners.md)) is part of its
+protection.
 
 ### What keeps it in check
 
-- **No bypass, and no code.** It is not a bypass actor on any ruleset, and it holds no Contents permission: a new repository
-  starts with GitHub's initial commit, and what goes in it is the owner team's first pull request. The Terraform tests fail if
-  any ruleset lists an App as a bypass actor.
-- **Nothing destroys a repository.** Administration write could delete one, but no unit does: `terraform/repo-create` keeps no
-  state, and `terraform/access` does not manage repositories. Deleting a repository is an Owner's act in GitHub's pages.
-- **Each job asks for less than the App holds.** The token of a plan asks for read permissions (except organisation
-  administration, which `org` needs to read rulesets), and each apply asks to write only what its root manages: `access`
-  members, administration and custom property values; `repo-create` administration; `org` organisation administration and
-  custom properties. The token is revoked when the job ends.
-- **Code under review cannot reach the key.** Its private key is a secret of the `plan-main` and `apply` environments, which
-  deploy from `main` only; `apply` also waits for an approval from the platform team that is not the author's. A pull request can change any
-  file, the workflows included, so everything it can reach is treated as readable by its author: the `plan` environment
-  holds only the read App and a cloud identity that reads the state.
-- **`org` is planned on `main` only.** Its plan needs organisation administration write, so a pull request that changes
-  `config/org/` shows the files and the policy result, and the plan runs after the merge, before the approval.
+- **No bypass.** It is a bypass actor on no ruleset, and the policy denies any ruleset that lists an App. A new repository comes from
+  the template, and the owner team's CODEOWNERS arrives as a pull request that a person from that team merges.
+- **Nothing destroys a repository.** Administration write could delete one, but no root does: `repos` sets `prevent_destroy`, so
+  removing a file stops the plan. Deleting one is an Owner's act in GitHub's pages.
+- **Each job asks for less than the App holds.** A plan uses the read-only App and each apply asks only for its root's permissions
+  ([table above](#what-each-jobs-token-asks-for)). The token is revoked when the job ends.
+- **Code under review cannot reach the elevated key.** Each key is a secret of the environments that use it, and each environment has
+  its own cloud identity. The plan identity trusts this repository's workflow in the `identity-plan` and `repos-plan` environments,
+  and the read-only App's key is the only secret there. The apply identity trusts the same workflow on `main` only, in the `-apply`
+  and `org-plan` environments, which wait for a platform team approval ([pipeline](../pipeline.md#one-run)). A pull request can
+  change any file, the workflows included, so everything it can reach is treated as readable by its author.
+- **A plan can only read.** A pull request's plan runs that pull request's Terraform, and the pull request can change the workflow
+  too, so no check in it binds the code under review; the read-only key does. A check before `init` that refuses any provider but
+  `integrations/github` (`external`, `http`, `local` and `null` run programs or call out) catches a mistake, not an attacker.
+- **A re-run cannot restore older intent.** Each apply first checks that no newer run has replaced it, before it signs in
+  ([pipeline](../pipeline.md#the-saved-plan)).
+- **Admins of this repository are the platform team only**, because an admin can change an environment's protection. The audit log
+  records every change to an environment.
 - **It can run on a runner with a fixed egress IP** (the `RUNNER` variable), when the organisation has an IP allow list.
-- **Only Owners manage it.** The App is owned by the organisation, private (installable here only), with no webhook and no
-  user authorisation, so it never acts as a person. No App manager role is granted.
-- **Its actions are visible.** Everything it does is in the organisation audit log as `acme-github-as-code[bot]`, and
-  the next plan shows any change that no apply made. Ideas: a scheduled run of the plans, to see such drift without waiting
-  for a change.
+- **Only Owners manage it.** Each App is owned by the organisation, private (installable here only), with no webhook and no user
+  authorisation, so it never acts as a person. No App manager role is granted.
+- **Its actions are visible.** Everything it does is in the organisation audit log as `<app>[bot]`, and a plan of `main` shows any
+  change that no apply made.
 
-### Its key
+### Their keys
 
-One key is active. It is rotated once a year and at once when it may have been exposed: an Owner generates a second key, puts
-it in the environments that hold it, a plan proves it, and the old key is deleted in the App's settings (GitHub allows several keys at once, so nothing
-stops). No person keeps a copy. If the key leaks, an Owner deletes it in the App's settings first, so no new token can be made
-from it, and suspends the installation if a token may be live (one lasts at most an hour); then rotates and reads the audit log
-for what the App did since ([pipeline setup](../../operations/pipeline.md#if-a-key-may-have-leaked)).
+One key per App is active, rotated once a year and at once when it may have been exposed: an Owner generates a second key, puts it in
+the environments that hold it, a plan proves it, and the old key is deleted in the App's settings (GitHub allows several keys at
+once, so nothing stops). No person keeps a copy. If a key leaks, an Owner deletes it first, so no new token can be made, and suspends
+the installation if a token may be live (one lasts at most an hour); then rotates and reads the audit log for what the App did since
+([pipeline setup](../../operations/pipeline.md#if-a-key-may-have-leaked)).
 
 ## Third-party Apps
 
-An App another company publishes (a deploy platform, an error tracker, a chat or tracker integration) is installed by an Owner,
-on request, after the platform team reads its permissions. Each one:
+An App another company publishes (a deploy platform, an error tracker, a chat or tracker integration) is installed by an Owner, on
+request, after the platform team reads its permissions. Each one:
 
-- has an owner team and a reason, and an entry in `config/apps/<slug>.yaml` with the repositories and permissions it holds;
-- is installed on **selected repositories**. All repositories only for an App that holds no write on code or settings (for
-  example a read-only metrics or chat integration);
-- never holds Administration, Workflows or any organisation write on all repositories. A deploy platform that needs
-  Administration is installed on the repositories it deploys;
+- has an owner team and a reason, and an entry in `config/apps/<slug>.yaml` with the repositories and permissions it holds. The file
+  is a record: an Owner installs the App in GitHub, since the provider manages no installation. The policy checks it (the team and
+  repositories exist, an App on all repositories holds no write or admin);
+- is installed on **selected repositories**. All repositories only for an App that holds no write on code or settings (for example a
+  read-only metrics or chat integration);
+- never holds Administration, Workflows or any organisation write on all repositories. A deploy platform that needs Administration is
+  installed on the repositories it deploys;
 - is published by a company we have an agreement with, or by this organisation; never by a personal account;
-- is reviewed twice a year against the installations an Owner reads: a suspended or unused App is removed, and an App whose
-  owner team is gone gets a new owner or is removed.
+- is reviewed twice a year against the installations an Owner reads (`GET /orgs/<org>/installations`): a suspended or unused App is
+  removed, and an App whose owner team is gone gets a new owner or is removed.
 
-The organisation's own Apps (the pipeline App, and any bot or reader App a team builds) follow the same rules and are owned
-by the platform team or the team that runs them.
+The organisation's own Apps (the pipeline Apps, and any bot or reader App a team builds) follow the same rules and are owned by the
+platform team or the team that runs them.
 
 ## Personal access tokens and OAuth Apps
 
-- **Automation never uses a person's token.** A workflow that reaches another repository uses `GITHUB_TOKEN` or an App
-  installation token limited to the repositories it reads.
+- **Automation never uses a person's token.** A workflow that reaches another repository uses `GITHUB_TOKEN` or an App installation
+  token limited to the repositories it reads.
 - **Fine-grained tokens** reach the organisation only after an Owner approves the request, and expire within a year.
 - **Classic tokens** cannot reach the organisation. A person who needs a token for a tool uses a fine-grained one.
 - **OAuth Apps** reach organisation data only after an Owner approves them (OAuth App access restrictions on).
@@ -100,6 +155,5 @@ by the platform team or the team that runs them.
 ## Deploy keys
 
 - A deploy key is read-only, on the one repository a system pulls from, titled with the system that uses it.
-- A write deploy key is an exception with a reason and an end date in the repository's file. A deploy key is never a bypass
-  actor.
+- A write deploy key is an exception with a reason and an end date in the repository's file. A deploy key is never a bypass actor.
 - Deploy keys are listed across repositories twice a year, with the App review; a key nobody claims is removed.

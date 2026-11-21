@@ -16,24 +16,28 @@ policy itself (`policy/github/repository/repository.rego`, `policy/github/team/t
   list over abbreviations (`fe`, `be`, `react`). An empty list drops the warning.
 - Ideas: a prefix for the platform team's own repositories (`platform-`), so a ruleset can target them by pattern. Not
   checked by the policy.
-- Visibility is `private` or `internal`. `public` needs an exception with a reason.
-- The default branch is `main`, from the initial commit. A repository file cannot choose another one.
+- Visibility is `private`. `internal` and `public` need an exception with a reason: a new file without one is refused, and an
+  existing `internal` repository warns until it has one or moves to `private`.
+- The default branch is `main`, from the initial commit or the template. A repository file cannot choose another one.
 
 ## Teams
 
 `<domain>-<role>`, for example `web-frontend-developers`.
 
-- Same character rules as repositories, at least two parts.
+- Same character rules as repositories, at least two parts; no length limit is checked.
 - The last part is one of `team_roles` in `policy/data/naming.yaml` (`developers`, `leads`, `qa`, ...). An empty list
   allows any last part, for an organisation that names teams another way.
 - The slug is what GitHub makes of the name (lowercase, other characters become hyphens), so the name and the slug cannot disagree.
-- A team is never created empty: some member file must name it (`team-has-members`).
-- A team is named for what its members do, not for a person or a single repository.
+- A team is never created empty: some member file must name it (`team-has-members`), unless an identity provider group fills it.
+- A team is named for what its members do, not for a person. The domain is a group of products or one product (a product
+  team, for an audience no domain team fits), never a single repository's full name.
 
 ## Custom properties on every repository
 
-- `owner_team`: the team that answers for the repository.
-- `secret_scanning`: whether the organisation's pull request secret check runs.
+- `owner_team` (optional): the team that answers for the repository, shown in GitHub's repository search. The record is `team:` in
+  the repository's file, read by the policy and by `repos` for the CODEOWNERS pull request.
+- `secret_scanning`: whether the organisation's pull request secret check runs. The Secret Scanning ruleset requires the scan
+  workflow where it is `true`, so such a repository also runs Actions (`actions: true`). New repositories start with it on.
 - `branch_protection`: `standard` or `strict`; strict adds two approvals and more.
 
 ## Adopted names

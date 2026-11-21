@@ -1,28 +1,25 @@
 # External collaborator lifecycle
 
 The rules behind each step are in [externals](../permissions-model/externals.md); the pull request to
-open is in [`../operations/`](../../operations/README.md).
+open is in [operations](../../operations/README.md).
 
 An external collaborator is a GitHub account that is not a member: a vendor, an agency, an auditor. GitHub teams hold members
-only, so an external gets a direct grant on named repositories. Everything about them is one file,
-`config/externals/<login>.yaml`: `reason`, `owner` (a member), `expires`, and `repos:`. `terraform/access` turns it into a `user`
-entry in each named repository's `github_repository_collaborators`, which is authoritative.
+only, so an external gets a direct grant on named repositories. Two kinds of file carry it: `config/externals/<login>.yaml` says who
+they are (`id`, `reason`, `owner`, `review_due`), and each repository file they reach lists them under `users:`. The `repos` root turns
+each `users:` entry into a `user` in that repository's `github_repository_collaborators`, which is authoritative.
 
 ## States
 
 ```mermaid
 stateDiagram-v2
   direction LR
-  [*] --> Requested: pull request adds the external file
+  [*] --> Requested: pull request adds the external file and users lines
   Requested --> Invited: merged, approved, applied
   Invited --> Collaborator: accepts within 7 days
   Invited --> Lapsed: 7 days pass
   Lapsed --> Invited: next apply invites again
-  Collaborator --> Collaborator: repository added or removed, expires renewed
-  Collaborator --> Expired: the date passes
-  Expired --> Collaborator: expires renewed
-  Expired --> [*]: pull request deletes the file
-  Collaborator --> [*]: pull request deletes the file
+  Collaborator --> Collaborator: repository added or removed, review_due moved
+  Collaborator --> [*]: pull request removes the lines and the file
 ```
 
 | State | In GitHub | In the next plan |
@@ -30,8 +27,7 @@ stateDiagram-v2
 | Requested | nothing | each named repository `~ github_repository_collaborators`, gaining one user |
 | Invited | one invitation per repository | no change: the provider reads pending invitations with the collaborators |
 | Lapsed | nothing: the invitations expired | the user added again |
-| Collaborator | an outside collaborator on exactly those repositories (a paid seat on a private one) | no change |
-| Expired | as Collaborator, until the file goes | no change; the checks fail on every pull request (see below) |
+| Collaborator | an outside collaborator on exactly those repositories (a paid seat on a private one) | no change, even after `review_due` ([dates](../permissions-model/dates.md)) |
 
 ## Joining
 
@@ -41,16 +37,16 @@ sequenceDiagram
   actor Own as Owner (a member)
   participant PR as Pull request and CI
   actor Dev as platform team
-  participant Pipe as Pipeline (the App)
+  participant Pipe as Pipeline (the elevated App)
   participant GH as GitHub
   actor X as External
 
-  Own->>PR: adds externals/<login>.yaml: reason, owner, expires, repos
-  PR->>PR: schema, policy (owner is a member, not admin, not expired), plan
+  Own->>PR: adds externals/<login>.yaml (id, reason, owner, review_due) and users: <login> in each repository
+  PR->>PR: schema, policy (owner is a member, not admin, a real date, key spelled as the file), read-only plan
   Dev->>PR: reads the reason, owner and date in the file, then the plan, merges
-  Pipe->>Pipe: plans again on main, waits on the apply environment
+  Pipe->>Pipe: plans repos on main, waits on repos-apply
   Dev->>Pipe: approves (not the author)
-  loop each repository in repos:
+  loop each repository with the user
     Pipe->>GH: add collaborator with the permission
     GH-->>X: repository invitation
   end
@@ -58,25 +54,22 @@ sequenceDiagram
 ```
 
 The plan shows only the repositories gaining a user. The reason, owner and date are not in it: the reviewer reads them in the file.
+The `id` is looked up before the pull request (`gh api users/<login>`), so a plan fails if the login is later released and taken by
+someone else ([roots](../roots.md#identity)).
 
-## Expiry
+## Review and ending
 
-| | What happens |
+`review_due` reminds, it does not end anything ([dates](../permissions-model/dates.md)). When it comes, the owner decides:
+
+| Decision | Pull request |
 | --- | --- |
-| Before the date | nothing automatic: the owner renews or lets it go (ideas in [external collaborators](../permissions-model/externals.md#ending)) |
-| After the date | the checks fail on every pull request until the file is renewed or deleted; deleting it ends the access at the next approved apply |
-| Renewal | edit `expires`, at most `max_expiry_months` ahead ([`policy/data/limits.yaml`](../../../policy/data/limits.yaml)), approved with the owner in the pull request |
+| Keep | move `review_due`, at most 12 months ahead, with the reason still true and the owner's agreement |
+| End, or the owner leaves | remove the person from `users:` in every repository and delete their file; the removal cancels a pending invitation. When the owner leaves the organisation, the same pull request names a new owner, who confirms the access is still needed |
 
-The rules are in [external collaborators](../permissions-model/externals.md).
-
-## Ending early, or when the owner leaves
-
-Deleting the file removes the user from every repository it named, and cancels a pending invitation. When the owner leaves the
-organisation, the same pull request that removes them names a new owner (`external-owner-is-a-member` fails otherwise), who
-confirms the access is still needed.
+Moving a date regrants nothing, so renewal after access was removed does not bring it back.
 
 ## Becoming a member
 
-One pull request deletes the external file and adds `config/members/<login>.yaml` with teams that grant the same repositories
-(`external-is-not-a-member` refuses both at once). On apply the direct grants go and the organisation invitation is sent, so the
-person has no access between the apply and accepting the invitation. Plan it for a quiet moment.
+One pull request deletes the external file and the `users:` lines and adds `config/members/<login>.yaml` with teams that grant the
+same repositories (`external-is-not-a-member` refuses both at once). The direct grants go and the organisation invitation is sent, so
+the person has no access between the apply and accepting the invitation, and no team until then. Plan it for a quiet moment.

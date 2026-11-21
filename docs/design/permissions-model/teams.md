@@ -1,10 +1,14 @@
 # Teams
 
-Flows: [new team](../../operations/new-team.md),
-[add a member to a team](../../operations/add-member-to-team.md).
+Flows: [team changes](../../operations/team-changes.md).
 
 A team is the only way a member reaches a repository. It is named for what its members do, `<domain>-<role>`
-([`docs/design/conventions/naming.md`](../conventions/naming.md)), never for a person or a single repository.
+([`docs/design/conventions/naming.md`](../conventions/naming.md)), never for a person. The domain is usually a group of
+products (`web-frontend`); a product team (`checkout-developers`) is for a narrow audience that no domain team fits, and covers
+the product's repositories ([access requests](../../operations/access-request.md#product-teams)).
+
+Joining a team gives every repository it reaches, so a request for one repository is decided by what the team reaches, not by
+whether it grants that repository ([access requests](../../operations/access-request.md)).
 
 ## Target
 
@@ -12,18 +16,27 @@ A team is the only way a member reaches a repository. It is named for what its m
   `-maintainers` `maintain`, `-qa`, `-release` and `-readonly` `pull`, `-approvers` and `-reviewers` `pull` (they approve through
   CODEOWNERS and rulesets). This is a starting point: the roles are in `policy/data/naming.yaml`, and the grants in each repository's file.
 - **Closed teams, no nesting.** A child team inherits its parent's access, which makes a grant hard to read from one file.
-- **A team has members.** The policy (`team-has-members`) and the provider both need at least one.
-- **Maintainers are a point of contact.** In GitHub's pages a maintainer can add or remove members, but team membership is
-  authoritative here, so such a change is reverted on the next apply. Membership changes are pull requests.
+- **A team has members.** The policy (`team-has-members`) and the provider both need at least one. With membership from the
+  identity provider ([members](members.md#enterprise-managed-users)) a team names an `idp_group` instead, and the group fills it
+  (`idp-group-needs-identity-provider` refuses the field when the member files are the membership).
+- **Every team names its lead** in `leads:` in its team file. The lead confirms who joins the team and what it is granted
+  ([who confirms a request](README.md#who-confirms-a-request)), and is one of its members (`team-lead-is-a-member`). The lead is
+  ours, not a GitHub role: in GitHub the lead is a member like the others.
+- **No maintainers in GitHub, apart from Owners.** GitHub's team maintainer role lets a person add and remove members and drop
+  the team's repositories in GitHub's pages, outside a pull request. Membership changes only through this repository, so only an
+  Owner, who can do all of that anyway, may hold the role: the person's file must say `role: admin` (`team-maintainer-is-an-owner`). GitHub needs no maintainer: a team
+  with members only works.
 
 ## Add, change, remove
 
 | Change | Pull request | Checked by |
 | --- | --- | --- |
-| New team | `config/teams/<slug>.yaml` and at least one member file naming it | naming policy, `team-has-members` |
+| New team | `config/teams/<slug>.yaml` with its `leads:`, and at least one member file naming it | naming policy, `team-has-members`, `team-lead-is-a-member` |
 | New member | a line in the member's file | `member-joins-known-teams` |
 | Rename | not supported in place: create the new team, move members and grants, delete the old one | - |
-| Remove a team | first move every repository grant and member away, then delete the file | `repository-grants-known-teams` fails while a repository still grants it |
+| Remove a team | first move every repository grant and member away, and replace it wherever it is an owner team or an environment reviewer; merge that; then delete the file | `repository-grants-known-teams` fails while a repository still grants it; `staged-team-removal` ([checks](../../operations/checks.md#change-checks)) |
 
 Deleting a team deletes its grants on every repository at once. The policy blocks that while any repository file still names the
-team, so the plan of a removal shows only the team going.
+team, so the plan of a removal shows only the team going. The replacement goes in an earlier merged pull request because `identity`
+applies before `repos`: deleting the team in the same pull request would leave its environment or owner review unprotected until
+`repos` applies ([roots](../roots.md#order)).

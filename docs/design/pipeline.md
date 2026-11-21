@@ -1,0 +1,118 @@
+# Pipeline
+
+How a change gets from a pull request to the organisation, and what guards it on the way. The apply workflow is
+`.github/workflows/terraform.yml` and the checks are `.github/workflows/checks.yml`; both are built from the composite actions in
+`.github/actions/`, so what a job runs is in this repository and changes by pull request. Who the Apps are and what their tokens may
+do: [Apps, tokens and deploy keys](permissions-model/apps-and-tokens.md). How to set it up and keep it running:
+[pipeline setup](../operations/pipeline.md). The roots themselves: [roots](roots.md).
+
+## One run
+
+```mermaid
+flowchart LR
+  PR["Pull request<br/>checks, change checks,<br/>read-only plan"] --> M["Merge to main"]
+  M --> I["identity<br/>plan, gate, approve, apply"] --> R["repos<br/>plan, gate, approve, apply"] --> O["org<br/>approve plan, plan, gate,<br/>approve apply, apply"]
+```
+
+- On a pull request, `checks` run without secrets, and the read-only App plans `identity` and `repos`. The plan is a preview and
+  nothing is saved. `org` is not planned there: GitHub has no read level for rulesets, so its plan needs organisation administration
+  write and runs on `main` only, behind an approval.
+- On `main` each root plans and saves its plan, and its plan gate runs over the plan's JSON before the approval. A person approves,
+  the newest-run check passes, and the apply consumes that saved plan.
+- A root plans only after the root before it has applied, so it never plans against a state that is about to change. `identity` and
+  `repos` plan on every run, because a change in one changes what the next sees (a deleted team changes grants). `org` plans when its
+  files changed since the last commit it was applied on (`scripts/org-synced-commit.sh`), since its plan needs an approval; a run
+  that was cancelled or rejected is caught up by the next one. A plan with no changes asks for no approval.
+- A run on `main` can also be started by hand (**Run workflow**), for what no file change starts, such as the teams of a member who has
+  just accepted their invitation. It runs and applies exactly like a push, and `org` counts it when it looks for its last apply. A run
+  started by hand on another branch queues on its own, never in front of a run on `main`, and applies nothing.
+- One overview job reports every root the run planned, from the status records the plans upload (`terraform-overview`); it applies
+  nothing.
+- Until the repository variables `TF_BACKEND` and `GH_ORGANIZATION` are set, every job of the workflow is skipped and only the checks
+  run, so a fork or a new copy of this repository changes nothing by accident.
+
+Each root has its own state key (`identity.tfstate`, `repos.tfstate`, `org.tfstate`), so a plan reads and locks only its own root
+([state and saved plans](../operations/state.md)).
+
+| Environment | Used by | Branches | Reviewers |
+| --- | --- | --- | --- |
+| `identity-plan` | the read-only plan of `identity`, on pull requests and `main` | all | none |
+| `repos-plan` | the read-only plan of `repos`, on pull requests and `main` | all | none |
+| `identity-apply` | applies `identity` | `main` | the platform team |
+| `repos-apply` | applies `repos` | `main` | the platform team |
+| `org-plan` | plans `org` with the elevated App | `main` | the platform team |
+| `org-apply` | applies the plan `org-plan` saved | `main` | the platform team |
+
+The approver is not the author of the run, and an administrator cannot bypass it. The approver reads the plan of that commit; for the
+reading itself see [review and approve](../operations/review-and-approve.md).
+
+Each environment holds its own cloud identity and its own App credentials under the same names, so what a job can reach comes from
+the environment it runs in, not from the workflow file
+([the tokens](permissions-model/apps-and-tokens.md#what-each-jobs-token-asks-for)).
+
+## The saved plan
+
+What an approval means:
+
+- **The plan is the apply.** The plan job stores the binary plan next to the state, under `plans/`, and records its location and
+  SHA-256 with the commit, run, tool versions, lock-file hash and directory. The apply fetches exactly that object and does not
+  plan again. A missing, expired, changed or mismatched plan is refused with the reason and the recovery, which is a new run and a new
+  approval ([state and saved plans](../operations/state.md#saved-plans)).
+- **Newest-run check.** Before the privileged sign-in, `terraform-newest-run` refuses a re-run of an old run when a newer run exists,
+  and fails closed when it cannot read the run list. A re-run therefore never restores older intent.
+- **One run at a time.** The workflow-level concurrency group `main` does not cancel (`cancel-in-progress: false`), so a run waits for
+  the one before it and two applies never race for a lock. This group carries the safety, so `scripts/tests/plan-apply-test.sh`
+  asserts that it stays workflow-level and non-cancelling and that no job overrides it.
+- **State moved.** Terraform refuses a saved plan made against a state that has since changed; the answer is a new plan and a new
+  approval.
+- **What is not promised.** An approved plan is not "current `main` at the moment of approval". A run waiting for approval can apply
+  its older plan while a newer run pends; at most one run pends and a newer one replaces it, and the plan summary shows how far
+  `main` is ahead. A change made in GitHub's pages need not move the state, so the guards do not see it. The three roots are not one
+  transaction. For each: [approval semantics](../operations/known-limitations.md#approval-semantics),
+  [org live drift](../operations/known-limitations.md#org-live-drift),
+  [non-atomic multi-root apply](../operations/known-limitations.md#non-atomic-multi-root-apply).
+
+## What runs
+
+`checks.yml` runs on every pull request and every push to `main`, without secrets. Its one required status check is `checks`, which
+passes only when every job under it passed or was legitimately skipped.
+
+| On a pull request | From |
+| --- | --- |
+| `pre-commit run --all-files`: yamllint and the shape of every file | `.pre-commit-config.yaml` |
+| The policy over every file and across files: `scripts/check-config.sh` | this repository |
+| The change checks: `scripts/check-change.py` compares the base branch's `config/` with the pull request's (skipped when the base branch has no `check-change.py`, which only the pull request that brought them in had) | `.github/scripts/change-checks.sh` |
+| The policy runs from the base branch's copy of `policy/`, so a pull request cannot loosen the rules it is judged by | `.github/scripts/base-policy.sh` |
+| `regal lint policy`, the policy tests, `scripts/check-fixtures.sh` | this repository |
+| `scripts/check-providers.sh`: no provider but `integrations/github`; each plan and apply job runs it again before `init` | this repository |
+| `scripts/tests/*.sh`, `plan-apply-test.sh` among them: the concurrency group, the newest-run check before each apply's sign-in, the root order | this repository |
+| `terraform fmt`, `validate`, tflint and `terraform test`, per root | `terraform-lint-and-test` |
+| Trivy over `terraform/` (HIGH and CRITICAL fail) | `terraform-trivy` |
+| shellcheck over the scripts, actionlint over the workflows | `.github/scripts/actionlint.sh` and the shell scripts |
+| The plan of `identity` and `repos` as a comment | `terraform-plan`, as the read-only App |
+| What a plan must know from GitHub: the active members for `identity` (`TF_VAR_active_members`), the live environments and their branch policies for `repos`; each script fails closed | `scripts/active-members.sh`, `scripts/existing-envs.sh` |
+
+Each plan job also runs its root's **plan gate** (`policy/github/plan/<root>/`) with conftest, inside `terraform-plan` as its
+`plan-check-command`: for `identity` and `repos` on a pull request as a preview, and for all three on `main` before an approval is
+asked. A refused plan is never saved and the run's overview reports it as "Policy failed", so nothing is offered for approval. A
+refusal stops that root and every root after it; a root before it may already have applied, and the next run plans it again. The rules, the change checks and the gate, with what to do
+for each: [checks](../operations/checks.md).
+
+A new repository is created by `repos` from the template repository when the organisation has one; the apply then opens the owner
+team's pull request (`scripts/bootstrap-owner-pr.sh`), and does nothing of the sort without a template
+([new repository](../operations/new-repository.md)).
+
+Validation keeps this repository in the organisation's Actions selection and in a ruleset that requires its checks by their real
+context names (`control-repository-runs-actions`, `control-repository-has-required-checks`), so an Actions-policy change cannot
+switch off the control plane unnoticed. An Owner's recovery route is in
+[known limitations](../operations/known-limitations.md#actions-self-disable-recovery).
+
+## Hygiene
+
+A scheduled workflow, `daily-check.yml`, is read-only: it applies nothing, commits nothing, opens no pull request and reads no secret
+value. It runs the policy over all of `config/` and checks the dates ([dates](permissions-model/dates.md)), and one issue (label
+`daily-check`) is kept up to date with the latest status; a separate job with `issues: write` writes it, so the check never holds that
+permission ([the daily check](../operations/daily-check.md)).
+
+Rulesets and organisation settings are not readable with the read-only App, so `org` drift appears only when `org` inputs change and
+`org-plan` runs.
