@@ -153,3 +153,23 @@ test_a_team_still_needs_members_when_membership_is_from_files if {
 	input_ := array.concat(files_mode, [file("teams/acme-ops.yaml", {"slug": "acme-ops", "name": "Acme Ops"})])
 	access.deny == {"team-has-members: acme-ops"} with input as input_ with time.now_ns as now with data.limits as limits
 }
+
+test_a_team_cannot_hold_all_repo_admin if {
+	input_ := array.concat(base, [
+		file("teams/acme-admins.yaml", {"slug": "acme-admins", "name": "Acme Admins", "org_roles": ["all_repo_admin"]}),
+		file("members/example-adm.yaml", {"login": "example-adm", "role": "member", "teams": {"acme-admins": "member"}}),
+		file("ignored-teams/acme-admins.yaml", {"slug": "acme-admins", "reason": "Admin on every repository."}),
+	])
+	denials := access.deny with input as input_ with time.now_ns as now with data.limits as limits
+	"all-repo-admin-is-personal: team acme-admins holds all_repo_admin; give it to each person in their own file" in denials
+}
+
+test_a_team_may_hold_all_repo_read if {
+	input_ := array.concat(base, [
+		file("teams/acme-readers.yaml", {"slug": "acme-readers", "name": "Acme Readers", "org_roles": ["all_repo_read"]}),
+		file("members/example-rd.yaml", {"login": "example-rd", "role": "member", "teams": {"acme-readers": "member"}}),
+		file("ignored-teams/acme-readers.yaml", {"slug": "acme-readers", "reason": "Reads every repository."}),
+	])
+	denials := access.deny with input as input_ with time.now_ns as now with data.limits as limits
+	count({d | some d in denials; contains(d, "acme-readers")}) == 0
+}

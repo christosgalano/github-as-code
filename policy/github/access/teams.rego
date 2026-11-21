@@ -78,6 +78,18 @@ problem contains msg if {
 }
 
 # METADATA
+# title: all_repo_admin goes to a named person, never a team.
+# description: |
+#  Through a team, whoever changes the team's members could hand out admin on every repository. A person's own file names it, so
+#  each holder is a reviewed change of its own (org-owners.md).
+problem contains msg if {
+	some slug, team in teams
+	is_object(team)
+	"all_repo_admin" in object.get(team, "org_roles", [])
+	msg := sprintf("all-repo-admin-is-personal: team %s holds all_repo_admin; give it to each person in their own file", [slug])
+}
+
+# METADATA
 # title: An ignored team says why, and no repository grants it.
 # description: |
 #  A team in ignored-teams/ reaches repositories by another route (a security manager role), so the collaborators resource leaves
