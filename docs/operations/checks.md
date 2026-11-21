@@ -25,6 +25,7 @@ scripts/check-fixtures.sh && scripts/check-examples.sh    # the policy over the 
 regal lint policy                                         # the Rego linter
 scripts/check-providers.sh                                # only the GitHub provider
 for t in scripts/tests/*.sh; do bash "$t"; done           # the script tests
+tests/actions/run.sh                                      # the tests of the actions, with stub aws and az
 shellcheck -x -S warning scripts/*.sh scripts/tests/*.sh .github/actions/*/*.sh .github/scripts/*.sh
 ```
 

@@ -88,6 +88,7 @@ passes only when every job under it passed or was legitimately skipped.
 | `scripts/tests/*.sh`, `plan-apply-test.sh` among them: the concurrency group, the newest-run check before each apply's sign-in, the root order | this repository |
 | `terraform fmt`, `validate`, tflint and `terraform test`, per root | `terraform-lint-and-test` |
 | Trivy over `terraform/` (HIGH and CRITICAL fail) | `terraform-trivy` |
+| `tests/actions/run.sh`: the actions' scripts against real Terraform and stub `aws` and `az` commands, with no cloud account | `tests/actions/` |
 | shellcheck over the scripts, actionlint over the workflows | `.github/scripts/actionlint.sh` and the shell scripts |
 | The plan of `identity` and `repos` as a comment | `terraform-plan`, as the read-only App |
 | What a plan must know from GitHub: the active members for `identity` (`TF_VAR_active_members`), the live environments and their branch policies for `repos`; each script fails closed | `scripts/active-members.sh`, `scripts/existing-envs.sh` |

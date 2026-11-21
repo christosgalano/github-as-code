@@ -51,6 +51,7 @@ scripts/check-fixtures.sh                # the cross-file policy over the Terraf
 scripts/check-examples.sh                # the per-file policy over examples/
 scripts/check-providers.sh               # no provider but integrations/github in the Terraform roots
 for t in scripts/tests/*.sh; do bash "$t"; done   # the tests of the scripts and the schemas, as CI runs them
+tests/actions/run.sh                     # the tests of the actions (real terraform, stub aws and az), as CI runs them
 shellcheck -x -S warning scripts/*.sh scripts/tests/*.sh .github/actions/*/*.sh .github/scripts/*.sh
 python3 scripts/sync-from-live.py --check  # does config/ still match GitHub? read-only; exit 1 on drift
 opa test policy                          # the policy tests
