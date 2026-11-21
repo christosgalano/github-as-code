@@ -1,5 +1,7 @@
 # Everything here decides who can reach the organisation, so every change is reviewed by the team that runs this repository.
-# Replace @acme/platform-admins with that team (it needs write access here). Ideas:
+# Replace @acme/platform-admins with that team (it needs write access here). The last matching line wins, so a line below names
+# every team that must approve there. Ideas:
 #   - a second line so an Owner also approves a new Owner:  /policy/data/owners.yaml  @acme/platform-admins @acme/<owners-team>
 #   - a security team on the rules:                         /policy/  @acme/platform-admins @acme/<security-team>
+#   - a security team on the pipeline:                      /.github/  @acme/platform-admins @acme/<security-team>
 *  @acme/platform-admins

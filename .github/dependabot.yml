@@ -1,0 +1,43 @@
+# Keeps the pins current, each as a pull request a platform team member reviews (docs/operations/dependabot.md):
+#   - the actions in .github/workflows and .github/actions, pinned by commit with a `# vX.Y.Z` comment that Dependabot rewrites
+#     with the new SHA;
+#   - the GitHub provider in the lock file of each Terraform root.
+# Not covered, so bumped by hand: the tools installed inline in the workflows (pre-commit, check-jsonschema), the *_VERSION values
+# in their env, the hooks in .pre-commit-config.yaml, .terraform-version.
+# Times are UTC (Dependabot's default), so the schedule means the same to everyone.
+# A release is proposed a week after it was published (cooldown), so a malicious or withdrawn release is usually caught first.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories:
+      - /
+      - /.github/actions/*
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "chore(ci)"
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: terraform
+    directories:
+      - /terraform/*
+    schedule:
+      interval: monthly
+      time: "06:00"
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: "chore(terraform)"
+    groups:
+      # The three roots share one provider constraint, so one pull request moves all three lock files.
+      providers:
+        patterns: ["*"]
+        group-by: dependency-name

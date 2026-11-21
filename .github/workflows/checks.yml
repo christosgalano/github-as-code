@@ -1,5 +1,6 @@
-# Static checks of every change: Terraform (fmt, validate, tflint, test), Trivy, the policy (OPA, regal, conftest over
-# config/), the shape of every file (pre-commit: yamllint and JSON Schema), the scripts, and the workflows themselves.
+# Static checks of every change: Terraform (fmt, validate, tflint, test) of the three roots, Trivy, the policy (OPA, regal,
+# conftest over config/, the change checks against the base branch), the shape of every file (pre-commit: yamllint and JSON
+# Schema), the scripts and the workflows themselves.
 # Nothing here signs in to a cloud or to the organisation, so it runs on every pull request with a read-only token.
 # Require the `checks` job (the gate) in the branch ruleset: its name stays the same whatever runs behind it.
 name: checks
@@ -40,13 +41,13 @@ jobs:
       - name: Set up Terraform
         uses: ./.github/actions/terraform-setup
         with:
-          working-directory: terraform/access
+          working-directory: terraform/identity
           init: 'false'
 
       - name: Lint and test every root
         uses: ./.github/actions/terraform-lint-and-test
         with:
-          directories: '["terraform/access", "terraform/org", "terraform/repo-create"]'
+          directories: '["terraform/identity", "terraform/repos", "terraform/org"]'
           tflint-version: ${{ env.TFLINT_VERSION }}
 
   trivy:
@@ -90,6 +91,9 @@ jobs:
           VERSION: ${{ env.CONFTEST_VERSION }}
         run: .github/actions/conftest/install.sh
 
+      - name: Only the GitHub provider
+        run: scripts/check-providers.sh
+
       - name: Check the Rego format
         run: opa fmt --list --fail policy
 
@@ -97,17 +101,24 @@ jobs:
         run: regal lint --format github policy
 
       - name: Test the policy
-        run: opa test policy --verbose --explain=fails
+        run: |
+          opa test policy --verbose --explain=fails
+          conftest verify --policy policy
 
       - name: Check the examples
         run: scripts/check-examples.sh
 
-      # It runs the pull request's own policy over a stubbed export, so it comes before the base branch's policy is taken.
-      - name: Check a stubbed export against the policy
-        run: scripts/tests/export-org-test.sh
+      # What the pull request does to config/ and to the known debt, judged against the base branch's files. It comes before the
+      # base branch's policy replaces policy/, so the head's policy data is the pull request's own.
+      - name: Change checks, against the base branch
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/change-checks.sh
 
       # A pull request is judged by the policy of the branch it merges into, so it cannot weaken the rule that checks it.
-      # The policy tests above still run the pull request's own policy.
+      # The policy tests above, and the script tests of the files job, still run the pull request's own policy.
       - name: Take the policy from the base branch
         if: github.event_name == 'pull_request'
         env:
@@ -119,7 +130,7 @@ jobs:
         run: scripts/check-config.sh
 
       - name: Check the Terraform fixtures against the policy
-        run: scripts/check-access-fixtures.sh
+        run: scripts/check-fixtures.sh
 
   files:
     name: files
@@ -148,13 +159,13 @@ jobs:
       - name: Check every file (yamllint, JSON Schema)
         run: pre-commit run --all-files --show-diff-on-failure --color always
 
-      - name: Test the schemas
-        run: scripts/tests/schemas-test.sh
+      - name: Install conftest
+        env:
+          VERSION: ${{ env.CONFTEST_VERSION }}
+        run: .github/actions/conftest/install.sh
 
-      - name: Test the scripts
-        run: |
-          scripts/tests/new-repos-test.sh
-          scripts/tests/gen-imports-test.sh
+      - name: Test the scripts and the workflow guards
+        run: for t in scripts/tests/*.sh; do "$t"; done
 
       - name: Lint the shell scripts (ShellCheck)
         run: shellcheck scripts/*.sh scripts/tests/*.sh .github/actions/*/*.sh .github/scripts/*.sh

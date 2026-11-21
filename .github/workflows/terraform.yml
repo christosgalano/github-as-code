@@ -1,49 +1,66 @@
-# Plans and applies the organisation from config/. Off until the repository variable TF_BACKEND is set (s3 or azurerm)
-# and GH_ORGANIZATION names the organisation: until then every job is skipped and only the checks run.
-# Setup (state store, identities, environments, the GitHub App): docs/operations/pipeline.md.
+# Plans and applies the organisation from config/ with three Terraform roots, in order: identity (members, teams, organisation
+# roles), repos (repositories and what is attached to each), org (organisation-wide settings, rulesets, properties). Off until the
+# repository variables TF_BACKEND (s3 or azurerm) and GH_ORGANIZATION are set: until then every job is skipped. The checks are in
+# checks.yml. Setup (state store, identities, environments, the two GitHub Apps): docs/operations/pipeline.md. The design:
+# docs/design/pipeline.md.
 #
-#   pull request  plan-access plans terraform/access and, when a repository file is new, terraform/repo-create. Read-only,
-#                 nothing is saved; the plans are sticky comments on the pull request.
-#   main          plan-access and plan-org plan and store each plan in plans/ next to its state. apply-repo-create,
-#                 apply-access and apply-org wait for the approval on the apply environment and apply exactly the
-#                 stored plan. A new repository is created, and the organisation applied, before access is applied.
+#   pull request  identity and repos are planned with the read-only App, in identity-plan and repos-plan (no approval). The plans
+#                 are a preview: nothing is saved. Each passes its plan gate (policy/github/plan/<root>).
+#   main          identity, repos and org in that order, each planned after the root before it applied. identity and repos plan
+#                 read-only and save the plan next to the state; each plan passes its root's plan gate first. Each apply waits for
+#                 the approval of its environment, refuses a re-run that a newer run replaces (terraform-newest-run), and applies
+#                 exactly the saved plan with the elevated App. A root whose plan has no changes asks for no approval.
+#                 org cannot plan read-only (listing rulesets needs organisation administration write), so its plan waits for an
+#                 approval too (org-plan), and org-apply applies that plan. org runs when its files changed since the last commit
+#                 org was applied on (scripts/org-synced-commit.sh, which reads the job names `plan (org)` and `apply (org)`), so a
+#                 run that was cancelled or rejected is caught up by the next one.
 #
-# Environments, each with its own identities under the same variable names:
-#   plan       pull requests. A cloud identity that reads the state; a GitHub App that reads the organisation.
-#   plan-main  main only, no reviewers. Also writes plans/*; its App can write organisation administration, which
-#              GitHub requires even to read rulesets, so it must never be reachable from a pull request.
-#   apply      main only, required reviewers. Reads and writes the state; the App writes what each root manages.
+# Each environment has its own cloud identity and GitHub App under the same variable names (docs/operations/pipeline.md).
 name: terraform
 
+# On main, only a change to what the pipeline reads. By hand (Run workflow) on main, for what no file change starts: a new
+# member's teams once they accept their invitation.
 on:
+  workflow_dispatch:
   pull_request:
     paths:
       - config/**
       - terraform/**
-      - scripts/new-repos.sh
+      - policy/**
+      - schemas/**
+      - scripts/**
       - .github/actions/**
       - .github/workflows/terraform.yml
+      - .terraform-version
   push:
     branches: [main]
     paths:
       - config/**
       - terraform/**
-      - scripts/new-repos.sh
+      - policy/**
+      - schemas/**
+      - scripts/**
       - .github/actions/**
       - .github/workflows/terraform.yml
-  workflow_dispatch:
+      - .terraform-version
+
+# One run per pull request; one run on main at a time, never cancelled midway: a newer run waits, then plans from the state this
+# one leaves. A run started by hand on another branch queues on its own ref, so it never waits in front of a run on main. This
+# group, at the workflow level and with no job overriding it, is what keeps two applies apart; scripts/tests/plan-apply-test.sh
+# asserts it.
+concurrency:
+  group: >-
+    terraform-${{ github.event_name == 'pull_request' && github.event.pull_request.number
+    || github.ref == 'refs/heads/main' && 'main' || github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: read
 
-# One run at a time on main, never cancelled halfway: a newer run waits, then plans from the state this one leaves.
-concurrency:
-  group: terraform-${{ github.event_name == 'pull_request' && github.ref || 'main' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 env:
   TF_IN_AUTOMATION: 'true'
   TF_INPUT: 'false'
+  CONFTEST_VERSION: v0.71.1
   BACKEND: ${{ vars.TF_BACKEND }}
   CLOUD: ${{ vars.TF_BACKEND == 's3' && 'aws' || vars.TF_BACKEND == 'azurerm' && 'azure' || 'none' }}
   ORGANIZATION: ${{ vars.GH_ORGANIZATION }}
@@ -59,24 +76,50 @@ env:
   ON_MAIN: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
 
 jobs:
-  plan-access:
-    name: plan (access)
+  # identity: members, Owners, teams and team members, organisation roles. Pull requests and main, with the read-only token; on
+  # main the plan is saved for the apply.
+  plan-identity:
+    name: plan (identity)
     if: vars.TF_BACKEND != '' && vars.GH_ORGANIZATION != ''
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
-    environment: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && 'plan-main' || 'plan' }}
+    environment: identity-plan
     permissions:
+      actions: read
       contents: read
       id-token: write
       pull-requests: write
     outputs:
-      has_changes: ${{ steps.access.outputs.has_changes }}
-      new_repos: ${{ steps.new.outputs.repos }}
+      has-changes: ${{ steps.plan.outputs.has_changes }}
+      org: ${{ steps.org.outputs.changed }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      # Before any credential or init: no provider but integrations/github.
+      - name: Only the GitHub provider
+        run: scripts/check-providers.sh terraform/identity
+
+      # On main, whether org has anything to do: its files changed since the last commit org was applied on (or found to
+      # match). A change to the workflow, the policy or the schemas, or no such commit, plans org. A new repository file changes
+      # config/repos/, so org plans after a repository is created (Actions selection, rulesets that target it).
+      - name: Has org changed
+        id: org
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base="$(scripts/org-synced-commit.sh "$GITHUB_REPOSITORY")"
+          if [ -z "$base" ] || ! git merge-base --is-ancestor "$base" "$GITHUB_SHA" 2>/dev/null; then
+            echo "org: no commit known to be applied; planning it"; echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          changed="$(git diff --no-renames --name-only "$base" "$GITHUB_SHA")"
+          echo "org was last applied on $base; changed since:"; echo "$changed"
+          org='^(config/org/|config/repos/|terraform/org/|terraform/modules/|\.github/workflows/|policy/|schemas/|\.terraform-version)'
+          if grep -qE "$org" <<<"$changed"; then echo "changed=true"; else echo "changed=false"; fi >> "$GITHUB_OUTPUT"
 
       - name: Sign in to the cloud (OIDC)
         uses: ./.github/actions/cloud-login
@@ -88,134 +131,57 @@ jobs:
           azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
           azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Get a read-only App token
+      # No permission input: the read-only App holds nothing to write with, so the token holds only what it can read.
+      - name: Get the read-only App token
         uses: ./.github/actions/github-app-token
         with:
           client-id: ${{ vars.GH_APP_CLIENT_ID }}
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
           owner: ${{ env.ORGANIZATION }}
-          administration: read
-          members: read
-          repository-custom-properties: read
-          organization-custom-properties: read
 
-      - name: List the repositories to create
-        id: new
+      # Team membership and organisation roles go only to people who have accepted their invitation. Fails closed.
+      - name: Active members
+        # An assignment, not echo "$(...)": the script's failure must fail the step, not leave the variable empty.
         run: |
-          repos="$(scripts/new-repos.sh "${ORGANIZATION}")"
-          echo "repos=${repos}" >>"${GITHUB_OUTPUT}"
-          echo "New repositories: ${repos}"
+          members="$(scripts/active-members.sh "$TF_VAR_organization")"
+          echo "TF_VAR_active_members=${members}" >> "$GITHUB_ENV"
 
-      - name: Set up Terraform (access)
+      - name: Set up Terraform (identity)
         uses: ./.github/actions/terraform-setup
         with:
-          working-directory: terraform/access
+          working-directory: terraform/identity
           backend: ${{ env.BACKEND }}
-          backend-key: access.tfstate
+          backend-key: identity.tfstate
 
-      - name: Plan access
-        id: access
-        uses: ./.github/actions/terraform-plan
-        with:
-          working-directory: terraform/access
-          environment: access
-          save: ${{ env.ON_MAIN }}
-
-      # A preview only: repo-create keeps no state, and apply-repo-create plans again behind the approval.
-      - name: Set up Terraform (repo-create)
-        if: env.ON_MAIN != 'true' && steps.new.outputs.repos != '[]'
-        uses: ./.github/actions/terraform-setup
-        with:
-          working-directory: terraform/repo-create
-
-      - name: Preview the new repositories
-        if: env.ON_MAIN != 'true' && steps.new.outputs.repos != '[]'
-        uses: ./.github/actions/terraform-plan
+      - name: Install conftest
         env:
-          TF_VAR_new_repos: ${{ steps.new.outputs.repos }}
-        with:
-          working-directory: terraform/repo-create
-          environment: repo-create
-          save: 'false'
+          VERSION: ${{ env.CONFTEST_VERSION }}
+        run: .github/actions/conftest/install.sh
 
-  apply-repo-create:
-    name: apply (repo-create)
-    needs: plan-access
-    if: >-
-      github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-      && needs.plan-access.outputs.new_repos != '[]' && needs.plan-access.outputs.new_repos != ''
-    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 20
-    environment: apply
-    permissions:
-      contents: read
-      actions: read
-      pull-requests: write
-    steps:
-      - name: Check out
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Refuse if a newer run started
-        uses: ./.github/actions/terraform-newest-run
-
-      - name: Get an App token
-        uses: ./.github/actions/github-app-token
-        with:
-          client-id: ${{ vars.GH_APP_CLIENT_ID }}
-          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
-          owner: ${{ env.ORGANIZATION }}
-          administration: write
-
-      # Listed again after the approval: a repository created in the meantime must not be created twice.
-      - name: List the repositories to create
-        id: new
-        run: |
-          repos="$(scripts/new-repos.sh "${ORGANIZATION}")"
-          echo "repos=${repos}" >>"${GITHUB_OUTPUT}"
-          echo "New repositories: ${repos}"
-
-      - name: Set up Terraform (repo-create)
-        if: steps.new.outputs.repos != '[]'
-        uses: ./.github/actions/terraform-setup
-        with:
-          working-directory: terraform/repo-create
-
-      - name: Plan the new repositories
+      - name: Plan identity
         id: plan
-        if: steps.new.outputs.repos != '[]'
         uses: ./.github/actions/terraform-plan
-        env:
-          TF_VAR_new_repos: ${{ steps.new.outputs.repos }}
         with:
-          working-directory: terraform/repo-create
-          environment: repo-create
-          save: 'false'
+          working-directory: terraform/identity
+          name: identity
+          save: ${{ env.ON_MAIN }}
+          # The plan gate (policy/github/plan/identity): a refusal saves nothing and fails the job.
+          plan-check-command: >-
+            TEST_PATHS="$PLAN_JSON" POLICY=policy NAMESPACE=github.plan.identity LABEL="identity plan"
+            .github/actions/conftest/run.sh
 
-      - name: Create the new repositories
-        if: steps.plan.outputs.has_changes == 'true'
-        uses: ./.github/actions/terraform-apply
-        with:
-          working-directory: terraform/repo-create
-          environment: repo-create
-          plan-dir: ${{ steps.plan.outputs.artifact-dir }}
-
-  apply-access:
-    name: apply (access)
-    # After org: a repository's property values need the property defined, which apply-org may be adding in this run.
-    needs: [plan-access, apply-repo-create, plan-org, apply-org]
+  apply-identity:
+    name: apply (identity)
+    needs: plan-identity
     if: >-
-      always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.plan-access.outputs.has_changes == 'true'
-      && (needs.apply-repo-create.result == 'success' || needs.apply-repo-create.result == 'skipped')
-      && (needs.plan-org.result == 'success' || needs.plan-org.result == 'skipped')
-      && (needs.apply-org.result == 'success' || needs.apply-org.result == 'skipped')
+      !cancelled() && needs.plan-identity.result == 'success' && needs.plan-identity.outputs.has-changes == 'true' &&
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
-    environment: apply
+    environment: identity-apply
     permissions:
-      contents: read
       actions: read
+      contents: read
       id-token: write
       pull-requests: write
     steps:
@@ -224,8 +190,13 @@ jobs:
         with:
           persist-credentials: false
 
+      # Before the cloud sign-in: a re-run of an old run, or a run a newer one replaces, applies nothing.
       - name: Refuse if a newer run started
         uses: ./.github/actions/terraform-newest-run
+
+      # Before any credential or init: no provider but integrations/github.
+      - name: Only the GitHub provider
+        run: scripts/check-providers.sh terraform/identity
 
       - name: Sign in to the cloud (OIDC)
         uses: ./.github/actions/cloud-login
@@ -237,47 +208,57 @@ jobs:
           azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
           azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Get an App token
+      - name: Get the App token
         uses: ./.github/actions/github-app-token
         with:
           client-id: ${{ vars.GH_APP_CLIENT_ID }}
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
           owner: ${{ env.ORGANIZATION }}
-          administration: write
           members: write
-          repository-custom-properties: write
-          organization-custom-properties: read
+          organization-custom-org-roles: read
 
-      - name: Set up Terraform (access)
+      - name: Set up Terraform (identity)
         uses: ./.github/actions/terraform-setup
         with:
-          working-directory: terraform/access
+          working-directory: terraform/identity
           backend: ${{ env.BACKEND }}
-          backend-key: access.tfstate
+          backend-key: identity.tfstate
 
-      - name: Apply access
+      - name: Apply identity
         uses: ./.github/actions/terraform-apply
         with:
-          working-directory: terraform/access
-          environment: access
+          working-directory: terraform/identity
+          name: identity
 
-  plan-org:
-    name: plan (org)
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.TF_BACKEND != '' && vars.GH_ORGANIZATION != ''
+  # repos: repositories, their grants, properties, Dependabot and environments. Plans after identity applied (or had nothing to
+  # apply), so it sees the teams identity made. Its plan gate runs on every plan with changes, before any approval.
+  plan-repos:
+    name: plan (repos)
+    needs: [plan-identity, apply-identity]
+    if: >-
+      !cancelled() && needs.plan-identity.result == 'success' &&
+      (needs.apply-identity.result == 'success' || needs.apply-identity.result == 'skipped')
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 20
-    environment: plan-main
+    timeout-minutes: 30
+    environment: repos-plan
     permissions:
+      actions: read
       contents: read
       id-token: write
+      pull-requests: write
     outputs:
-      has_changes: ${{ steps.org.outputs.has_changes }}
+      has-changes: ${{ steps.plan.outputs.has_changes }}
+      created: ${{ steps.created.outputs.created }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      # Before any credential or init: no provider but integrations/github.
+      - name: Only the GitHub provider
+        run: scripts/check-providers.sh terraform/repos
+
       - name: Sign in to the cloud (OIDC)
         uses: ./.github/actions/cloud-login
         with:
@@ -288,17 +269,200 @@ jobs:
           azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
           azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
-      # GitHub requires organisation administration write to read rulesets, hence plan-main, never a pull request.
-      - name: Get an App token
+      # No permission input: the read-only App holds nothing to write with, so the token holds only what it can read.
+      - name: Get the read-only App token
         uses: ./.github/actions/github-app-token
         with:
           client-id: ${{ vars.GH_APP_CLIENT_ID }}
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
           owner: ${{ env.ORGANIZATION }}
-          administration: read
+
+      - name: Install conftest
+        env:
+          VERSION: ${{ env.CONFTEST_VERSION }}
+        run: .github/actions/conftest/install.sh
+
+      # The declared environments and branch policies that already exist are imported, never overwritten. Fails closed.
+      - name: Live environments
+        # Assignments, not echo "$(...)": the script's failure must fail the step, not leave the variable empty, which would
+        # plan a create over each live environment.
+        run: |
+          envs="$(scripts/existing-envs.sh "$TF_VAR_organization")"
+          policies="$(scripts/existing-envs.sh --policies "$TF_VAR_organization")"
+          echo "TF_VAR_live_environments=${envs}" >> "$GITHUB_ENV"
+          echo "TF_VAR_live_deployment_policies=${policies}" >> "$GITHUB_ENV"
+
+      - name: Set up Terraform (repos)
+        uses: ./.github/actions/terraform-setup
+        with:
+          working-directory: terraform/repos
+          backend: ${{ env.BACKEND }}
+          backend-key: repos.tfstate
+
+      - name: Plan repos
+        id: plan
+        uses: ./.github/actions/terraform-plan
+        with:
+          working-directory: terraform/repos
+          name: repos
+          save: ${{ env.ON_MAIN }}
+          plan-json: 'true'
+          plan-check-command: >-
+            TEST_PATHS="$PLAN_JSON" POLICY=policy NAMESPACE=github.plan.repos LABEL="repos plan"
+            .github/actions/conftest/run.sh
+
+      # The repositories this plan creates, with each one's owner team read from its file by the same decoder the checks use, for
+      # the owner pull request after the apply. Only names leave the plan file.
+      - name: Repositories the plan creates
+        id: created
+        env:
+          PLAN_JSON: ${{ steps.plan.outputs.plan-json }}
+        run: |
+          created='[]'
+          if [ -n "$PLAN_JSON" ]; then
+            names="$(jq -r '.resource_changes[]
+              | select(.mode == "managed" and .type == "github_repository" and (.change.actions | index("create")))
+              | .change.after.name' "$PLAN_JSON")"
+            for name in $names; do
+              team="$(conftest parse "config/repos/${name}.yaml" | jq -er '.team | select(type == "string" and . != "")')"
+              created="$(jq -c --arg n "$name" --arg t "$team" '. + [{name: $n, team: $t}]' <<<"$created")"
+            done
+          fi
+          echo "Repositories created: $created"
+          echo "created=$created" >> "$GITHUB_OUTPUT"
+
+  apply-repos:
+    name: apply (repos)
+    needs: plan-repos
+    if: >-
+      !cancelled() && needs.plan-repos.result == 'success' && needs.plan-repos.outputs.has-changes == 'true' &&
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    environment: repos-apply
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      pull-requests: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Before the cloud sign-in: a re-run of an old run, or a run a newer one replaces, applies nothing.
+      - name: Refuse if a newer run started
+        uses: ./.github/actions/terraform-newest-run
+
+      # Before any credential or init: no provider but integrations/github.
+      - name: Only the GitHub provider
+        run: scripts/check-providers.sh terraform/repos
+
+      - name: Sign in to the cloud (OIDC)
+        uses: ./.github/actions/cloud-login
+        with:
+          cloud: ${{ env.CLOUD }}
+          aws-role-arn: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Get the App token
+        id: token
+        uses: ./.github/actions/github-app-token
+        with:
+          client-id: ${{ vars.GH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          owner: ${{ env.ORGANIZATION }}
+          administration: write
+          contents: write
+          pull-requests: write
+          actions: read
           members: read
+          pages: read
+          repository-custom-properties: write
+
+      - name: Set up Terraform (repos)
+        uses: ./.github/actions/terraform-setup
+        with:
+          working-directory: terraform/repos
+          backend: ${{ env.BACKEND }}
+          backend-key: repos.tfstate
+
+      - name: Apply repos
+        uses: ./.github/actions/terraform-apply
+        with:
+          working-directory: terraform/repos
+          name: repos
+
+      # For each repository the applied plan created: the pull request that sets its owner team in CODEOWNERS. It does nothing
+      # without a template repository (config/template-repository.yaml). The script is safe to run again; its commit carries a
+      # Signed-off-by line for the App.
+      - name: Owner pull requests
+        if: needs.plan-repos.outputs.created != '[]'
+        env:
+          CREATED: ${{ needs.plan-repos.outputs.created }}
+          APP_SLUG: ${{ steps.token.outputs.app-slug }}
+        run: |
+          bot="${APP_SLUG}[bot]"
+          id="$(gh api "users/${APP_SLUG}%5Bbot%5D" --jq .id)"
+          signoff="${bot} <${id}+${bot}@users.noreply.github.com>"
+          status=0
+          while read -r name team; do
+            scripts/bootstrap-owner-pr.sh "$TF_VAR_organization" "$name" "$team" "$signoff" || status=1
+          done < <(jq -r '.[] | "\(.name) \(.team)"' <<<"$CREATED")
+          exit "$status"
+
+  # org needs organisation administration write even to read its rulesets, so its plan waits for an approval too, and org-apply
+  # applies exactly the plan that org-plan saved. It plans after repos applied (or had nothing to apply): a new repository must
+  # exist before the Actions selection names it. The job names are read by scripts/org-synced-commit.sh.
+  plan-org:
+    name: plan (org)
+    needs: [plan-identity, plan-repos, apply-repos]
+    if: >-
+      !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
+      needs.plan-identity.outputs.org == 'true' && needs.plan-repos.result == 'success' &&
+      (needs.apply-repos.result == 'success' || needs.apply-repos.result == 'skipped')
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    environment: org-plan
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      has-changes: ${{ steps.plan.outputs.has_changes }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Before any credential or init: no provider but integrations/github.
+      - name: Only the GitHub provider
+        run: scripts/check-providers.sh terraform/org
+
+      - name: Sign in to the cloud (OIDC)
+        uses: ./.github/actions/cloud-login
+        with:
+          cloud: ${{ env.CLOUD }}
+          aws-role-arn: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
+          azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Get the App token
+        uses: ./.github/actions/github-app-token
+        with:
+          client-id: ${{ vars.GH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          owner: ${{ env.ORGANIZATION }}
           organization-administration: write
-          organization-custom-properties: read
+          organization-custom-properties: admin
+          organization-custom-roles: write
+          members: read
 
       - name: Set up Terraform (org)
         uses: ./.github/actions/terraform-setup
@@ -307,23 +471,31 @@ jobs:
           backend: ${{ env.BACKEND }}
           backend-key: org.tfstate
 
+      - name: Install conftest
+        env:
+          VERSION: ${{ env.CONFTEST_VERSION }}
+        run: .github/actions/conftest/install.sh
+
       - name: Plan org
-        id: org
+        id: plan
         uses: ./.github/actions/terraform-plan
         with:
           working-directory: terraform/org
-          environment: org
+          name: org
+          plan-check-command: >-
+            TEST_PATHS="$PLAN_JSON" POLICY=policy NAMESPACE=github.plan.org LABEL="org plan"
+            .github/actions/conftest/run.sh
 
   apply-org:
     name: apply (org)
     needs: plan-org
-    if: needs.plan-org.outputs.has_changes == 'true'
+    if: ${{ !cancelled() && needs.plan-org.result == 'success' && needs.plan-org.outputs.has-changes == 'true' }}
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 20
-    environment: apply
+    timeout-minutes: 30
+    environment: org-apply
     permissions:
-      contents: read
       actions: read
+      contents: read
       id-token: write
       pull-requests: write
     steps:
@@ -332,8 +504,13 @@ jobs:
         with:
           persist-credentials: false
 
+      # Before the cloud sign-in: a re-run of an old run, or a run a newer one replaces, applies nothing.
       - name: Refuse if a newer run started
         uses: ./.github/actions/terraform-newest-run
+
+      # Before any credential or init: no provider but integrations/github.
+      - name: Only the GitHub provider
+        run: scripts/check-providers.sh terraform/org
 
       - name: Sign in to the cloud (OIDC)
         uses: ./.github/actions/cloud-login
@@ -345,16 +522,16 @@ jobs:
           azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
           azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
-      - name: Get an App token
+      - name: Get the App token
         uses: ./.github/actions/github-app-token
         with:
           client-id: ${{ vars.GH_APP_CLIENT_ID }}
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
           owner: ${{ env.ORGANIZATION }}
-          administration: read
-          members: read
           organization-administration: write
           organization-custom-properties: admin
+          organization-custom-roles: write
+          members: read
 
       - name: Set up Terraform (org)
         uses: ./.github/actions/terraform-setup
@@ -367,4 +544,46 @@ jobs:
         uses: ./.github/actions/terraform-apply
         with:
           working-directory: terraform/org
-          environment: org
+          name: org
+
+  # One report of every root this run planned, from the status records the plans uploaded: the job summary and, on a pull
+  # request, one sticky comment. It applies nothing.
+  overview:
+    name: overview
+    needs: [plan-identity, plan-repos, plan-org]
+    if: ${{ always() && needs.plan-identity.result != 'skipped' }}
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions
+
+      - name: List the roots this run planned
+        id: roots
+        env:
+          IDENTITY: ${{ needs.plan-identity.result }}
+          REPOS: ${{ needs.plan-repos.result }}
+          ORG: ${{ needs.plan-org.result }}
+        run: |
+          units='[{"name": "identity", "apply_environment": "identity-apply"}]'
+          [ "$REPOS" = skipped ] || units="$(jq -c '. + [{"name": "repos", "apply_environment": "repos-apply"}]' <<<"$units")"
+          [ "$ORG" = skipped ] || units="$(jq -c '. + [{"name": "org", "apply_environment": "org-apply"}]' <<<"$units")"
+          result=success
+          for r in "$IDENTITY" "$REPOS" "$ORG"; do
+            case "$r" in success | skipped) ;; *) result=failure ;; esac
+          done
+          echo "units=$units" >> "$GITHUB_OUTPUT"
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+
+      - name: Overview of the plans
+        uses: ./.github/actions/terraform-overview
+        with:
+          units: ${{ steps.roots.outputs.units }}
+          plan-result: ${{ steps.roots.outputs.result }}

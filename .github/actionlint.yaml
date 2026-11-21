@@ -1,0 +1,7 @@
+# actionlint reads this file by itself (.github/actionlint.yaml). A runner label that is not GitHub-hosted must be listed here, or
+# actionlint reports it as unknown. The workflows take the label from the repository variable RUNNER, which actionlint cannot
+# read, so nothing is needed until a workflow names a self-hosted label directly. Then:
+#
+# self-hosted-runner:
+#   labels:
+#     - my-runner-label

@@ -1,0 +1,77 @@
+# The daily check: the policy over every file in config/, so a date passing or a rule changing is caught without a pull request.
+# It keeps one issue (label daily-check) up to date: opened when the policy fails or an end date is near (limits.warn_days in
+# policy/data/limits.yaml) or has passed (an external's review_due, a member's ends, a repository exception's exception_ends),
+# updated while that holds, closed with a comment when it passes again. It changes nothing in the organisation.
+# What to do about the issue: docs/operations/daily-check.md.
+name: Daily check
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: daily-check
+  cancel-in-progress: false
+
+permissions: {}
+
+env:
+  CONFTEST_VERSION: v0.71.1
+
+jobs:
+  # Reads the files, holds no write permission, and does not fail on a failing policy: the result goes to `issue`.
+  check:
+    name: check
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    outputs:
+      status: ${{ steps.report.outputs.status }}
+      report: ${{ steps.report.outputs.report }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install conftest
+        env:
+          VERSION: ${{ env.CONFTEST_VERSION }}
+        run: .github/actions/conftest/install.sh
+
+      - name: Policy over every file, and the end dates
+        id: report
+        run: |
+          status="$(scripts/daily-check.sh "$RUNNER_TEMP/report.md")"
+          echo "status=${status}" >> "$GITHUB_OUTPUT"
+          delimiter="report-$(openssl rand -hex 8)"
+          { echo "report<<${delimiter}"; cat "$RUNNER_TEMP/report.md"; echo "${delimiter}"; } >> "$GITHUB_OUTPUT"
+
+  # The only job that writes: an issue, with the workflow's own token. It runs the script of this repository's main branch.
+  issue:
+    name: issue
+    needs: check
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Keep the one issue up to date
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATUS: ${{ needs.check.outputs.status }}
+          REPORT: ${{ needs.check.outputs.report }}
+        run: scripts/daily-issue.sh
+
+      # A failing policy also turns the run red; an end date, near or past, does not.
+      - name: Fail when the policy fails
+        if: needs.check.outputs.status == 'fail'
+        run: echo "::error::The policy fails; the report is in the job summary and in the daily-check issue." && exit 1
