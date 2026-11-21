@@ -9,7 +9,7 @@ The checks (`checks.yml`) already pass with no setup. The pipeline (`terraform.y
 
 **Who**: an organisation Owner (for the GitHub Apps and the first team), and someone who can create a storage bucket and
 identities in AWS or Azure. **Plan**: read the requirements at the top of
-[pipeline setup](docs/operations/pipeline.md#set-it-up-once): some controls need GitHub Team or Enterprise.
+[pipeline setup](docs/operations/pipeline.md): some controls need GitHub Team or Enterprise.
 
 **Tools** for the local checks (`task check`): `task`, `terraform` (the version in `.terraform-version`), `tflint`, `opa`,
 `regal`, `conftest`, `check-jsonschema`, `jq`, `shellcheck`, `actionlint`; and `gh`, logged in, for the export in step 6.
@@ -52,9 +52,11 @@ Each item below is a starting point with ideas in a comment next to it. Change w
 | Team roles and repository workloads | `policy/data/naming.yaml` | the last word of a team slug and of a repository name; `[]` switches the check off |
 | Name patterns and length | `policy/github/{repository,team}/*.rego` (`name_pattern`, `slug_pattern`, `max_name_length`) | if names are not `<product>-<workload>` and `<domain>-<role>` |
 | What every repository grants | `config/templates/repo.yaml` | a platform team as `admin`, a security team as `pull`, or only the owner team |
-| New repository settings | `terraform/repo-create/variables.tf` (`defaults`) | merge methods, Actions policy, forking, topics; `default_branch` must match the organisation's **Settings**, **Repository**, **Repository default branch** |
+| New repository settings | `terraform/repos/variables.tf` (`defaults`) | merge methods, forking, topics, secret scanning; a repository file overrides one under `settings:` with a reason. `default_branch` must match the organisation's **Settings**, **Repository**, **Repository default branch** |
+| Template repository (optional) | `config/template-repository.yaml`, from `config/templates/template-repository.yaml` | whether new repositories are created from a template repository (code, CODEOWNERS, workflows) or empty with an initial commit. Without the file there is none, and nothing else changes ([roots](docs/design/roots.md#repositories)) |
 | Organisation Owners | `policy/data/owners.yaml` | the logins that may be Owners (add them with their member files) |
-| External collaborator expiry | `policy/data/limits.yaml` | how far ahead `expires` may be |
+| Review dates | `policy/data/limits.yaml` | how far ahead an external's `review_due` may be (`max_review_months`), and the days before an end date that the policy warns (`warn_days`) |
+| Control repository | `policy/data/limits.yaml` | `control_repository`, the repository this configuration lives in (it must have a file in `config/repos/` with `actions: true`), and `control_checks`, the status checks a ruleset must require on it (`checks`) |
 
 Update `docs/design/conventions/naming.md` to match the policy if the naming changes.
 
@@ -64,10 +66,18 @@ Update `docs/design/conventions/naming.md` to match the policy if the naming cha
 
 - `organization.yaml`: `membership` is `files` (members and team memberships come from this repository) or
   `identity-provider` (Enterprise Managed Users: the identity provider owns them, and a team names an `idp_group`). Keep
-  `files` unless the organisation is in an EMU enterprise, and read the EMU note in
-  [pipeline setup step 3](docs/operations/pipeline.md#3-the-github-apps) first. Its
-  `settings` and `actions` sections are commented out, so they are not managed. Turn one on only from the exporter's
-  output (step 6): a field left out takes the provider's default.
+  `files` unless the organisation is in an EMU enterprise ([members](docs/design/permissions-model/members.md#enterprise-managed-users)).
+  With `identity-provider`, `config/members/` is not applied.
+- `settings.yaml`: the organisation's settings, shipped with the defaults in the
+  [org baseline](docs/design/permissions-model/org-baseline.md#settings). **Set `billing_email` before the first apply** (a placeholder
+  ships) and review every other field against the live organisation (`scripts/export-org.sh`, step 6): the first apply writes all of
+  them. Delete the file to leave the settings unmanaged.
+- `actions.yaml`: the Actions policy: GitHub's and verified creators' actions, SHA pinning, a read-only default token, and no pull
+  request approval by workflows. Add reviewed third-party actions to `patterns_allowed`. The `org` plan refuses it until at least one
+  repository file says `actions: true`, so add the control repository's file (`config/repos/<control_repository>.yaml`, from
+  `config/templates/repo.yaml`) before the first `org` plan. Delete the file to leave Actions unmanaged.
+- `repository-roles/`: none ships; add a custom role from `config/org/templates/org-repository-role.yaml` only if the organisation has
+  GitHub Enterprise Cloud and a team needs one.
 - `properties/`: `secret_scanning`, `owner_team`, `branch_protection`. Delete one only together with the rulesets and repository
   files that use it.
 - `rulesets/branch-protection.yaml`: a pull request with a code owner's approval on every default branch. On an organisation
@@ -75,16 +85,22 @@ Update `docs/design/conventions/naming.md` to match the policy if the naming cha
 - `rulesets/branch-protection-strict.yaml`: the opt-in tier, for repositories with `branch_protection: strict`.
 - `rulesets/secret-scan.yaml`: point `required_workflows` at the organisation's scan workflow, or delete the file. The
   comment in it explains both. Without the workflow it still blocks force pushes and deletion where `secret_scanning` is true.
+- `rulesets/release-tags.yaml`: `v*` tags cannot be moved or deleted; Owners bypass. Delete it if the organisation does not tag releases.
+- `rulesets/signed-commits.yaml`: signed commits on every default branch. It starts in `evaluate`: once the ruleset insights show
+  no push it would block, set `enforcement: active`.
 
 ## 5. Set up the pipeline
 
-Follow [pipeline setup](docs/operations/pipeline.md) steps 1 to 5:
+Follow [pipeline setup](docs/operations/pipeline.md), up to turning it on:
 
-- the state store;
-- the three cloud identities (plan, plan-main, apply);
-- the two GitHub Apps, with the permissions listed there;
-- the environments and variables;
-- the branch ruleset of this repository.
+- the state store (S3 bucket or Azure blob container);
+- the cloud identities: a plan one that reads the state, and an apply one that reads and writes it;
+- the two GitHub Apps: one read-only, used by the plans of `identity` and `repos` on pull requests, and an elevated one for the
+  applies and the `org` plan (an Owner creates them);
+- the six environments, `identity-plan`, `repos-plan`, `identity-apply`, `repos-apply`, `org-plan` and `org-apply`: the plan
+  ones for pull requests, the others from `main` only, with the platform team as required reviewers;
+- the repository variables: `GH_ORGANIZATION` and the cloud ones, and `TF_BACKEND` last;
+- the branch ruleset of this repository, requiring `checks` (the `control_checks` of step 3).
 
 Leave `TF_BACKEND` unset for now.
 
@@ -94,28 +110,32 @@ On an organisation that already has people, teams and repositories, write their 
 team memberships are authoritative, so anything missing from the files is removed.
 
 - Export the organisation as it is (read-only, ideally with an Owner's token: with less, the settings, Actions,
-  organisation roles and rulesets are left out):
+  organisation roles and rulesets are left out), into a new directory outside this repository:
 
   ```sh
-  scripts/export-org.sh <org> /tmp/<org>-export
+  scripts/export-org.sh <org> ../<org>-export
   ```
 
-  It writes `config/`, `policy/data/legacy.yaml` (names that break the conventions) and `policy/data/owners.yaml`, and
-  `REPORT.md`: what needs a person to decide (repositories with no owner team, empty teams, externals without a reason, owner
-  and expiry, members granted a repository directly, rulesets it could not convert) and what the first apply would change.
-- Read the report, copy the files over this repository's, and settle each item in the files. `task check` passes once
-  they are settled.
+  It writes `config/` (with the membership mode in `organization.yaml`, and the settings and Actions files when it could read
+  them: they replace the shipped defaults with what the organisation has, to be tightened later in their own pull requests), `policy/data/legacy.yaml` (names that break the conventions) and `policy/data/owners.yaml`, and `REPORT.md`: what needs a
+  person to decide (repositories with no owner team, empty teams, externals without a reason, owner and review date, members granted
+  a repository directly, rulesets it could not convert) and what the first apply would change.
+- Read the report, copy the files over this repository's, and settle each item in the files. Then `python3
+  scripts/sync-from-live.py --org <org>` fills the `id` of every member, external and repository, and `--check` must exit 0.
+  `task check` passes once they are settled. `sync-from-live.py` also keeps `config/` in step with GitHub later
+  ([sync from live](docs/operations/sync-from-live.md)).
 - Merge it in two pull requests. A pull request is checked with the policy of `main`, not its own (so it cannot loosen the
   rules that judge it), so the export's `policy/data/owners.yaml` and `policy/data/legacy.yaml`, and any convention changed
   in step 3, go first, alone. Then the adoption pull request, with `config/` and the import blocks below; leave it open
   until step 7.
 - Generate import blocks so that the first apply adopts what exists instead of recreating it:
-  - `scripts/gen-imports.sh access <org> > terraform/access/imports.tf`
+  - `scripts/gen-imports.sh identity <org> > terraform/identity/imports.tf`
+  - `scripts/gen-imports.sh repos <org> > terraform/repos/imports.tf`
   - `scripts/gen-imports.sh org <org> > terraform/org/imports.tf`
 
   Remove them in the next pull request. To see the result before any backend exists, run `terraform init -backend=false`
-  and `GITHUB_TOKEN=$(gh auth token) terraform plan -var organization=<org>` in `terraform/access`: it reads the
-  organisation and changes nothing.
+  and `GITHUB_TOKEN=$(gh auth token) terraform plan -var organization=<org>` in a root: it reads the organisation and changes
+  nothing. The whole adoption, with its checks: [adopt the organisation](docs/operations/adopt-the-organisation.md).
 
 A new, empty organisation skips this step.
 
@@ -123,9 +143,12 @@ A new, empty organisation skips this step.
 
 - Set the repository variable `TF_BACKEND` (`s3` or `azurerm`).
 - Push to the adoption pull request again so it plans (on a new organisation, open a pull request that changes
-  `config/`). Every line of `plan (access)` should read "will be imported" or be a change you meant.
-- Merge it. `plan (org)` runs only on `main`: read its plan in the run before approving `apply (org)`, then approve the other
-  applies. Then do [pipeline setup step 6](docs/operations/pipeline.md#6-prove-it).
+  `config/`). Every line of the `identity` and `repos` plans should read "will be imported" or be a change you meant; an
+  adoption changes nothing in GitHub.
+- Merge it. Each root plans on `main` in turn, `identity`, `repos`, then `org`, and a platform team member approves each
+  `-apply` environment ([review and approve](docs/operations/review-and-approve.md)). `org` is not planned on a pull request: read
+  its plan in the run before approving `org-apply`. Then check the setup as the last step of
+  [pipeline setup](docs/operations/pipeline.md).
 
 ## 8. Clean up
 

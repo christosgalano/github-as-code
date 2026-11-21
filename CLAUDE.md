@@ -1,54 +1,43 @@
 # github-as-code
 
-GitHub for the organisation (`acme`) as code. Read `README.md` for how it works and `docs/design/` for the model. This file says how to work in the repo.
+GitHub for the organisation (`acme`) as code, run by the platform team. `README.md` has the model; `docs/design/roots.md` and
+`docs/design/pipeline.md` say how it runs. This file is rules and routing.
 
-## Layout
+## Where things are
 
-- `config/` is the only place to edit data: one YAML file per thing, `members/<login>.yaml`, `teams/<slug>.yaml`,
-  `repos/<name>.yaml`, `externals/<login>.yaml`, `ignored-teams/<slug>.yaml`, and the organisation's `org/organization.yaml`, `org/properties/` and `org/rulesets/`. The
-  shape of each is a JSON Schema in `schemas/`; `config/README.md` lists them.
-- `terraform/` has the units that read `config/`: `access` (members, teams, repository access, properties; state),
-  `repo-create` (creates repositories that do not exist yet; no state), and `org` (organisation settings, Actions, properties and rulesets;
-  state). Each has a `README.md`.
-- `policy/` holds the Rego rules (`github.repository`, `github.team`, `github.access`, `github.ruleset`,
-  `github.property`) and their data (`policy/data/legacy.yaml`, `ignores.yaml`). `docs/design/conventions/naming.md` must say what the
-  policy says.
-- `terraform/*/tests/fixtures/` are made-up data for the tests. They contain no real names.
-- `schemas/` holds a JSON Schema per kind of file; `config/templates/` holds a starting file for each. Real logins and emails are never
-  committed.
-- `docs/` has `operations/` (how to make each change in this repository, and the pipeline setup) and `design/`: the model
-  (`permissions-model/`, `lifecycles/`, `conventions/`) written as it works. A change to who may do what starts in `design/`; the
-  schemas, the policy and `operations/` follow it. Say each fact once. Every file, comments in `config/` and `policy/` included,
-  describes the model as it works, standalone: no counts, read dates or "today".
-- `.github/` has CODEOWNERS, the workflows (`checks.yml`: static checks; `terraform.yml`: plan and apply) and the composite
-  actions they use (`.github/actions/`). Scripts are called as `"$GITHUB_ACTION_PATH/x.sh"`, inputs reach them through `env:`,
-  never `${{ }}` inside `run:`. The pipeline runs as one GitHub App with no ruleset bypass, and signs in to the state store with
-  OIDC (`docs/operations/pipeline.md`).
+- `config/` is the only place to edit data: one YAML file per thing, named after it (`config/README.md` lists the kinds and their
+  schemas in `schemas/`; `config/templates/` has a starting file for each). Logins and repository names are committed, because files are
+  keyed by them; an email only in a member's `email` field.
+- `terraform/` has the roots that read `config/` (`identity`, `repos`, `org`) and the module that reads it for
+  `identity` and `repos` (`terraform/modules/config`). `terraform/tests/fixtures/` (shared by `identity`, `repos` and the policy check) and
+  `terraform/*/tests/fixtures/` are made-up data with no real names. Each root has a `README.md`.
+- `policy/` has the Rego rules and their data (`owners.yaml`, `limits.yaml`, `naming.yaml`, and the debt lists `legacy.yaml` and
+  `ignores.yaml`, which only shrink). `docs/design/conventions/naming.md` must say what the policy says. `examples/` are made-up files
+  the per-file policy is tested against.
+- `scripts/` (`scripts/README.md`), `.github/` (the workflows, the composite actions in `.github/actions/`, CODEOWNERS), `docs/` (below).
+  Scripts in actions are called as `"$GITHUB_ACTION_PATH/x.sh"`, and inputs reach them through `env:`, never `${{ }}` inside `run:`.
+  The pipeline runs as two GitHub Apps (one read-only for plans) with no ruleset bypass, and signs in to the state store with OIDC
+  (`docs/operations/pipeline.md`).
 
-## Adding something
+## Route
 
-Adding is adding a file named after the thing. A file says what it joins, so nothing else needs editing:
+| Task | Read |
+| --- | --- |
+| Any change to who can do what (access, member, team, external, repository, org setting) | the `github-change` skill (`.claude/skills/github-change/`): explain the effect, write no file in `config/` until the person confirms. Then `docs/operations/README.md` and the flow page for the request |
+| "A needs X" | `docs/operations/access-request.md`: a team only if A should reach all of it, else a product team. Never a direct grant for a member, a broad team for one repository, or a higher permission for a whole team |
+| A policy rule, change check or plan gate refuses something | `docs/operations/checks.md` |
+| Rename, archive, release a repository or its environments | `docs/operations/rename-a-repository.md`, `archive-a-repository.md`, `release-from-state.md` |
+| Something stays manual, or recovery | `docs/operations/known-limitations.md`, `state.md`, `adopt-the-organisation.md` |
+| A change to who may do what | start in `docs/design/`; schemas, policy and `operations/` follow it |
 
-- A person: `config/members/<login>.yaml` with `role` (`member` or `admin`) and `teams: {<slug>: member|maintainer}`. `admin` makes
-  an organisation Owner and also needs the login in `policy/data/owners.yaml`.
-- A team: `config/teams/<slug>.yaml`. It lists no members; members name the team in their own file.
-- A repository: `config/repos/<name>.yaml` with `team` (the owner), `visibility`, and `access: {<slug>: <permission>}`
-  that includes the owner team. Grant by the team's role as `docs/design/permissions-model/teams.md` describes, and keep
-  what `config/templates/repo.yaml` grants on every repository.
-- Someone outside the organisation: `config/externals/<login>.yaml` with `reason`, `owner` (a member), `expires`
-  (a date), and `repos: {<name>: <permission>}`. Never `admin`.
+Every pull request carries the change record (`docs/operations/README.md#every-change-explains-itself`).
 
-The file name is the key and must equal the `login`, `slug`, or `name` inside it. Names follow `docs/design/conventions/naming.md`.
-Updating or removing is a normal edit by a person. By convention automation only adds, or appends at the end of a file.
+## Docs
 
-After adding, run `pre-commit run --all-files` and `scripts/check-config.sh`. Fix the file, not the policy. Never add to `legacy.yaml` or `ignores.yaml` to make a new file pass; those lists only shrink.
-
-## Creating a repository
-
-Copy `config/templates/repo.yaml` to `config/repos/<name>.yaml`, fill it in, and merge. The pipeline creates the repository with the
-default settings (`terraform/repo-create`), then applies its properties and team access (`terraform/access`). Give the file a `team` (the owner) and a `description`,
-`secret_scanning: true` (required for a new repository) and `branch_protection`. Override a default under `settings:` only with a
-reason. Do not add `github_repository` resources to `terraform/access`: removing a file there removes access, never the repository.
+`operations/` is how to make each change, and `design/` the model written as if it already holds (`roots.md`, `pipeline.md`,
+`permissions-model/`, `lifecycles/`, `conventions/`). Say each fact once, in one home, and link to it. Every file, comments in
+`config/` and `policy/` included, describes the model as it works, standalone: no counts, read dates or "today". Link to a root's
+README (`terraform/<root>/README.md`) only for what that root does.
 
 ## Commands
 
@@ -56,26 +45,31 @@ reason. Do not add `github_repository` resources to `terraform/access`: removing
 pre-commit install                       # once: yamllint and the schema check run on every commit
 pre-commit run --all-files               # yamllint, and the shape (JSON Schema) of every config file
 scripts/check-config.sh                  # the policy over the real files in config/
-scripts/check-access-fixtures.sh         # the cross-file policy over the Terraform fixtures
+python3 scripts/check-change.py <base-config> config   # the change checks against the base branch
+scripts/check-fixtures.sh                # the cross-file policy over the Terraform fixtures
+scripts/check-examples.sh                # the per-file policy over examples/
+scripts/check-providers.sh               # no provider but integrations/github in the Terraform roots
 scripts/tests/*.sh                       # the tests of the scripts and the schemas
+python3 scripts/sync-from-live.py --check  # does config/ still match GitHub? read-only; exit 1 on drift
 opa test policy                          # the policy tests
-terraform -chdir=terraform/<unit> test   # the unit's tests, against a mocked provider
+regal lint policy                        # the Rego linter, with .regal/config.yaml
+terraform -chdir=terraform/<root> test   # the root's tests, against a mocked provider
 task check                               # all of the above, plus tflint, actionlint and shellcheck
 ```
 
-`terraform plan` against the real organisation needs a token. Use `GITHUB_TOKEN="$(gh auth token)"` in the command's
-environment only, never in a file, and only plan. Never apply from a laptop.
+`terraform plan` against the real organisation needs a token. Use `GITHUB_TOKEN="$(gh auth token)"` in the command's environment only,
+never in a file, and only plan. After a change, fix the file, not the policy; never add to `legacy.yaml` or `ignores.yaml` to pass.
 
 ## Rules
 
 - Never print, log, or commit a token, key, or secret. Do not open `.env*`, keys, or state files.
-- Do not apply, destroy, import, or run state commands. The pipeline applies, and every change that adds, updates, or
-  removes waits for an approval on the `apply` environment.
+- Do not apply, destroy, import, or run state commands. The pipeline applies, and every change that adds, updates, or removes waits for
+  an approval on the root's `-apply` environment.
 - A change to `policy/` or the Terraform needs a test: a Rego test next to the rule, a fixture and an entry in
-  `terraform/access/tests/fixtures/expected.txt`, or a `terraform test` run.
+  `terraform/tests/fixtures/expected.txt`, or a `terraform test` run.
 - Rego: a missing field is undefined, so `not f(input.x)` on a missing `x` is undefined, not true. Read it with
-  `object.get(input, "x", null)` and compare. Do not name a helper `violation` or `deny_*`; conftest treats those
-  as failures.
-- GitHub returns team members in lowercase and treats logins and repository names as case-insensitive.
-- Commits are atomic: one logical change each, `type(area): description` with `feature`, `fix`, `docs`, or
-  `chore`. Ask before committing or pushing. No `Co-Authored-By` trailers and no "Generated with" lines.
+  `object.get(input, "x", null)` and compare. Do not name a helper `violation` or `deny_*`; conftest treats those as failures.
+- GitHub returns team members in lowercase and treats logins and repository names as case-insensitive; the provider does not, so files
+  use the canonical spelling.
+- Commits are atomic: one logical change each, `type(area): description` with `feature`, `fix`, `docs`, or `chore`. Ask before committing
+  or pushing. No `Co-Authored-By` trailers and no "Generated with" lines.
