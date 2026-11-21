@@ -31,3 +31,9 @@ _backend.tf
 .idea/
 .vscode/
 
+# Output of scripts/owner-read.sh: logins and 2FA status of the organisation
+owner-read-*/
+owner-read-*.tar.gz
+
+# Python bytecode
+__pycache__/

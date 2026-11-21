@@ -30,6 +30,10 @@ repos:
         files: ^config/(externals/.+|templates/external)\.yaml$
         args: ["--schemafile", "schemas/external.schema.json"]
       - id: check-jsonschema
+        name: app shape
+        files: ^config/(apps/.+|templates/app)\.yaml$
+        args: ["--schemafile", "schemas/app.schema.json"]
+      - id: check-jsonschema
         name: ignored-team shape
         files: ^config/(ignored-teams/.+|templates/ignored-team)\.yaml$
         args: ["--schemafile", "schemas/ignored-team.schema.json"]
@@ -45,3 +49,22 @@ repos:
         name: org-ruleset shape
         files: ^config/org/(rulesets/.+|templates/org-ruleset)\.yaml$
         args: ["--schemafile", "schemas/org-ruleset.schema.json"]
+      - id: check-jsonschema
+        name: org-repository-role shape
+        files: ^config/org/(repository-roles/.+|templates/org-repository-role)\.yaml$
+        args: ["--schemafile", "schemas/org-repository-role.schema.json"]
+      - id: check-jsonschema
+        name: org-actions shape
+        files: ^config/org/(actions|templates/actions)\.yaml$
+        args: ["--schemafile", "schemas/org-actions.schema.json"]
+      - id: check-jsonschema
+        name: org-settings shape
+        files: ^config/org/(settings|templates/settings)\.yaml$
+        args: ["--schemafile", "schemas/org-settings.schema.json"]
+      - id: check-jsonschema
+        name: template-repository shape
+        files: ^config/(template-repository|templates/template-repository)\.yaml$
+        args: ["--schemafile", "schemas/template-repository.schema.json"]
+      - id: check-dependabot
+        name: dependabot.yml shape
+        # check-jsonschema's built-in schema for Dependabot v2

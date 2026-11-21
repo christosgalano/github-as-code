@@ -48,23 +48,25 @@ tasks:
       - scripts/check-config.sh
 
   fixtures:
-    desc: The access fixtures must pass the cross-file policy, and each invalid one must fail on its own rule
+    desc: The Terraform fixtures must pass the cross-file policy, and each invalid one must fail on its own rule
     cmds:
-      - scripts/check-access-fixtures.sh
+      - scripts/check-fixtures.sh
 
   scripts:
-    desc: Test the scripts that call GitHub against a stub gh, and shellcheck them
+    desc: Test the scripts (the ones that call GitHub run against a stub gh), the schemas, and shellcheck them
     cmds:
       - shellcheck scripts/*.sh scripts/tests/*.sh
-      - scripts/tests/new-repos-test.sh
-      - scripts/tests/gen-imports-test.sh
-      - scripts/tests/export-org-test.sh
-      - scripts/tests/schemas-test.sh
+      - python3 -m py_compile scripts/*.py
+      - |
+        for test in scripts/tests/*.sh; do
+          echo "== $test"
+          bash "$test"
+        done
 
   terraform:
     desc: Format, validate, and test every Terraform unit against a mocked provider (needs a one-time init)
     cmds:
-      - for: [access, repo-create, org]
+      - for: [identity, repos, org]
         cmd: |
           cd terraform/{{.ITEM}}
           echo "== {{.ITEM}}"
