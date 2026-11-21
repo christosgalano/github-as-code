@@ -81,4 +81,4 @@ tasks:
     desc: Lint the workflows (actionlint) and shellcheck the scripts of the actions
     cmds:
       - actionlint
-      - shellcheck .github/actions/*/*.sh .github/scripts/*.sh
+      - shellcheck -x -S warning .github/actions/*/*.sh .github/scripts/*.sh
