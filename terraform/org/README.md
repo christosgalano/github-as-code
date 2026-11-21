@@ -1,23 +1,41 @@
 # terraform/org/
 
-Organisation-level settings that repositories inherit instead of each carrying their own: the custom properties
-(`secret_scanning`, `owner_team`, `branch_protection`), the organisation rulesets, and, when `config/org/organization.yaml`
-has the sections, the organisation settings and Actions permissions (`settings.tf`). Data is in
-`config/org/properties/<name>.yaml`, `config/org/rulesets/<name>.yaml` and `config/org/organization.yaml`.
+Organisation-level settings that repositories inherit instead of each carrying their own: the custom properties, the organisation
+rulesets, the custom repository roles, the Actions policy and the organisation's own settings. The last root to apply
+([roots](../../docs/design/roots.md)). Data is in `config/org/properties/<name>.yaml`, `config/org/rulesets/<name>.yaml`,
+`config/org/repository-roles/<name>.yaml`, `config/org/actions.yaml` and `config/org/settings.yaml`.
 
-The settings and Actions resources cannot be destroyed, because destroying them resets the organisation; `settings.tf` says
-how to stop managing one. Import ids: the organisation's numeric id for the settings, its login for the Actions and workflow
-permissions (`scripts/gen-imports.sh org` writes them).
+What each setting is and why: the [organisation baseline](../../docs/design/permissions-model/org-baseline.md#as-code) (settings, Actions
+policy) and [Actions](../../docs/operations/actions.md) (how to allow or stop one). The rest here is what the code does.
 
-The rulesets are the organisation's branch protection: the baseline branch protection (the default branch of every
-repository) and the required secret scan (repositories whose `secret_scanning` property is true). One is opt-in:
-`branch-protection-strict`, which a repository joins by the `branch_protection` property. Reading a ruleset's conditions and bypass
-actors needs organisation administration. A ruleset is adopted with an import, its bypass actors already in the file, because
-applying over an existing ruleset replaces them.
+## Rulesets
 
-A ruleset reaches repositories by `all` (with `exclude`), by `names` (patterns such as `platform-*`), or by a `property` value.
-Accounts that may bypass it are named by GitHub App slug (`app:`) or team slug (`team:`) and looked up for their id.
+A ruleset reaches repositories by `all` (with `exclude`), by `names` (patterns such as `acme-*`, `protected` to survive a rename), or by
+a `property` value. A `branch` or `tag` ruleset names refs in `branches` and `branches_exclude`; a `push` ruleset names none and is the
+only kind that takes `file_path_restriction`. Accounts that may bypass it are named by team slug (`team:`) and looked up for their id; an
+App is never one ([Owners](../../docs/design/permissions-model/org-owners.md#ruleset-bypass)).
 
-Own state key, `org.tfstate`. It runs as the pipeline App, with a token that asks for organisation administration and
-organisation custom properties, and reads repositories and teams (a ruleset's workflow repositories and bypass teams), and plans on `main`, not on a pull request: GitHub has no read level for rulesets, so
-its plan needs a token that could write ([pipeline setup](../../docs/operations/pipeline.md)).
+Reading a ruleset's conditions and bypass actors needs organisation administration, so `org` plans on `main` behind an approval
+([pipeline](../../docs/design/pipeline.md#one-run)). A ruleset is adopted with an import, its bypass actors already in the file, because
+applying over an existing ruleset replaces them ([adopt the organisation](../../docs/operations/adopt-the-organisation.md)).
+
+## What `prevent_destroy` guards
+
+`config/org/settings.yaml` is optional: without it the settings are not managed. With it, every field is set, because a field left out
+falls back to the provider's default rather than to what GitHub has: the schema requires `billing_email`, the default permission and every
+on/off setting. The settings, the custom properties and the Actions policy have `prevent_destroy`: deleting their file would reset the
+organisation to GitHub's defaults, or delete a property and every repository's value of it. To stop managing one, remove it from state
+with a `removed` block (`lifecycle { destroy = false }`) in the same pull request.
+
+## Order with the other roots
+
+`org` needs a new repository's id, so it applies after `repos`. A custom repository role or property that a repository file uses must
+exist first: define it in its own pull request, applied before any repository grants or sets it (`definition-before-use`); removing one is
+the other way round, the uses first, then the definition.
+
+`config/org/actions.yaml` is optional: without it Actions are not managed. With `enabled_repositories: selected`, Actions run on the
+repositories whose own file says `actions: true`, and nowhere else; a plan with none fails (`actions-run-somewhere`), because it would
+switch Actions off everywhere.
+
+State file `org.tfstate` ([state and saved plans](../../docs/operations/state.md)), declared by the pipeline and not by the code (tests and
+checks run with `terraform init -backend=false`), and the `org-plan` and `org-apply` environments. It runs as the elevated App ([its token](../../docs/design/permissions-model/apps-and-tokens.md#what-each-jobs-token-asks-for)).

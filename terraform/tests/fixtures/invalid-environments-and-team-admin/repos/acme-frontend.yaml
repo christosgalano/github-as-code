@@ -1,0 +1,21 @@
+name: acme-frontend
+id: 2001
+team: acme-web-developers
+visibility: private
+exception: The leads run their own releases.
+exception_ends: 2099-12-31
+access:
+  acme-web-developers: push
+  acme-web-leads: admin
+  acme-web-qa: pull
+users:
+  example-vendor-1: push
+properties:
+  secret_scanning: true
+environments:
+  dev: {}
+  staging:
+    branches: [main]
+  prod:
+    reviewers: [acme-web-leads]
+    branches: [main, release/*]

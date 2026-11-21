@@ -1,0 +1,14 @@
+name: Release
+enforcement: active
+target: branch
+branches:
+  - ~DEFAULT_BRANCH
+repositories:
+  all: true
+bypass:
+  - team: acme-web-developers
+    bypass_mode: always
+  - team: acme-ghost
+    bypass_mode: always
+rules:
+  deletion: true

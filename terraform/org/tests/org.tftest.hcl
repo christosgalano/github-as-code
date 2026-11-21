@@ -1,5 +1,5 @@
-# Tested against a mocked provider: nothing talks to GitHub. The valid cases read the committed config in config/org, so a
-# change to it has to keep these passing.
+# Tested against a mocked provider: nothing talks to GitHub. The valid cases read the committed config in config/org, through
+# fixtures/baseline (a link to it, plus one repository that runs Actions), so a change to it has to keep these passing.
 mock_provider "github" {
   mock_data "github_repository" {
     defaults = {
@@ -22,6 +22,7 @@ mock_provider "github" {
 
 variables {
   organization = "example-org"
+  data_dir     = "tests/fixtures/baseline"
 }
 
 run "the_properties_are_loaded" {
@@ -56,7 +57,7 @@ run "the_organisation_baseline_is_loaded" {
 
   assert {
     condition = toset(keys(github_organization_ruleset.this)) == toset([
-      "branch-protection", "secret-scan", "branch-protection-strict"
+      "branch-protection", "secret-scan", "branch-protection-strict", "release-tags", "signed-commits"
     ])
     error_message = "one ruleset per file in config/org/rulesets"
   }
@@ -80,6 +81,29 @@ run "the_organisation_baseline_is_loaded" {
   assert {
     condition     = toset(github_organization_ruleset.this["branch-protection"].conditions[0].ref_name[0].include) == toset(["~DEFAULT_BRANCH"])
     error_message = "the baseline protects the default branch"
+  }
+}
+
+run "release_tags_are_never_moved_or_deleted_and_signing_starts_in_evaluate" {
+  command = plan
+
+  assert {
+    condition = (
+      github_organization_ruleset.this["release-tags"].target == "tag" &&
+      github_organization_ruleset.this["release-tags"].enforcement == "active" &&
+      github_organization_ruleset.this["release-tags"].rules[0].update == true &&
+      github_organization_ruleset.this["release-tags"].rules[0].deletion == true &&
+      github_organization_ruleset.this["release-tags"].rules[0].creation == false
+    )
+    error_message = "a v* tag can be created, never moved or deleted"
+  }
+
+  assert {
+    condition = (
+      github_organization_ruleset.this["signed-commits"].enforcement == "evaluate" &&
+      github_organization_ruleset.this["signed-commits"].rules[0].required_signatures == true
+    )
+    error_message = "signed commits are asked for on the default branch, in evaluate until switched to active"
   }
 }
 
@@ -172,20 +196,48 @@ run "a_ruleset_needs_an_existing_property" {
   expect_failures = [terraform_data.rule["ruleset-property-exists"]]
 }
 
-run "the_committed_config_leaves_the_organisation_settings_alone" {
+run "a_push_ruleset_restricts_paths_and_names_no_branches" {
+  command = plan
+
+  variables {
+    data_dir = "tests/fixtures/push-ruleset"
+  }
+
+  assert {
+    condition = (
+      github_organization_ruleset.this["protect-github-directory"].target == "push" &&
+      length(github_organization_ruleset.this["protect-github-directory"].conditions[0].ref_name) == 0 &&
+      toset(github_organization_ruleset.this["protect-github-directory"].rules[0].file_path_restriction[0].restricted_file_paths) == toset([".github/**"])
+    )
+    error_message = "a push ruleset has no ref condition, and keeps .github/ to the team that bypasses it"
+  }
+}
+
+run "the_committed_config_manages_settings_and_actions_but_no_roles" {
   command = plan
 
   assert {
     condition = (
-      length(github_organization_settings.this) == 0 &&
-      length(github_actions_organization_permissions.this) == 0 &&
-      length(github_actions_organization_workflow_permissions.this) == 0
+      length(github_organization_settings.this) == 1 &&
+      one(github_organization_settings.this).default_repository_permission == "none" &&
+      length(github_organization_repository_role.this) == 0 &&
+      length(github_actions_organization_permissions.this) == 1 &&
+      length(github_actions_organization_workflow_permissions.this) == 1
     )
-    error_message = "settings and actions are managed only when organization.yaml has their section"
+    error_message = "the baseline manages the organisation's settings and Actions policy, and ships no custom repository role"
+  }
+
+  assert {
+    condition = (
+      one(github_actions_organization_permissions.this).sha_pinning_required == true &&
+      one(github_actions_organization_workflow_permissions.this).default_workflow_permissions == "read" &&
+      one(github_actions_organization_workflow_permissions.this).can_approve_pull_request_reviews == false
+    )
+    error_message = "Actions pins by SHA, the default token is read-only and workflows cannot approve pull requests"
   }
 }
 
-run "settings_and_actions_come_from_organization_yaml" {
+run "the_settings_come_from_their_file" {
   command = plan
 
   variables {
@@ -194,29 +246,128 @@ run "settings_and_actions_come_from_organization_yaml" {
 
   assert {
     condition = (
-      github_organization_settings.this[0].billing_email == "billing@example.com" &&
-      github_organization_settings.this[0].default_repository_permission == "none" &&
-      github_organization_settings.this[0].members_can_create_public_repositories == false
+      one(github_organization_settings.this).billing_email == "billing@example.com" &&
+      one(github_organization_settings.this).default_repository_permission == "none" &&
+      one(github_organization_settings.this).web_commit_signoff_required == true &&
+      one(github_organization_settings.this).members_can_create_public_repositories == false
     )
-    error_message = "the settings are the file's"
+    error_message = "every organisation setting is taken from config/org/settings.yaml"
+  }
+}
+
+# A ruleset that selects repositories by a custom property names a property this root manages. What a mocked plan can show is the
+# match: the name in the condition is a planned property's own name. The order of creation (the property before the ruleset) is
+# not visible in a plan, mocked or not.
+run "a_selecting_ruleset_names_a_property_this_root_plans" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for name, r in github_organization_ruleset.this : alltrue([
+        for p in r.conditions[0].repository_property : alltrue([
+          for i in p.include : contains([for k, prop in github_organization_custom_properties.this : prop.property_name], i.name)
+        ])
+      ])
+    ])
+    error_message = "every property a ruleset selects by is a property planned here, by the same name"
   }
 
   assert {
     condition = (
-      github_actions_organization_permissions.this[0].enabled_repositories == "selected" &&
-      one(github_actions_organization_permissions.this[0].enabled_repositories_config).repository_ids == toset([1369730976]) &&
-      one(github_actions_organization_permissions.this[0].allowed_actions_config).patterns_allowed == toset(["example-org/*"]) &&
-      github_actions_organization_permissions.this[0].sha_pinning_required == true
+      github_organization_ruleset.this["secret-scan"].conditions[0].repository_property[0].include[0].name ==
+      github_organization_custom_properties.this["secret_scanning"].property_name
     )
-    error_message = "Actions run where the file says, with the repositories looked up by name"
+    error_message = "the secret scan ruleset selects by the secret_scanning property resource's name"
+  }
+}
+
+run "a_push_ruleset_names_no_branches" {
+  command = plan
+
+  variables {
+    data_dir = "tests/fixtures/invalid-push-target"
+  }
+
+  expect_failures = [terraform_data.rule["ruleset-push-target"]]
+}
+
+run "no_role_or_actions_policy_without_their_files" {
+  command = plan
+
+  variables {
+    data_dir = "tests/fixtures/settings"
+  }
+
+  assert {
+    condition     = length(github_organization_repository_role.this) == 0 && length(github_actions_organization_permissions.this) == 0
+    error_message = "no file in org/repository-roles and no org/actions.yaml: nothing managed"
+  }
+}
+
+run "a_role_comes_from_its_file" {
+  command = plan
+
+  variables {
+    data_dir = "tests/fixtures/roles-and-actions"
   }
 
   assert {
     condition = (
-      github_actions_organization_workflow_permissions.this[0].default_workflow_permissions == "read" &&
-      github_actions_organization_workflow_permissions.this[0].can_approve_pull_request_reviews == false &&
-      github_actions_organization_workflow_permissions.this[0].organization_slug == "example-org"
+      github_organization_repository_role.this["maintain-deployments"].base_role == "maintain" &&
+      github_organization_repository_role.this["maintain-deployments"].permissions == toset(["write_repository_actions_environments"])
     )
-    error_message = "the default token is read-only and Actions cannot approve pull requests"
+    error_message = "the role is named after its file, with its base and the permissions it adds"
   }
+}
+
+run "actions_run_only_where_a_repository_says_so" {
+  command = plan
+
+  variables {
+    data_dir = "tests/fixtures/roles-and-actions"
+  }
+
+  assert {
+    condition     = toset(keys(data.github_repository.actions)) == toset(["acme-api"])
+    error_message = "only the repository whose file says actions: true is enabled"
+  }
+
+  assert {
+    condition = (
+      one(github_actions_organization_permissions.this).enabled_repositories == "selected" &&
+      length(one(github_actions_organization_permissions.this).enabled_repositories_config[0].repository_ids) == 1
+    )
+    error_message = "Actions are enabled on the selected repositories, by id"
+  }
+
+  assert {
+    condition = (
+      one(github_actions_organization_permissions.this).allowed_actions == "selected" &&
+      one(github_actions_organization_permissions.this).sha_pinning_required == true &&
+      one(github_actions_organization_permissions.this).allowed_actions_config[0].github_owned_allowed == true &&
+      one(github_actions_organization_permissions.this).allowed_actions_config[0].verified_allowed == true &&
+      one(github_actions_organization_permissions.this).allowed_actions_config[0].patterns_allowed == toset([
+        "example-owner/example-action@*", "example-owner/example-actions/node@*"
+      ])
+    )
+    error_message = "only GitHub's, verified creators' and the listed actions are allowed, by SHA"
+  }
+
+  assert {
+    condition = (
+      one(github_actions_organization_workflow_permissions.this).default_workflow_permissions == "read" &&
+      one(github_actions_organization_workflow_permissions.this).can_approve_pull_request_reviews == false
+    )
+    error_message = "the default token reads, and a workflow cannot approve a pull request"
+  }
+}
+
+run "selected_repositories_need_at_least_one" {
+  command = plan
+
+  variables {
+    data_dir = "tests/fixtures/invalid-actions-nowhere"
+  }
+
+  expect_failures = [terraform_data.rule["actions-run-somewhere"]]
 }

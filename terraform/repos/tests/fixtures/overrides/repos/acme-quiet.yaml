@@ -1,0 +1,11 @@
+name: acme-quiet
+team: acme-web-developers
+visibility: private
+settings:
+  has_issues: false
+access:
+  platform-admins: admin
+  acme-web-developers: push
+properties:
+  secret_scanning: true
+actions: true

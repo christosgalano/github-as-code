@@ -1,0 +1,9 @@
+name: acme-docs
+team: acme-web-developers
+visibility: private
+access:
+  platform-admins: admin
+  acme-web-developers: push
+environments:
+  "team:a":
+    branches: [main]

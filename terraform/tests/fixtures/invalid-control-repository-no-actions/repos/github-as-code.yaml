@@ -1,0 +1,6 @@
+name: github-as-code
+id: 2005
+team: acme-web-developers
+visibility: private
+access:
+  acme-web-developers: push

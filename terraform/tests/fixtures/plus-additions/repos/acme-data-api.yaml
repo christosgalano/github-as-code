@@ -1,0 +1,11 @@
+name: acme-data-api
+id: 2004
+team: acme-data-developers
+visibility: private
+access:
+  acme-data-developers: push
+  acme-web-leads: pull
+users:
+  Example-Vendor-2: pull
+properties:
+  secret_scanning: true

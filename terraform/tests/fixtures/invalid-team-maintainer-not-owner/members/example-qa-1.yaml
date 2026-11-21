@@ -1,0 +1,8 @@
+login: example-qa-1
+id: 1004
+role: member
+email: example-qa-1@example.com
+type: employee
+company: Example Co
+teams:
+  acme-web-qa: member

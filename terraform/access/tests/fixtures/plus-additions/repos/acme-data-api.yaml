@@ -1,8 +1,0 @@
-name: acme-data-api
-team: acme-data-developers
-visibility: private
-access:
-  acme-data-developers: push
-  acme-web-leads: pull
-properties:
-  secret_scanning: true

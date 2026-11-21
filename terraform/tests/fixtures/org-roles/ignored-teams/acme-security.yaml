@@ -1,0 +1,2 @@
+slug: acme-security
+reason: Holds the security manager role, so it reads every repository without a grant.

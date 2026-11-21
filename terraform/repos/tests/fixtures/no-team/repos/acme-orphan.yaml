@@ -1,0 +1,7 @@
+name: acme-orphan
+visibility: private
+access:
+  platform-admins: admin
+properties:
+  secret_scanning: true
+actions: true

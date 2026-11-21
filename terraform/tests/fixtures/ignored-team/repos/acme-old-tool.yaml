@@ -1,0 +1,7 @@
+name: acme-old-tool
+id: 2003
+team: acme-web-developers
+visibility: private
+archived: true
+access:
+  acme-web-developers: pull

@@ -1,0 +1,8 @@
+name: acme-old
+id: 3002
+team: acme-web-developers
+visibility: private
+archived: true
+access:
+  platform-admins: admin
+  acme-web-developers: push

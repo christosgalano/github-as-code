@@ -1,0 +1,5 @@
+name: maintain-deployments
+description: Maintain, plus the repository's environments with their secrets and variables
+base: maintain
+permissions:
+  - write_repository_actions_environments

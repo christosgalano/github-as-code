@@ -1,0 +1,15 @@
+name: acme-wiki
+description: Documentation site for Acme
+team: acme-web-developers
+visibility: internal
+settings:
+  has_wiki: true
+  allow_merge_commit: true
+  topics:
+    - docs
+access:
+  platform-admins: admin
+  acme-web-developers: push
+properties:
+  secret_scanning: true
+actions: true

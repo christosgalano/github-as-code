@@ -1,0 +1,8 @@
+login: example-sec
+id: 1006
+role: member
+email: example-sec@example.com
+type: employee
+company: Example Co
+teams:
+  acme-security: member

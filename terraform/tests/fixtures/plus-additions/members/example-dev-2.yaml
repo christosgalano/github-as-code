@@ -1,0 +1,9 @@
+login: example-dev-2
+id: 1008
+role: member
+email: example-dev-2@example.com
+type: employee
+company: Example Co
+teams:
+  acme-web-developers: member
+  acme-data-developers: member

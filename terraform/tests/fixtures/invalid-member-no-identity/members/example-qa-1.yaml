@@ -1,0 +1,5 @@
+login: example-qa-1
+id: 1004
+role: member
+teams:
+  acme-web-qa: member

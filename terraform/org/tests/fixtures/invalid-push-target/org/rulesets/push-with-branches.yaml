@@ -1,0 +1,10 @@
+name: Push with branches
+enforcement: active
+target: push
+branches:
+  - ~DEFAULT_BRANCH
+repositories:
+  all: true
+rules:
+  file_path_restriction:
+    - ".github/**"

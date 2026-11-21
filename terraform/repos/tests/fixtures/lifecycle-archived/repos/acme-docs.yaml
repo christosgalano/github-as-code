@@ -1,0 +1,8 @@
+name: acme-docs
+description: Docs A
+team: acme-web-developers
+visibility: private
+archived: true
+access:
+  platform-admins: admin
+  acme-web-developers: push

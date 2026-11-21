@@ -1,0 +1,6 @@
+name: acme-other
+id: 2002
+team: acme-web-developers
+visibility: private
+access:
+  platform-admins: admin

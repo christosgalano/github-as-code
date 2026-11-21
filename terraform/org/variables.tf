@@ -1,10 +1,10 @@
 variable "organization" {
-  description = "The GitHub organisation this unit manages."
+  description = "The GitHub organisation this root manages."
   type        = string
 }
 
 variable "data_dir" {
-  description = "Directory, relative to this unit, that holds org/properties/ and org/rulesets/. Tests point it at fixtures."
+  description = "Directory, relative to this root, that holds org/ and repos/. Tests point it at fixtures."
   type        = string
   default     = "../../config"
 }

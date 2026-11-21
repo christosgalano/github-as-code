@@ -1,0 +1,5 @@
+slug: acme-security
+name: Acme Security
+description: Acme Security
+org_roles:
+  - security_manager

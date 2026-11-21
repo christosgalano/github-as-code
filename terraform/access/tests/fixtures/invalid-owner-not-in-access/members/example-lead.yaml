@@ -1,5 +1,0 @@
-login: example-lead
-role: member
-teams:
-  acme-web-developers: maintainer
-  acme-web-leads: member

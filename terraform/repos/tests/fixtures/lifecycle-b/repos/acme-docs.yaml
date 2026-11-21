@@ -1,0 +1,13 @@
+name: acme-docs
+description: Docs B
+team: acme-web-developers
+visibility: internal
+settings:
+  has_wiki: true
+  allow_merge_commit: true
+  secret_scanning: false
+  topics:
+    - changed
+access:
+  platform-admins: admin
+  acme-web-developers: push

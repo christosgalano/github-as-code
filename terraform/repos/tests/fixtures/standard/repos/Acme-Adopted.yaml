@@ -1,0 +1,8 @@
+name: Acme-Adopted
+id: 3001
+description: Adopted
+team: acme-web-developers
+visibility: private
+access:
+  platform-admins: admin
+  acme-web-developers: push

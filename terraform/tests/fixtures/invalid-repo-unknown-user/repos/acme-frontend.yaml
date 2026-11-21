@@ -1,0 +1,9 @@
+name: acme-frontend
+id: 2001
+team: acme-web-developers
+visibility: private
+access:
+  acme-web-developers: push
+users:
+  example-vendor-1: push
+  example-ghost: push

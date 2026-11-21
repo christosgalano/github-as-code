@@ -1,0 +1,10 @@
+name: Protect the .github directory
+enforcement: active
+target: push
+repositories:
+  all: true
+bypass:
+  - team: platform-admins
+rules:
+  file_path_restriction:
+    - ".github/**"

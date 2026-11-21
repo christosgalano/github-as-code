@@ -1,0 +1,8 @@
+name: Paths on a branch ruleset
+enforcement: active
+target: branch
+repositories:
+  all: true
+rules:
+  file_path_restriction:
+    - ".github/**"

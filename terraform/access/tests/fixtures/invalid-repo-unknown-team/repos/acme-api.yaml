@@ -1,6 +1,0 @@
-name: acme-api
-team: acme-web-developers
-visibility: private
-access:
-  acme-web-developers: push
-  acme-ghost-team: pull

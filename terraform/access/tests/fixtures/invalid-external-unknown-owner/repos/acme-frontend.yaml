@@ -1,5 +1,0 @@
-name: acme-frontend
-team: acme-web-developers
-visibility: private
-access:
-  acme-web-developers: push
