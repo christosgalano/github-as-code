@@ -1,0 +1,7 @@
+# expect: $.repositories: 'everything' is not valid
+slug: example-deploy
+team: acme-web-developers
+reason: Deploys the frontend.
+repositories: everything
+permissions:
+  contents: read

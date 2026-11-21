@@ -1,0 +1,6 @@
+# expect: $.dependabot: Additional properties are not allowed
+name: acme-frontend
+team: acme-web-developers
+visibility: private
+dependabot:
+  version_updates: true

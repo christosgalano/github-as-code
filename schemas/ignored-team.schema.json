@@ -14,6 +14,15 @@
     },
     "reason": {
       "type": "string"
+    },
+    "owner": {
+      "type": "string",
+      "description": "The member who answers for leaving the team out of the repository grants. The policy warns when it is missing."
+    },
+    "review_due": {
+      "type": "string",
+      "description": "The date the exception is looked at again (YYYY-MM-DD). It only reports: a date that has passed removes nothing. The policy warns when it is missing.",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
     }
   }
 }

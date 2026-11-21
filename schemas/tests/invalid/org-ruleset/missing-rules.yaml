@@ -1,0 +1,5 @@
+# expect: 'rules' is a required property
+name: No rules
+enforcement: active
+repositories:
+  all: true

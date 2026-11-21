@@ -1,0 +1,4 @@
+# expect: Additional properties are not allowed ('actions' was unexpected)
+organization:
+  actions:
+    enabled_repositories: all

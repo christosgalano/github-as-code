@@ -9,10 +9,35 @@
     "team",
     "visibility"
   ],
+  "$defs": {
+    "permission": {
+      "anyOf": [
+        {
+          "enum": [
+            "pull",
+            "triage",
+            "push",
+            "maintain",
+            "admin"
+          ]
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)+$",
+          "description": "A custom repository role: its file in org/repository-roles/ defines it."
+        }
+      ]
+    }
+  },
   "properties": {
     "name": {
       "type": "string",
       "description": "Equals the file name."
+    },
+    "id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The GitHub repository id, written by scripts/sync-from-live.py once the repository is bound to this file. Optional."
     },
     "description": {
       "type": "string"
@@ -29,21 +54,31 @@
       ],
       "description": "public needs an exception."
     },
+    "archived": {
+      "type": "boolean",
+      "description": "The repository is archived in GitHub. Absent means false. Archiving and unarchiving are their own pull requests."
+    },
     "exception": {
       "type": "string",
-      "description": "Why a rule does not apply: a reason, not a flag."
+      "description": "Why a rule does not apply: a reason, not a flag. A team other than the platform team holding admin needs one, with exception_ends."
+    },
+    "exception_ends": {
+      "type": "string",
+      "description": "The date the exception is looked at again (YYYY-MM-DD). The policy requires it with a team's admin and warns from 14 days before it and after it.",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
     },
     "access": {
       "type": "object",
-      "description": "Team slug to permission.",
+      "description": "Team slug to permission: one of GitHub's, or a custom repository role defined in org/repository-roles/.",
       "additionalProperties": {
-        "enum": [
-          "pull",
-          "triage",
-          "push",
-          "maintain",
-          "admin"
-        ]
+        "$ref": "#/$defs/permission"
+      }
+    },
+    "users": {
+      "type": "object",
+      "description": "Login to permission: every explicit grant to a person on this repository. Externals are granted here; a member appears only as recorded debt (member-has-no-direct-grants). The key is the identity file name exactly, the canonical GitHub login. A permission is one of GitHub's or a custom repository role defined in org/repository-roles/.",
+      "additionalProperties": {
+        "$ref": "#/$defs/permission"
       }
     },
     "properties": {
@@ -55,6 +90,53 @@
           "boolean"
         ]
       }
+    },
+    "environments": {
+      "type": "object",
+      "description": "The repository's deployment environments, by name. Listed here, they are managed as code; a team that manages its own holds maintain-deployments instead, and the file lists none.",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reviewers": {
+            "type": "array",
+            "description": "Teams, one of which approves each deployment. Each is granted on the repository. GitHub takes at most six.",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true,
+            "maxItems": 6
+          },
+          "branches": {
+            "type": "array",
+            "description": "Branch name patterns that may deploy; any branch when absent.",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          }
+        }
+      }
+    },
+    "dependabot": {
+      "type": "object",
+      "description": "Dependabot features terraform/repos manages for this repository. Absent, nothing is managed and the repository keeps whatever it has. Each is true or absent: removing a line turns the feature off at the next apply, and the plan shows it.",
+      "additionalProperties": false,
+      "properties": {
+        "alerts": {
+          "const": true,
+          "description": "Dependabot alerts: the list of known vulnerable dependencies."
+        },
+        "security_updates": {
+          "const": true,
+          "description": "Dependabot security updates: a pull request that fixes a vulnerable dependency. Needs alerts."
+        }
+      }
+    },
+    "actions": {
+      "type": "boolean",
+      "description": "May run GitHub Actions, when the organisation enables them on selected repositories (org/actions.yaml)."
     },
     "settings": {
       "type": "object",
@@ -107,9 +189,6 @@
             "BLANK"
           ]
         },
-        "vulnerability_alerts": {
-          "type": "boolean"
-        },
         "web_commit_signoff_required": {
           "type": "boolean"
         },
@@ -118,28 +197,6 @@
         },
         "push_protection": {
           "type": "boolean"
-        },
-        "actions_enabled": {
-          "type": "boolean"
-        },
-        "actions_allowed": {
-          "enum": [
-            "all",
-            "local_only",
-            "selected"
-          ]
-        },
-        "actions_github_owned": {
-          "type": "boolean"
-        },
-        "actions_verified": {
-          "type": "boolean"
-        },
-        "actions_patterns": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
         },
         "topics": {
           "type": "array",

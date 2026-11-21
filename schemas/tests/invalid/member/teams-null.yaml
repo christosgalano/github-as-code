@@ -1,0 +1,4 @@
+# expect: $.teams: None is not of type 'object'
+login: example-dev
+role: member
+teams:

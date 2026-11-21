@@ -1,0 +1,7 @@
+# expect: [] should be non-empty
+name: Property without values
+enforcement: active
+repositories:
+  property: {name: branch_protection, values: []}
+rules:
+  deletion: true

@@ -1,0 +1,4 @@
+# expect: '' should be non-empty
+slug: acme-web-developers
+name: Acme Web Developers
+idp_group: ""

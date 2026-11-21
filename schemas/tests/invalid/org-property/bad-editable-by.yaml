@@ -1,0 +1,3 @@
+# expect: $.editable_by: 'everyone' is not one of
+type: string
+editable_by: everyone

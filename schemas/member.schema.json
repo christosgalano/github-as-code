@@ -13,6 +13,11 @@
       "type": "string",
       "description": "GitHub login; equals the file name."
     },
+    "id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The GitHub user id, written by scripts/sync-from-live.py. The policy warns when it is missing."
+    },
     "role": {
       "enum": [
         "member",
@@ -20,18 +25,35 @@
       ],
       "description": "admin makes the person an organisation Owner."
     },
+    "org_roles": {
+      "type": "array",
+      "description": "Organisation roles held, by name: GitHub's predefined ones (security_manager, all_repo_read, ci_cd_admin...) or a custom organisation role.",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "uniqueItems": true
+    },
     "email": {
       "type": "string",
-      "description": "Company email."
+      "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+      "description": "Company email: it ties the login to a person. The policy requires it in every file."
     },
     "type": {
       "enum": [
         "employee",
         "contractor"
-      ]
+      ],
+      "description": "A contractor also has a company and ends."
     },
     "company": {
-      "type": "string"
+      "type": "string",
+      "description": "The company the person works for."
+    },
+    "ends": {
+      "type": "string",
+      "description": "The date a contractor's engagement ends (YYYY-MM-DD). The policy warns from 14 days before and after it; a person offboards them.",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
     },
     "teams": {
       "type": "object",

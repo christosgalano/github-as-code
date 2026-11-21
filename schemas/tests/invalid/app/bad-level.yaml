@@ -1,0 +1,8 @@
+# expect: $.permissions.contents: 'push' is not one of
+slug: example-deploy
+team: acme-web-developers
+reason: Deploys the frontend.
+repositories:
+  - acme-frontend
+permissions:
+  contents: push

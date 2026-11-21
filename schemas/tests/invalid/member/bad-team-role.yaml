@@ -1,0 +1,5 @@
+# expect: $.teams['acme-web-developers']: 'owner' is not one of
+login: example-dev
+role: member
+teams:
+  acme-web-developers: owner

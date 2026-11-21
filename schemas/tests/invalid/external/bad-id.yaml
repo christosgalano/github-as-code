@@ -1,0 +1,6 @@
+# expect: $.id: 0 is less than the minimum of 1
+login: example-vendor
+id: 0
+reason: Work
+owner: example-lead
+review_due: 2030-01-01

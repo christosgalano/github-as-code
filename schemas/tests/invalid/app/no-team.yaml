@@ -1,0 +1,7 @@
+# expect: 'team' is a required property
+slug: example-deploy
+reason: Deploys the frontend.
+repositories:
+  - acme-frontend
+permissions:
+  contents: read

@@ -1,0 +1,7 @@
+# expect: 'repos' was unexpected
+login: example-vendor
+reason: Work
+owner: example-lead
+review_due: 2030-01-01
+repos:
+  acme-frontend: pull

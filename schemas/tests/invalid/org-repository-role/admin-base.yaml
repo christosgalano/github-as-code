@@ -1,0 +1,5 @@
+# expect: $.base: 'admin' is not one of
+name: admin-environments
+base: admin
+permissions:
+  - write_repository_actions_environments

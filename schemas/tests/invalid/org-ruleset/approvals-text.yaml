@@ -1,0 +1,8 @@
+# expect: 'two' is not of type 'integer'
+name: Text approvals
+enforcement: active
+repositories:
+  all: true
+rules:
+  pull_request:
+    approvals: two

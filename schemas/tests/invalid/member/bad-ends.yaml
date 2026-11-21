@@ -1,0 +1,9 @@
+# expect: $.ends: 'when the contract is over'
+login: example-contractor
+role: member
+email: example-contractor@example.com
+type: contractor
+company: Example Co
+ends: when the contract is over
+teams:
+  acme-web-developers: member

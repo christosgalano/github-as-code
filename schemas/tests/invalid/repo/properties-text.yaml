@@ -1,0 +1,7 @@
+# expect: $.properties: 'secret_scanning' is not of type 'object'
+name: acme-api
+team: acme-web-developers
+visibility: private
+access:
+  acme-web-developers: push
+properties: secret_scanning

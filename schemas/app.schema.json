@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Installed GitHub App",
+  "description": "A GitHub App installed on the organisation, with who answers for it and what it may reach. A record of the installation, not a way to install it: an Owner installs and uninstalls Apps in GitHub. The file name is the slug.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "slug",
+    "team",
+    "reason",
+    "repositories",
+    "permissions"
+  ],
+  "properties": {
+    "slug": {
+      "type": "string",
+      "description": "The App's slug on GitHub (the last part of its URL)."
+    },
+    "publisher": {
+      "type": "string",
+      "description": "The company that publishes the App, or this organisation. Never a personal account."
+    },
+    "team": {
+      "type": "string",
+      "description": "The owner team: it asked for the App, and answers for it at the review. It must exist."
+    },
+    "reason": {
+      "type": "string",
+      "description": "What the App is for."
+    },
+    "repositories": {
+      "description": "`all`, or the repositories the installation is limited to. All repositories is for an App that only reads; the policy refuses write or admin there.",
+      "oneOf": [
+        {
+          "const": "all"
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "permissions": {
+      "type": "object",
+      "description": "The permissions the installation holds, as GitHub names them (contents, issues, administration, workflows, ...), with the level.",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z_]*$"
+      },
+      "additionalProperties": {
+        "enum": [
+          "read",
+          "write",
+          "admin"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,8 @@
+# expect: $.email: 'example-dev'
+login: example-dev
+role: member
+email: example-dev
+type: employee
+company: Example Co
+teams:
+  acme-web-developers: member

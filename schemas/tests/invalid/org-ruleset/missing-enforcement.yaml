@@ -1,0 +1,6 @@
+# expect: 'enforcement' is a required property
+name: No enforcement
+repositories:
+  all: true
+rules:
+  deletion: true

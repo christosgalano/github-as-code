@@ -1,0 +1,7 @@
+# expect: is too long
+name: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx
+enforcement: active
+repositories:
+  all: true
+rules:
+  deletion: true

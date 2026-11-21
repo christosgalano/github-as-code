@@ -1,0 +1,7 @@
+# expect: $.enforcement: 'on' is not one of
+name: Bad enforcement
+enforcement: "on"
+repositories:
+  all: true
+rules:
+  deletion: true

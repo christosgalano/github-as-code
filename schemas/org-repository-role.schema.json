@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Custom repository role",
+  "description": "A custom repository role of the organisation: one of GitHub's permissions as its base, plus named permissions. The file name is the role name.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "base",
+    "permissions"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Equals the file name: its base, then what it adds, in kebab-case, such as maintain-deployments. A repository's file can grant only such a name."
+    },
+    "description": {
+      "type": "string"
+    },
+    "base": {
+      "enum": [
+        "pull",
+        "triage",
+        "push",
+        "maintain"
+      ]
+    },
+    "permissions": {
+      "type": "array",
+      "description": "The fine-grained permissions the role adds, as the API names them.",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    }
+  }
+}

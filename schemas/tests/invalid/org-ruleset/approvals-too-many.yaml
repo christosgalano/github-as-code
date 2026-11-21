@@ -1,0 +1,8 @@
+# expect: 11 is greater than the maximum of 10
+name: Many approvals
+enforcement: active
+repositories:
+  all: true
+rules:
+  pull_request:
+    approvals: 11

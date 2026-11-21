@@ -1,0 +1,5 @@
+# expect: $.archived: 'yes' is not of type 'boolean'
+name: acme-frontend
+team: acme-web-developers
+visibility: private
+archived: "yes"

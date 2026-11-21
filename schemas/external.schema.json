@@ -1,16 +1,20 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "External collaborator",
-  "description": "Someone outside the organisation. The file name is the GitHub login.",
+  "description": "Someone outside the organisation. The file name is the GitHub login. What they may reach is the `users` of the repository files.",
   "type": "object",
   "additionalProperties": false,
   "required": [
-    "login",
-    "repos"
+    "login"
   ],
   "properties": {
     "login": {
       "type": "string"
+    },
+    "id": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "The GitHub user id, written by scripts/sync-from-live.py. The policy warns when it is missing."
     },
     "company": {
       "type": "string"
@@ -23,23 +27,14 @@
       "type": "string",
       "description": "A member who answers for the access."
     },
-    "expires": {
+    "review_due": {
       "type": "string",
-      "description": "The date the access ends (YYYY-MM-DD).",
+      "description": "The date the access is reviewed again (YYYY-MM-DD). It only reports: a date that has passed removes nothing. The policy requires it and refuses one more than the limit ahead.",
       "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
     },
-    "repos": {
-      "type": "object",
-      "description": "Repository to permission. The policy refuses admin.",
-      "additionalProperties": {
-        "enum": [
-          "pull",
-          "triage",
-          "push",
-          "maintain",
-          "admin"
-        ]
-      }
+    "exception": {
+      "type": "string",
+      "description": "Why this person holds maintain on a repository: the policy allows at most push without it."
     }
   }
 }

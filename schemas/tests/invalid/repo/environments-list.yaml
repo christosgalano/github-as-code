@@ -1,0 +1,8 @@
+# expect: $.environments: ['prod'] is not of type 'object'
+name: acme-api
+team: acme-web-developers
+visibility: private
+access:
+  acme-web-developers: push
+environments:
+  - prod

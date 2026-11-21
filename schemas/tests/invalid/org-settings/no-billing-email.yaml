@@ -1,0 +1,3 @@
+# expect: 'billing_email' is a required property
+name: Example
+default_repository_permission: none

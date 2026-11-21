@@ -1,0 +1,7 @@
+# expect: $.permissions: ['contents'] is not of type 'object'
+slug: example-deploy
+team: acme-web-developers
+reason: Deploys the frontend.
+repositories: [acme-frontend]
+permissions:
+  - contents

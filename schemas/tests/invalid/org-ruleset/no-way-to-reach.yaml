@@ -1,0 +1,6 @@
+# expect: is not valid under any of the given schemas
+name: No way
+enforcement: active
+repositories: {}
+rules:
+  deletion: true

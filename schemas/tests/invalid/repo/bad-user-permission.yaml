@@ -1,0 +1,8 @@
+# expect: $.users['example-vendor']: 'write' is not valid under any of the given schemas
+name: acme-frontend
+team: acme-web-developers
+visibility: private
+access:
+  acme-web-developers: push
+users:
+  example-vendor: write

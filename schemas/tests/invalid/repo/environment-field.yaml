@@ -1,0 +1,9 @@
+# expect: Additional properties are not allowed ('approvers' was unexpected)
+name: acme-frontend
+team: acme-web-developers
+visibility: private
+access:
+  acme-web-developers: push
+environments:
+  prod:
+    approvers: [acme-web-leads]

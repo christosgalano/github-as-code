@@ -1,0 +1,8 @@
+# expect: is not of type 'array'
+name: Exclude text
+enforcement: active
+repositories:
+  all: true
+  exclude: pokiespy-api
+rules:
+  deletion: true

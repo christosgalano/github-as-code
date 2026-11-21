@@ -1,0 +1,6 @@
+# expect: $.selected_actions.patterns_allowed[0]: 'example-owner/*' does not match
+enabled_repositories: selected
+allowed_actions: selected
+selected_actions:
+  patterns_allowed:
+    - example-owner/*

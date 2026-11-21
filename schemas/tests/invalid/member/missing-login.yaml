@@ -1,0 +1,6 @@
+# expect: 'login' is a required property
+id: 1001
+role: member
+email: someone@example.com
+type: employee
+company: Example

@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Organisation Actions policy",
+  "description": "The organisation's Actions policy in the fields of the GitHub API: /orgs/<org>/actions/permissions, its selected-actions and its workflow. The repositories that may run Actions are the ones whose file says actions: true.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "enabled_repositories",
+    "allowed_actions"
+  ],
+  "properties": {
+    "enabled_repositories": {
+      "enum": [
+        "all",
+        "none",
+        "selected"
+      ],
+      "description": "selected: the repositories whose file says actions: true."
+    },
+    "allowed_actions": {
+      "enum": [
+        "all",
+        "local_only",
+        "selected"
+      ],
+      "description": "selected: the organisation's own, plus what selected_actions allows."
+    },
+    "sha_pinning_required": {
+      "type": "boolean",
+      "description": "Every action and reusable workflow is used by a full commit SHA."
+    },
+    "selected_actions": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Used when allowed_actions is selected (PUT .../actions/permissions/selected-actions).",
+      "properties": {
+        "github_owned_allowed": {
+          "type": "boolean",
+          "description": "Actions published by GitHub (actions/*, github/*)."
+        },
+        "verified_allowed": {
+          "type": "boolean",
+          "description": "Marketplace actions whose creator GitHub has verified as a partner. No API says which creators are verified: the action's Marketplace page shows the badge."
+        },
+        "patterns_allowed": {
+          "type": "array",
+          "description": "owner/repository[/path]@ref, with @* for any ref. A whole owner (owner/*) is not used: each action is read before it is listed.",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+(/[A-Za-z0-9_./-]+)?@[A-Za-z0-9_.*/-]+$"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "workflow": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "PUT .../actions/permissions/workflow.",
+      "properties": {
+        "default_workflow_permissions": {
+          "enum": [
+            "read",
+            "write"
+          ],
+          "description": "What GITHUB_TOKEN may do when a workflow asks for nothing."
+        },
+        "can_approve_pull_request_reviews": {
+          "type": "boolean",
+          "description": "Whether a workflow may approve a pull request."
+        }
+      }
+    }
+  }
+}

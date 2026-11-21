@@ -1,0 +1,4 @@
+# expect: Additional properties are not allowed ('settings' was unexpected)
+organization:
+  settings:
+    billing_email: billing@example.com

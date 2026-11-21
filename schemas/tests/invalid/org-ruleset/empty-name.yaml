@@ -1,0 +1,7 @@
+# expect: $.name: '' should be non-empty
+name: ""
+enforcement: active
+repositories:
+  all: true
+rules:
+  deletion: true

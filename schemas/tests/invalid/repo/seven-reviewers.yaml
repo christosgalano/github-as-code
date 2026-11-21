@@ -1,0 +1,9 @@
+# expect: $.environments.production.reviewers: ['t1', 't2', 't3', 't4', 't5', 't6', 't7'] is too long
+name: acme-api
+team: acme-web-developers
+visibility: private
+access:
+  acme-web-developers: push
+environments:
+  production:
+    reviewers: [t1, t2, t3, t4, t5, t6, t7]

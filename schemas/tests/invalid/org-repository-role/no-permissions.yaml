@@ -1,0 +1,4 @@
+# expect: $.permissions: [] should be non-empty
+name: maintain-nothing
+base: maintain
+permissions: []

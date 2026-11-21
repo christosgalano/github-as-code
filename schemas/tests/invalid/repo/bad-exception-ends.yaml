@@ -1,0 +1,8 @@
+# expect: $.exception_ends: 'someday'
+name: acme-frontend
+team: acme-web-developers
+visibility: private
+exception: Runs its own releases
+exception_ends: someday
+access:
+  acme-web-developers: admin

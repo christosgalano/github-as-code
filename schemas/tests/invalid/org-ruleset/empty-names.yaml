@@ -1,0 +1,7 @@
+# expect: [] should be non-empty
+name: Empty names
+enforcement: active
+repositories:
+  names: []
+rules:
+  deletion: true

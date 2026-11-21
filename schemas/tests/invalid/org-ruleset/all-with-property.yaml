@@ -1,0 +1,8 @@
+# expect: is not valid under any of the given schemas
+name: Both ways
+enforcement: active
+repositories:
+  all: true
+  property: {name: x, values: [y]}
+rules:
+  deletion: true

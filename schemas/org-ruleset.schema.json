@@ -26,8 +26,10 @@
     "target": {
       "enum": [
         "branch",
-        "tag"
-      ]
+        "tag",
+        "push"
+      ],
+      "description": "push rules apply to every push to a repository and take no branches."
     },
     "branches": {
       "type": "array",
@@ -35,6 +37,13 @@
         "type": "string"
       },
       "description": "Ref patterns, for example ~DEFAULT_BRANCH or refs/heads/main."
+    },
+    "branches_exclude": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Ref patterns left out of branches."
     },
     "repositories": {
       "description": "Exactly one of all, names or property.",
@@ -54,6 +63,10 @@
               "items": {
                 "type": "string"
               }
+            },
+            "protected": {
+              "type": "boolean",
+              "description": "true stops a rename of a named repository taking it out of the ruleset."
             }
           }
         },
@@ -76,6 +89,10 @@
               "items": {
                 "type": "string"
               }
+            },
+            "protected": {
+              "type": "boolean",
+              "description": "true stops a rename of a named repository taking it out of the ruleset."
             }
           }
         },
@@ -160,6 +177,12 @@
         "non_fast_forward": {
           "type": "boolean"
         },
+        "required_signatures": {
+          "type": "boolean"
+        },
+        "required_linear_history": {
+          "type": "boolean"
+        },
         "pull_request": {
           "type": "object",
           "additionalProperties": false,
@@ -217,6 +240,50 @@
         },
         "required_workflows_do_not_enforce_on_create": {
           "type": "boolean"
+        },
+        "required_status_checks": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "checks"
+          ],
+          "properties": {
+            "checks": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "context"
+                ],
+                "properties": {
+                  "context": {
+                    "type": "string"
+                  },
+                  "integration_id": {
+                    "type": "integer",
+                    "description": "The App that must report the check."
+                  }
+                }
+              }
+            },
+            "strict": {
+              "type": "boolean",
+              "description": "The branch must be up to date with the target before merging."
+            },
+            "do_not_enforce_on_create": {
+              "type": "boolean"
+            }
+          }
+        },
+        "file_path_restriction": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          },
+          "description": "File path patterns a push may not touch. Only with target push."
         }
       }
     }

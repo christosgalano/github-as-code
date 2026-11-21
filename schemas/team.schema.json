@@ -19,6 +19,16 @@
     "description": {
       "type": "string"
     },
+    "leads": {
+      "type": "array",
+      "description": "The team's leads, by login: who confirms a request to join the team or for its repositories. Each is a member of the team. Not a GitHub role; in GitHub they are members.",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
     "notifications": {
       "enum": [
         "notifications_enabled",
@@ -29,6 +39,15 @@
       "type": "string",
       "minLength": 1,
       "description": "The identity provider group whose members fill the team (Enterprise Managed Users only: membership: identity-provider in org/organization.yaml)."
+    },
+    "org_roles": {
+      "type": "array",
+      "description": "Organisation roles held, by name: GitHub's predefined ones (security_manager, all_repo_read, ci_cd_admin...) or a custom organisation role.",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "uniqueItems": true
     }
   }
 }

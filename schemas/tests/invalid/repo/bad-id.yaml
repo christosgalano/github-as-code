@@ -1,0 +1,5 @@
+# expect: $.id: 'acme' is not of type 'integer'
+name: acme-frontend
+id: acme
+team: acme-web-developers
+visibility: private

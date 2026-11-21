@@ -1,4 +1,4 @@
-# expect: 'write' is not one of
+# expect: 'write' is not valid under any of the given schemas
 name: acme-frontend
 team: acme-web-developers
 visibility: private

@@ -1,0 +1,6 @@
+# expect: $.dependabot.alerts: True was expected
+name: acme-frontend
+team: acme-web-developers
+visibility: private
+dependabot:
+  alerts: false

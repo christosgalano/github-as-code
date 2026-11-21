@@ -1,0 +1,6 @@
+# expect: 'name' is a required property
+enforcement: active
+repositories:
+  all: true
+rules:
+  deletion: true

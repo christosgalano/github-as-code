@@ -1,0 +1,9 @@
+# expect: $.bypass[0].actor_type: 'Everyone' is not one of
+name: Bad actor type
+enforcement: active
+repositories:
+  all: true
+bypass:
+  - actor_type: Everyone
+rules:
+  deletion: true

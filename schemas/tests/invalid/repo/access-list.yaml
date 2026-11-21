@@ -1,0 +1,6 @@
+# expect: $.access: ['acme-web-developers'] is not of type 'object'
+name: acme-api
+team: acme-web-developers
+visibility: private
+access:
+  - acme-web-developers

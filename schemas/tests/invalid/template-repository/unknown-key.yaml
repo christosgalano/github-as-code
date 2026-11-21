@@ -1,0 +1,3 @@
+# expect: Additional properties are not allowed ('branch' was unexpected)
+repository: acme-repository-template
+branch: main

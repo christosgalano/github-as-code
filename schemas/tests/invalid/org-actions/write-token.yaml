@@ -1,0 +1,5 @@
+# expect: $.workflow.default_workflow_permissions: 'admin' is not one of
+enabled_repositories: selected
+allowed_actions: selected
+workflow:
+  default_workflow_permissions: admin

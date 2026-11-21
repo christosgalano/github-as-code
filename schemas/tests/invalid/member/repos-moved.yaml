@@ -1,0 +1,5 @@
+# expect: 'repos' was unexpected
+login: example-dev-1
+role: member
+repos:
+  acme-api: maintain

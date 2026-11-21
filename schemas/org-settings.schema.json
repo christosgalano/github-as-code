@@ -1,0 +1,112 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Organisation settings",
+  "description": "The organisation's own settings, as github_organization_settings sets them. Every field is set, because a field left out falls back to the provider's default, not to what is on GitHub.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "billing_email",
+    "default_repository_permission",
+    "members_can_create_repositories",
+    "members_can_create_public_repositories",
+    "members_can_create_private_repositories",
+    "members_can_create_internal_repositories",
+    "members_can_create_pages",
+    "members_can_create_public_pages",
+    "members_can_create_private_pages",
+    "members_can_fork_private_repositories",
+    "web_commit_signoff_required",
+    "has_organization_projects",
+    "has_repository_projects",
+    "advanced_security_enabled_for_new_repositories",
+    "dependabot_alerts_enabled_for_new_repositories",
+    "dependabot_security_updates_enabled_for_new_repositories",
+    "dependency_graph_enabled_for_new_repositories",
+    "secret_scanning_enabled_for_new_repositories",
+    "secret_scanning_push_protection_enabled_for_new_repositories"
+  ],
+  "properties": {
+    "billing_email": {
+      "type": "string",
+      "minLength": 3
+    },
+    "name": {
+      "type": "string"
+    },
+    "company": {
+      "type": "string"
+    },
+    "email": {
+      "type": "string"
+    },
+    "blog": {
+      "type": "string"
+    },
+    "location": {
+      "type": "string"
+    },
+    "twitter_username": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "default_repository_permission": {
+      "enum": [
+        "none"
+      ],
+      "description": "Always none: every member reaches a repository only through a grant to a team or a person, or an organisation role."
+    },
+    "members_can_create_repositories": {
+      "type": "boolean"
+    },
+    "members_can_create_public_repositories": {
+      "type": "boolean"
+    },
+    "members_can_create_private_repositories": {
+      "type": "boolean"
+    },
+    "members_can_create_internal_repositories": {
+      "type": "boolean"
+    },
+    "members_can_create_pages": {
+      "type": "boolean"
+    },
+    "members_can_create_public_pages": {
+      "type": "boolean"
+    },
+    "members_can_create_private_pages": {
+      "type": "boolean"
+    },
+    "members_can_fork_private_repositories": {
+      "type": "boolean"
+    },
+    "web_commit_signoff_required": {
+      "type": "boolean"
+    },
+    "has_organization_projects": {
+      "type": "boolean"
+    },
+    "has_repository_projects": {
+      "type": "boolean"
+    },
+    "advanced_security_enabled_for_new_repositories": {
+      "type": "boolean"
+    },
+    "dependabot_alerts_enabled_for_new_repositories": {
+      "type": "boolean"
+    },
+    "dependabot_security_updates_enabled_for_new_repositories": {
+      "type": "boolean"
+    },
+    "dependency_graph_enabled_for_new_repositories": {
+      "type": "boolean"
+    },
+    "secret_scanning_enabled_for_new_repositories": {
+      "type": "boolean"
+    },
+    "secret_scanning_push_protection_enabled_for_new_repositories": {
+      "type": "boolean"
+    }
+  }
+}

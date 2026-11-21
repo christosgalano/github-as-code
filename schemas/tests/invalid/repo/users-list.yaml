@@ -1,0 +1,6 @@
+# expect: $.users: ['example-vendor'] is not of type 'object'
+name: acme-frontend
+team: acme-web-developers
+visibility: private
+users:
+  - example-vendor

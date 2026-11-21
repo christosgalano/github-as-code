@@ -1,0 +1,5 @@
+# expect: 'repositories' is a required property
+name: No repositories
+enforcement: active
+rules:
+  deletion: true

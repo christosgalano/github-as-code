@@ -1,0 +1,8 @@
+# expect: -1 is less than the minimum of 0
+name: Negative approvals
+enforcement: active
+repositories:
+  all: true
+rules:
+  pull_request:
+    approvals: -1

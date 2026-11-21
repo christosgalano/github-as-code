@@ -1,0 +1,4 @@
+# expect: $.id: 'abc' is not of type 'integer'
+login: example-dev-1
+id: abc
+role: member

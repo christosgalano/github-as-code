@@ -1,4 +1,4 @@
-# expect: 'repos' is a required property
+# expect: 'expires' was unexpected
 login: example-vendor
 reason: Work
 owner: example-lead

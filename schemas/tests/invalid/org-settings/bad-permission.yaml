@@ -1,0 +1,3 @@
+# expect: $.default_repository_permission: 'owner' is not one of
+billing_email: billing@example.com
+default_repository_permission: owner
