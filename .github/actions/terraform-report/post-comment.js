@@ -11,10 +11,17 @@ module.exports = async ({ github, context, core }) => {
     return;
   }
   let body = fs.readFileSync(process.env.COMMENT_PATH, 'utf8');
-  // Last resort: the report is already capped, but a comment over 65,536 characters is refused.
-  if (body.length > 64000) {
-    body = body.slice(0, 63000) + '\n```\n</details>\n\n_Cut: too long for a comment. The job summary of the workflow run has all of it._\n';
+  // The renderers keep a comment within 60,000 bytes; a comment over 65,536 characters is refused, so a body that is
+  // still too long (a different producer, a bug) is replaced whole, never cut inside its Markup.
+  const limit = 60000;
+  if (Buffer.byteLength(body, 'utf8') > limit) {
+    const lines = body.split('\n');
+    const head = lines.filter((l, i) => i === 0 || /^#{1,6} /.test(l)).slice(0, 2).join('\n');
+    const run = `${context.serverUrl || 'https://github.com'}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+    body = `${head}\n\nThe report is too long for a comment (${Buffer.byteLength(body, 'utf8')} bytes, the limit is ${limit}). `
+      + (context.runId ? `The job summary of the [workflow run](${run}) has all of it.\n` : 'The job summary of the workflow run has all of it.\n');
   }
+
   try {
     const comments = await github.paginate(github.rest.issues.listComments, {
       ...context.repo,

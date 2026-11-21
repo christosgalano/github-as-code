@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Refuses an apply when a newer run of the calling workflow could apply over it, for the terraform-newest-run action.
 #
-# In:  GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, WORKFLOW_REF (github.workflow_ref: the calling workflow
-#      at its ref), BRANCH (github.ref_name), GH_TOKEN (needs actions: read).
+# In:  GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_RUN_ATTEMPT, GITHUB_EVENT_NAME, WORKFLOW_REF (github.workflow_ref: the
+#      calling workflow at its ref), BRANCH (github.ref_name), GH_TOKEN (needs actions: read).
 # Out: exit 0 when this run may apply; exit 1 with the reason and the run to approve instead when it may not.
 #
 # A newer run of the same workflow on the same branch has the later changes, and it plans from them. Applying this older
@@ -16,10 +16,20 @@
 # started by hand after this one is newer too. Pull request runs do not count. They never apply, and one workflow file
 # often serves both the pull request and the deploy; a pull request from a branch of the same name (a fork's main) would
 # otherwise stop every deploy. An API error, or a listing that does not contain this run, refuses: the check fails closed.
+#
+# First, by the event alone: a run for a pull request or a merge queue never applies, whatever the inputs say. Its code
+# is not on the branch yet.
 set -euo pipefail
 
-: "${GITHUB_REPOSITORY:?}" "${GITHUB_RUN_ID:?}" "${WORKFLOW_REF:?}" "${BRANCH:?}"
+: "${GITHUB_REPOSITORY:?}" "${GITHUB_RUN_ID:?}" "${GITHUB_EVENT_NAME:?}" "${WORKFLOW_REF:?}" "${BRANCH:?}"
 attempt="${GITHUB_RUN_ATTEMPT:-1}"
+
+case "${GITHUB_EVENT_NAME}" in
+  pull_request* | merge_group)
+    echo "::error::terraform-newest-run: this run was started by ${GITHUB_EVENT_NAME}, and such a run never applies: its code is not on a branch yet. The deploy after the merge applies it." >&2
+    exit 1
+    ;;
+esac
 
 # owner/repo/.github/workflows/deploy.yml@refs/heads/main -> deploy.yml
 path="${WORKFLOW_REF%%@*}"

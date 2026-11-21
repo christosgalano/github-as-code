@@ -1,0 +1,9 @@
+# SHA-256 of the conftest archives these actions install, one "<sha256>  <version>/<archive>" per line.
+# A version listed here is checked against this file, which changes only through a reviewed pull request, and not
+# against the checksums.txt of the release page it is downloaded from. To add a version, copy the four lines for
+# Linux and Darwin, x86_64 and arm64, from
+#   https://github.com/open-policy-agent/conftest/releases/download/<version>/checksums.txt
+c3f6b2a753bd56e377a1e51a95ae3e057f926f2e9139f7d5b5dfbbaf810f7985  v0.71.1/conftest_0.71.1_Linux_x86_64.tar.gz
+218c682e110ae7e826dc14a746a6f9b43eb782643dbe730b771fd305634e3f47  v0.71.1/conftest_0.71.1_Linux_arm64.tar.gz
+a309853b5763c18486768157442d440248ee683b20a2aa1f6b28214e818bd780  v0.71.1/conftest_0.71.1_Darwin_x86_64.tar.gz
+e1cc50d2590b6c5e3da6912666a71264bae82d60bdd62d7ae2b99971ccc8eedd  v0.71.1/conftest_0.71.1_Darwin_arm64.tar.gz

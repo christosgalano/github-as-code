@@ -1,9 +1,11 @@
 name: "GitHub: App installation token for the provider"
 description: >-
-  Mints an installation token of the pipeline's GitHub App (actions/create-github-app-token) for the organisation, asking
-  only for the permissions given here, and sets GITHUB_TOKEN for the rest of the job, which the integrations/github
-  provider reads. The token is masked, blanked out of the Terraform reports, and revoked when the job ends. Give each job
-  the least it needs: read in a plan, its unit's writes in an apply. A permission left empty is not asked for.
+  Mints an installation token of the pipeline's GitHub App (actions/create-github-app-token, SHA-pinned, revoked when
+  the job ends) for the organisation and exports it as GITHUB_TOKEN, which the integrations/github provider reads. The
+  token is masked and blanked out of the Terraform reports. What it may do is limited by the permissions asked for and
+  by the App itself. Without any permission input the token has all the App holds (a read-only App then gives a
+  read-only token). Once one is asked for, the token has only the permissions listed (plus read access to metadata),
+  so list every permission the job needs: in permissions, or in the single inputs, not both.
 inputs:
   client-id:
     description: Client ID of the GitHub App.
@@ -14,29 +16,98 @@ inputs:
   owner:
     description: The organisation the App is installed in.
     required: true
-  administration:
-    description: Repository administration (read or write).
+  permissions:
+    description: >-
+      The permissions of the token as one JSON object of permission to level, for example
+      {"members": "read", "organization_custom_org_roles": "read"}. The keys are the inputs below with _ for -. A key
+      that is not one of them is refused. Empty uses the single inputs.
     required: false
     default: ''
   members:
-    description: Organisation members, which also covers teams (read or write).
+    description: Limit the token's organization Members permission, which also covers teams (read or write). Empty uses the App's.
+    required: false
+    default: ''
+  administration:
+    description: Limit the token's repository Administration permission (read or write). Empty uses the App's.
+    required: false
+    default: ''
+  actions:
+    description: >-
+      Limit the token's repository Actions permission (read or write). Reading repository environments and their
+      deployment policies needs it. Empty uses the App's.
+    required: false
+    default: ''
+  contents:
+    description: Limit the token's repository Contents permission (read or write). Empty uses the App's.
+    required: false
+    default: ''
+  pull-requests:
+    description: Limit the token's repository Pull requests permission (read or write). Empty uses the App's.
+    required: false
+    default: ''
+  pages:
+    description: >-
+      Limit the token's repository Pages permission (read or write). The GitHub provider reads a repository's Pages
+      settings whenever the repository has Pages on. Empty uses the App's.
     required: false
     default: ''
   repository-custom-properties:
-    description: Repository custom property values (read or write).
+    description: Limit the token's repository Custom properties permission (read or write). Empty uses the App's.
     required: false
     default: ''
   organization-administration:
-    description: Organisation administration, which covers rulesets (read or write; reading rulesets needs write).
+    description: >-
+      Limit the token's organization Administration permission, which covers rulesets (read or write; reading
+      rulesets needs write). Empty uses the App's.
     required: false
     default: ''
   organization-custom-properties:
-    description: Organisation custom property definitions (read, write or admin).
+    description: Limit the token's organization Custom properties permission (read, write or admin). Empty uses the App's.
     required: false
     default: ''
+  organization-custom-roles:
+    description: Limit the token's organization Custom repository roles permission (read or write). Empty uses the App's.
+    required: false
+    default: ''
+  organization-custom-org-roles:
+    description: Limit the token's organization Custom organization roles permission (read or write). Empty uses the App's.
+    required: false
+    default: ''
+  export-as:
+    description: >-
+      Environment variable the token is exported as. The names that change how the job, Terraform or git runs (TF_LOG,
+      GH_TOKEN, GIT_*, PATH and so on) are refused.
+    required: false
+    default: GITHUB_TOKEN
+outputs:
+  token:
+    description: The installation token (masked).
+    value: ${{ steps.token.outputs.token }}
+  app-slug:
+    description: The slug of the App, so the bot is `<slug>[bot]` (for a commit sign-off).
+    value: ${{ steps.token.outputs.app-slug }}
 runs:
   using: composite
   steps:
+    # Before the App is asked: a mistake in the permissions fails here.
+    - name: Decide the permissions
+      id: permissions
+      shell: bash
+      env:
+        PERMISSIONS: ${{ inputs.permissions }}
+        PERMISSION_MEMBERS: ${{ inputs.members }}
+        PERMISSION_ADMINISTRATION: ${{ inputs.administration }}
+        PERMISSION_ACTIONS: ${{ inputs.actions }}
+        PERMISSION_CONTENTS: ${{ inputs.contents }}
+        PERMISSION_PULL_REQUESTS: ${{ inputs.pull-requests }}
+        PERMISSION_PAGES: ${{ inputs.pages }}
+        PERMISSION_REPOSITORY_CUSTOM_PROPERTIES: ${{ inputs.repository-custom-properties }}
+        PERMISSION_ORGANIZATION_ADMINISTRATION: ${{ inputs.organization-administration }}
+        PERMISSION_ORGANIZATION_CUSTOM_PROPERTIES: ${{ inputs.organization-custom-properties }}
+        PERMISSION_ORGANIZATION_CUSTOM_ROLES: ${{ inputs.organization-custom-roles }}
+        PERMISSION_ORGANIZATION_CUSTOM_ORG_ROLES: ${{ inputs.organization-custom-org-roles }}
+      run: '"$GITHUB_ACTION_PATH/permissions.sh"'
+
     - name: Create the App installation token
       id: token
       uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
@@ -44,19 +115,21 @@ runs:
         client-id: ${{ inputs.client-id }}
         private-key: ${{ inputs.private-key }}
         owner: ${{ inputs.owner }}
-        permission-metadata: read
-        permission-administration: ${{ inputs.administration }}
-        permission-members: ${{ inputs.members }}
-        permission-repository-custom-properties: ${{ inputs.repository-custom-properties }}
-        permission-organization-administration: ${{ inputs.organization-administration }}
-        permission-organization-custom-properties: ${{ inputs.organization-custom-properties }}
+        permission-members: ${{ steps.permissions.outputs.members }}
+        permission-administration: ${{ steps.permissions.outputs.administration }}
+        permission-actions: ${{ steps.permissions.outputs.actions }}
+        permission-contents: ${{ steps.permissions.outputs.contents }}
+        permission-pull-requests: ${{ steps.permissions.outputs.pull-requests }}
+        permission-pages: ${{ steps.permissions.outputs.pages }}
+        permission-repository-custom-properties: ${{ steps.permissions.outputs.repository-custom-properties }}
+        permission-organization-administration: ${{ steps.permissions.outputs.organization-administration }}
+        permission-organization-custom-properties: ${{ steps.permissions.outputs.organization-custom-properties }}
+        permission-organization-custom-roles: ${{ steps.permissions.outputs.organization-custom-roles }}
+        permission-organization-custom-org-roles: ${{ steps.permissions.outputs.organization-custom-org-roles }}
 
     - name: Hand the token to Terraform
       shell: bash
       env:
         TOKEN: ${{ steps.token.outputs.token }}
-      run: |
-        {
-          echo "GITHUB_TOKEN=${TOKEN}"
-          echo "TERRAFORM_REDACT_ENV=${TERRAFORM_REDACT_ENV:-} GITHUB_TOKEN"
-        } >>"${GITHUB_ENV}"
+        EXPORT_AS: ${{ inputs.export-as }}
+      run: '"$GITHUB_ACTION_PATH/export-token.sh"'

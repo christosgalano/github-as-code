@@ -2,8 +2,9 @@ name: "Terraform: tflint"
 description: >-
   Installs a pinned tflint (terraform-linters/setup-tflint, SHA-pinned), downloads the rulesets named in the
   repository's .tflint.hcl (tflint --init) and lints a directory. The rules live in the repository's own config, so
-  each repository decides which ones apply; .tflint.hcl at the repository root is the start. Findings fail the step
-  and appear in the job summary.
+  each repository decides which ones apply; .tflint.hcl at the repository root is the start. Findings fail the step.
+  The job summary always gets the result: Passed or Failed, and on findings a table by rule, every finding, and
+  why each rule matters.
 inputs:
   working-directory:
     description: Directory to lint (a root, or the directory that holds the modules when recursive).

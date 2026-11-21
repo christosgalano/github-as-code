@@ -11,7 +11,9 @@ inputs:
     description: conftest version, pinned (for example v0.71.1).
     required: true
   sha256:
-    description: Checksum of the conftest archive for the runner (Linux_x86_64 and so on). Empty uses the release's checksums.txt.
+    description: >-
+      Checksum of the conftest archive for the runner (Linux_x86_64 and so on). Empty uses checksums.txt of this action for a
+      version recorded there, and the release's checksums.txt, with a warning, for any other.
     required: false
     default: ''
   path:

@@ -1,7 +1,9 @@
 name: "Terraform: Format and validate"
 description: >-
   Runs terraform fmt -check and terraform validate (after init -backend=false, so no credentials or state) in one
-  directory. Both always run. Unformatted files become annotations, and the result is a section in the job summary.
+  directory. Both always run. Unformatted files and validate errors become annotations, and the job summary always
+  gets the result: Passed, Failed or Skipped (when both checks are turned off). A syntax error is reported as an
+  error, not as a formatting finding, and an init failure is reported as init's, with validate skipped.
   Install Terraform first with terraform-setup (init: false).
 inputs:
   working-directory:

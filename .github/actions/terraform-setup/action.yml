@@ -1,10 +1,11 @@
 name: "Terraform: Install and init"
 description: >-
-  Installs a pinned Terraform version (hashicorp/setup-terraform, SHA-pinned, wrapper off so output is untouched),
-  shares one provider cache across the job's inits, writes the state backend (backend input), and runs terraform init.
-  It signs in to nothing: run cloud-login first for the state, and github-app-token for the provider. Run it before
-  terraform-plan, terraform-apply or terraform-test. Set init to false when a later step runs its own init
-  (terraform-lint-and-test, terraform-fmt-validate).
+  Installs a pinned Terraform version from releases.hashicorp.com, accepted only when the release's SHA256SUMS carries a
+  valid signature of the HashiCorp release key (pinned here) and lists the zip's checksum. There is no wrapper, so the
+  output is untouched. It then shares one provider cache across the job's inits, writes the state backend (backend
+  input) and runs terraform init. It signs in to nothing: run cloud-login first for the state, and github-app-token
+  for the provider. Run it before terraform-plan, terraform-apply or terraform-test. Set init to false when a later
+  step runs its own init (terraform-lint-and-test, terraform-fmt-validate).
 inputs:
   working-directory:
     description: Terraform root module.
@@ -33,7 +34,7 @@ inputs:
     required: false
     default: ''
   backend-key:
-    description: State file name of this root (for example access.tfstate). With backend set, TF_STATE_PREFIX is put in front of it.
+    description: State file name of this root (for example identity.tfstate). With backend set, TF_STATE_PREFIX is put in front of it.
     required: false
     default: ''
   lockfile:
@@ -55,10 +56,10 @@ runs:
       run: '"$GITHUB_ACTION_PATH/resolve-version.sh"'
 
     - name: Install Terraform
-      uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-      with:
-        terraform_version: ${{ steps.version.outputs.version }}
-        terraform_wrapper: false
+      shell: bash
+      env:
+        VERSION: ${{ steps.version.outputs.version }}
+      run: '"$GITHUB_ACTION_PATH/install.sh"'
 
     # One provider directory for every init in the job. Kept between runs only for a root with a committed lock file,
     # where Terraform checks each cached provider against the lock's checksums (see provider-cache.sh).

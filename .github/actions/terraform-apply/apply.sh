@@ -2,14 +2,16 @@
 # terraform apply of a saved plan, for the terraform-apply action. Runs in the Terraform root, after the same
 # terraform-setup (same Terraform version, same lock file) as the plan job.
 #
-# In:  ENVIRONMENT, PLAN_DIR (the downloaded artifact: plan-meta.json from terraform-plan; or, with LOCAL_PLAN true,
-#      the artifact-dir of a plan made earlier in this job, which already holds the plan),
+# In:  ENVIRONMENT, PLAN_DIR (the downloaded artifact: the plan and plan-meta.json from terraform-plan),
 #      PARALLELISM (optional), LOG_DIR (default RUNNER_TEMP), GITHUB_OUTPUT.
-# Out: outputs exit-code, log-path, command. The script exits with Terraform's exit code.
+# Out: outputs exit-code, log-path, command, refused. The script exits with Terraform's exit code, or 1 when it refuses.
+#      refused is true until the moment terraform apply starts: a run that stops before that (a plan from another
+#      commit, a missing plan file, an unexpected error) applied nothing for this unit, and the report says so instead of
+#      calling it a failed apply. The log of a refusal is "The saved plan was not applied.", then the reason on one line.
 #
 # The plan is applied only when it was made from this commit, with this Terraform version and this lock file, in
-# this directory, and when the stored plan has the SHA-256 the plan job recorded (fetch-plan.sh). Terraform itself rejects
-# a plan made against state that has moved since.
+# this directory. Terraform itself rejects a plan made against state that has moved since. The plan kept in the state
+# store is fetched first, and refused when it is not the object this run's plan job stored (fetch-plan.sh).
 set -euo pipefail
 
 : "${ENVIRONMENT:?}" "${PLAN_DIR:?}"
@@ -29,8 +31,9 @@ sha256() {
 # Fail before Terraform runs: the report step shows the reason, since it reads the same log file.
 refuse() {
   echo "::error::terraform-apply: $1" >&2
-  printf 'The saved plan was not applied.\n%s\n' "$1" >"${log}"
+  printf 'The saved plan was not applied.\n%s\n' "$(printf '%s' "$1" | tr '\n' ' ')" >"${log}"
   echo "exit-code=1" >>"${out}"
+  echo "refused=true" >>"${out}"
   exit 1
 }
 
@@ -38,15 +41,13 @@ refuse() {
 plan_file="tfplan"
 {
   echo "exit-code=1"
+  echo "refused=true"
   echo "log-path=${log}"
   echo "command=terraform apply -input=false ${plan_file}"
 } >>"${out}"
-
 [ -f "${meta}" ] || refuse "no plan-meta.json in the downloaded plan (${meta}); run terraform-plan first"
 # Fetch exactly the plan the plan job stored next to the state, and refuse one whose hash differs.
-if [ "${LOCAL_PLAN:-false}" != "true" ]; then
-  if ! fetch_reason="$("$(dirname "${BASH_SOURCE[0]}")/fetch-plan.sh")"; then refuse "${fetch_reason}"; fi
-fi
+if ! fetch_reason="$("$(dirname "${BASH_SOURCE[0]}")/fetch-plan.sh")"; then refuse "${fetch_reason}"; fi
 plan_file="$(jq -r '.plan_file // empty' "${meta}")"
 case "${plan_file}" in
   "" | */*) refuse "plan-meta.json has an invalid plan file name ('${plan_file}')" ;;
@@ -78,11 +79,17 @@ args=(-input=false)
 command="terraform apply ${args[*]} ${plan_file}"
 echo "command=${command}" >>"${out}"
 
+echo "refused=false" >>"${out}"
 echo "::group::${command}"
+# What Terraform prints can hold a value read from a live system. Until the token below, the runner treats none of it
+# as a workflow command (::error::, ::add-mask::, ::set-output::), and only this script knows the token.
+stop_token="$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+echo "::stop-commands::${stop_token}"
 set +e
 terraform apply "${args[@]}" "${plan_file}" 2>&1 | tee "${raw}"
 code="${PIPESTATUS[0]}"
 set -e
+echo "::${stop_token}::"
 echo "::endgroup::"
 
 awk '{ gsub(/\033\[[0-9;]*[[:alpha:]]/, ""); print }' "${raw}" >"${log}"

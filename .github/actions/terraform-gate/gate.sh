@@ -2,11 +2,18 @@
 # One stable check over several jobs, for the terraform-gate action.
 #
 # In:  RESULTS (one job=result per line or blank separated: success, failure, cancelled or skipped), ALLOW_SKIPPED (true,
-#      the default, or false), GITHUB_STEP_SUMMARY.
-# Out: a table of the results in the job summary; exit 1 when a job failed or was cancelled, was skipped and ALLOW_SKIPPED is
-#      false, or has no result; exit 2 when RESULTS holds anything that is not job=result.
+#      the default, or false), NAME (optional: what this gate is, for the heading, "checks" gives "### gate: `checks`"),
+#      GITHUB_STEP_SUMMARY, GITHUB_SERVER_URL, GITHUB_REPOSITORY and GITHUB_RUN_ID (the run link on a failure).
+# Out: a report in the job summary: one line of totals when every job passed (no table), and on a failure the first few
+#      jobs that did not pass in the verdict, with the complete count and, past those, a table within the size budget.
+#      Exit 1 when a job failed or was cancelled, was skipped and ALLOW_SKIPPED is not "true", has no result, or has a
+#      result that is not success, failure, cancelled or skipped; exit 2 when RESULTS holds anything that is not
+#      job=result. A skipped job passes only while ALLOW_SKIPPED is "true".
 set -euo pipefail
 set -f # RESULTS is split on blanks: no globbing
+# shellcheck source=../report-lib/report-lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/../report-lib/report-lib.sh"
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 : "${RESULTS:?}"
 summary_file="${GITHUB_STEP_SUMMARY:-/dev/null}"
@@ -36,37 +43,29 @@ if [ "${#jobs[@]}" -eq 0 ]; then
   exit 2
 fi
 
-bad=()
+pairs=""
 i=0
 while [ "${i}" -lt "${#jobs[@]}" ]; do
-  case "${results[${i}]}" in
-    success) ;;
-    skipped) [ "${allow_skipped}" = "true" ] || bad+=("${jobs[${i}]} (skipped)") ;;
-    failure | cancelled) bad+=("${jobs[${i}]} (${results[${i}]})") ;;
-    *) bad+=("${jobs[${i}]} (${results[${i}]:-no result})") ;;
-  esac
+  pairs="${pairs}${jobs[${i}]}"$'\t'"${results[${i}]}"$'\n'
   i=$((i + 1))
 done
 
-joined=""
-for b in ${bad[@]+"${bad[@]}"}; do joined="${joined:+${joined}, }${b}"; done
-{
-  echo "### gate"
-  echo
-  if [ "${#bad[@]}" -eq 0 ]; then echo "Passed."; else echo "Failed: ${joined}. Open the failed jobs of this run (a name here can cover one job per matrix entry): the summary of each says what failed and how to fix it."; fi
-  echo
-  echo "| Job | Result |"
-  echo "| --- | --- |"
-  i=0
-  while [ "${i}" -lt "${#jobs[@]}" ]; do
-    echo "| \`${jobs[${i}]}\` | ${results[${i}]:-no result} |"
-    i=$((i + 1))
-  done
-  echo
-} >>"${summary_file}"
+link=""
+if [ -n "${GITHUB_REPOSITORY:-}" ] && [ -n "${GITHUB_RUN_ID:-}" ]; then
+  link="${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+fi
 
-if [ "${#bad[@]}" -gt 0 ]; then
-  echo "::error::terraform-gate: not passing: ${joined}" >&2
+# The jobs are classified, and the report composed, in one jq run: success is only the literal result, and what is not
+# success, an allowed skip or a failure is said as what it is (no result, an invalid value, a skip that is not allowed).
+report="$(printf '%s' "${pairs}" | jq -Rn -L "$(rl_jq_dir)" -f "${here}/gate.jq" \
+  --arg name "${NAME:-}" --arg allow "${allow_skipped}" --arg link "${link}" --argjson budget "${RL_SUMMARY_BUDGET}")"
+jq -j '.md' <<<"${report}" >>"${summary_file}"
+
+bad="$(jq '.bad' <<<"${report}")"
+if [ "${bad}" -gt 0 ]; then
+  # The complete list goes to the log; the annotation names the first few.
+  jq -r '.lines[] | "terraform-gate: not passing: " + .' <<<"${report}" >&2
+  echo "::error::terraform-gate: not passing: $(jq -r '.ann' <<<"${report}")" >&2
   exit 1
 fi
 echo "All jobs passed or were skipped."

@@ -1,14 +1,16 @@
 name: "Terraform: Test"
 description: >-
-  Runs terraform test (init -backend=false first) in a module or root directory and reports the result in the job
-  summary. Tests that use command = plan with mocked providers need no credentials and create nothing. Install
-  Terraform first with terraform-setup (init: false). Terraform 1.7 or later is needed for mock_provider.
+  Runs terraform test (init -backend=false first) in a module or root directory. The job summary always gets the
+  result: Passed, Failed (the failing tests and their messages first) or Skipped when the directory has no tests.
+  Tests that use command = plan with mocked providers need no credentials and create nothing. Install Terraform
+  first with terraform-setup (init: false). Terraform 1.7 or later is needed for mock_provider.
 inputs:
   working-directory:
     description: Directory that holds the tests (for a module, the module directory).
     required: true
   filter:
-    description: Test files to run, one per line, relative to the working directory. Empty runs all of them.
+    description: Test files to run, one per line, relative to the working directory. Empty runs all of them. A filter that
+      selects no test fails the step.
     required: false
     default: ''
   verbose:

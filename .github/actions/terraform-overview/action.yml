@@ -1,0 +1,72 @@
+name: "Terraform: Overview of the units, and those to apply"
+description: >-
+  Reads the status record that every plan of this run uploaded (terraform-plan), writes one report of all units
+  (verdict, planned apply order within each group, a table with status, plan counts and the approval environment) to the
+  job summary and, on a pull request, as one sticky comment of at most 60,000 bytes, and gives back the units to apply: those whose plan has
+  changes, and only when every plan passed. A unit without changes asks for no approval. A unit that was deferred
+  (a plan that used placeholder values) is counted, so the gate can fail. The result feeds the matrix of the apply
+  jobs. Needs actions: read, and pull-requests: write to comment.
+inputs:
+  units:
+    description: >-
+      JSON array of the units that were planned, each an object with a name (the name given to the plan), and, for a
+      deploy, apply_environment and optionally apply_group and apply_order (the report shows them).
+    required: true
+  plan-result:
+    description: The result of the plan jobs (the needs context of the caller). Anything but success applies nothing.
+    required: true
+  deploy:
+    description: true when the units with changes are applied. false only writes the overview.
+    required: false
+    default: 'false'
+  destroy:
+    description: true when the plans are destroy plans. It changes the heading, and the order within an apply group is shown reversed.
+    required: false
+    default: 'false'
+  comment:
+    description: Post the overview as a sticky comment on the pull request.
+    required: false
+    default: 'true'
+outputs:
+  units:
+    description: The units to apply, as a JSON array. Empty unless deploy is true and every plan passed.
+    value: ${{ steps.overview.outputs.units }}
+  groups:
+    description: >-
+      The apply groups to apply, as a JSON array of {name, units}, units in the order to apply them. Their units are not
+      in units. Empty unless deploy is true and every plan passed.
+    value: ${{ steps.overview.outputs.groups }}
+  deferred:
+    description: How many units were deferred in a deploy.
+    value: ${{ steps.overview.outputs.deferred }}
+runs:
+  using: composite
+  steps:
+    # A download that fails leaves no records, and the script below then applies nothing: it fails closed.
+    - name: Download the status records
+      continue-on-error: true
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        pattern: tfstatus-*
+        path: ${{ runner.temp }}/terraform-status
+
+    - id: overview
+      shell: bash
+      env:
+        UNITS: ${{ inputs.units }}
+        STATUS_DIR: ${{ runner.temp }}/terraform-status
+        PLAN_RESULT: ${{ inputs.plan-result }}
+        DEPLOY: ${{ inputs.deploy }}
+        DESTROY: ${{ inputs.destroy }}
+        GH_TOKEN: ${{ github.token }}
+      run: '"$GITHUB_ACTION_PATH/overview.sh"'
+
+    - name: Sticky pull request comment
+      if: always() && github.event_name == 'pull_request' && inputs.comment == 'true' && steps.overview.outputs.comment-path != ''
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        COMMENT_PATH: ${{ steps.overview.outputs.comment-path }}
+        MARKER: ${{ steps.overview.outputs.marker }}
+      with:
+        script: await require(`${process.env.ACTION_PATH}/../terraform-report/post-comment.js`)({ github, context, core })

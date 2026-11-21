@@ -2,8 +2,12 @@
 # Installs a pinned conftest from its GitHub release, verified against a checksum, and puts it on PATH for the later
 # steps of the job. There is no maintained vendor action for conftest, so this is the whole install.
 #
-# In: VERSION (for example v0.71.1), SHA256 (optional: the checksum of the archive for this runner; without it the
-#     release's own checksums.txt is used), INSTALL_DIR (default RUNNER_TEMP/conftest-bin), GITHUB_PATH.
+# In: VERSION (for example v0.71.1), SHA256 (optional: the checksum of the archive for this runner), INSTALL_DIR
+#     (default RUNNER_TEMP/conftest-bin), GITHUB_PATH.
+#
+# The checksum comes from, in this order: SHA256; checksums.txt next to this script, for the versions listed there (it
+# changes only through review, so a release that was tampered with does not pass); the release's own checksums.txt, with
+# a warning, for a version that is not listed. That last one only proves the download is the file the release page names.
 # Does nothing when that conftest version is already on PATH, so several calls in a job install it once.
 set -euo pipefail
 
@@ -40,6 +44,10 @@ curl -fsSL --retry 5 --retry-all-errors -o "${work}/${archive}" "${base}/${archi
 
 expected="${SHA256:-}"
 if [ -z "${expected}" ]; then
+  expected="$(awk -v a="v${version}/${archive}" '$2 == a { print $1 }' "$(dirname "${BASH_SOURCE[0]}")/checksums.txt")"
+fi
+if [ -z "${expected}" ]; then
+  echo "::warning::conftest: v${version} is not in the checksums.txt of this action, so the archive is checked against the checksums.txt of its own release page only. Add the version there to pin it."
   curl -fsSL --retry 5 --retry-all-errors -o "${work}/checksums.txt" "${base}/checksums.txt"
   expected="$(awk -v a="${archive}" '$2 == a { print $1 }' "${work}/checksums.txt")"
   [ -n "${expected}" ] || { echo "::error::conftest: ${archive} is not in the release's checksums.txt" >&2; exit 1; }

@@ -1,7 +1,7 @@
 {
   "terraform_required_version": {
     "why": "Without a version constraint, any Terraform version can run this code, including one that does not support it or that behaves differently.",
-    "fix": "Add `required_version = \">= 1.9\"` (the lowest version you test with) to the `terraform` block."
+    "fix": "Add a `required_version` constraint to the `terraform` block, set to the lowest version you test with (for example `\">= 1.9\"`)."
   },
   "terraform_required_providers": {
     "why": "Without a source and a version constraint, `terraform init` takes the newest provider release. A new major version can break the code or change what it creates, with no change in the code.",

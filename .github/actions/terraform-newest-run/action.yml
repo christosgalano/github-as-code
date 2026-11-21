@@ -3,7 +3,7 @@ description: >-
   Fails the job when a newer run of the calling workflow on the same branch could apply over this one, so an older plan
   is never applied after a newer one. A newer run that has not started yet is fine: it waits for this run in the
   concurrency group of the calling workflow. A re-run of an old run is refused when any newer run exists. An API error
-  fails the job as well. Run it before the cloud sign-in, in a job that has actions: read.
+  fails the job as well, and so does a run for a pull request or a merge queue. Run it before the cloud sign-in, in a job that has actions: read.
 runs:
   using: composite
   steps:

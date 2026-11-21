@@ -1,108 +1,134 @@
-# The one job summary of terraform-lint-and-test. Used by lint-and-test.sh with
-#   jq -r -s --argjson rules <terraform-tflint/rules.json> --arg threshold <minimum failure severity or "">
-#      --arg fmt_validate <true|false> --arg tflint <true|false> --arg tests <true|false> -f summary.jq
-# Input: one object per directory: {dir, exists, fmt, validate, tflint, tflint_findings, tflint_error, test, prefix, issues}.
-# A check that did not run has the value "-"; test is "none" for a directory without tests.
-# Always printed: the verdict and which checks ran, so a run without findings says what it checked. The table has a row
-# only for a directory that failed or has findings, and a column only for a check that has something to say. The list of
-# findings is cut at 100 per directory and 1000 in all (the job summary has a size limit); the job log has every one.
+# The job summary of terraform-lint-and-test, as parts that lint-and-test.sh puts together within one byte budget.
+#   jq -r -s -L <report-lib> --arg part <part> --arg fmt_validate <true|false> --arg tflint <true|false> --arg tests <true|false>
+#      --arg threshold <minimum failure severity or ""> --argjson rules <terraform-tflint/rules.json> --argjson budget <bytes>
+#      [--argjson inline_max 25] -f summary.jq
+# Input: one object per directory: {dir, exists, fmt, init, validate, tflint, tflint_findings, test, failed, prefix, issues}.
+# A check that did not run has the value "-"; the results are passed, failed, error or skipped (test is skipped for a
+# directory without tests; init failed means validate was skipped for that reason).
+# Parts:
+#   head       the heading, the one verdict and the directory/tool matrix. One column per enabled tool, whatever the outcome.
+#              Up to inline_max directories are all shown (failing first); with more, only those that failed.
+#   inventory  a closed fold with every directory, for more than inline_max directories
+#   findings   the tflint findings of all directories: by rule (why it matters and how to fix, once), and every finding in a fold
+# Every part keeps within its budget and says how much it shows (Showing N of M); the totals are always complete.
+include "report-lib";
 
-def cell: gsub("\\|"; "\\|") | gsub("\n"; " ");
-def order: if . == "error" then 0 elif . == "warning" then 1 else 2 end;
-def mark: if . == "failed" then "**failed**" else . end;
-def count($one; $many): "\(.) \(if . == 1 then $one else $many end)";
-def failed: (.exists | not) or .fmt == "failed" or .validate == "failed" or .tflint == "failed" or .test == "failed" or .failed;
+def cap: (.[:1] | ascii_upcase) + .[1:];
+def plural($n; $one; $many): "\($n) \(if $n == 1 then $one else $many end)";
+def sev: if . == "error" then 0 elif . == "warning" then 1 else 2 end;
+def is_bad: (.exists | not) or ([.fmt, .init, .validate, .tflint, .test] | any(. == "failed" or . == "error")) or .failed;
+def rank: if is_bad then 0 elif .tflint_findings > 0 then 1 else 2 end;
+def dir_cell: .dir | clip_bytes(200) | md_code_cell;
+def status: if . == "-" then "Skipped" else cap end;
+
 def tflint_cell:
-  if .tflint == "-" then "-"
-  elif .tflint_error then "**failed**, could not run"
-  elif .tflint_findings == 0 then .tflint | mark
-  else (if .tflint == "failed" then "**failed**, " else "" end) + (.tflint_findings | count("finding"; "findings")) end;
-def test_cell: if .test == "none" then "no tests" else .test | mark end;
+  (.tflint | status) as $s
+  | if .tflint_findings > 0 and .tflint != "-" then "\($s) (\(plural(.tflint_findings; "finding"; "findings")))" else $s end;
+def cell($k):
+  if $k == "fmt" then .fmt | status
+  elif $k == "validate" then (if .init == "failed" then "Failed (init)" else .validate | status end)
+  elif $k == "tflint" then tflint_cell
+  else (if .test == "skipped" then "Skipped (no tests)" else .test | status end) end;
+def title($k): {fmt: "terraform fmt", validate: "terraform validate", tflint: "tflint", test: "terraform test"}[$k];
+def row($cols): . as $d
+  | if .exists then "| \(dir_cell) | \($cols | map(. as $k | $d | cell($k)) | join(" | ")) |"
+    else "| \(dir_cell) | \(["Error (not found)"] + ($cols[1:] | map("Skipped")) | join(" | ")) |" end;
+def header($cols): "| Directory | \($cols | map(title(.)) | join(" | ")) |", "| --- |\($cols | map(" --- |") | join(""))";
+def counts($issues):
+  [ ("error", "warning", "notice") as $s
+    | ($issues | map(select(.rule.severity == $s or ($s == "notice" and .rule.severity != "error" and .rule.severity != "warning"))) | length) as $n
+    | select($n > 0)
+    | "\($n) \(if $n == 1 then $s else $s + "s" end)" ] | join(", ");
 
-. as $dirs
-| ($dirs | length) as $n
-| ($dirs | map(select(failed))) as $bad
-| ($dirs | map(select(failed or .tflint_findings > 0))) as $shown
-| ($dirs | map(select(.tflint_findings > 0))) as $found
-| ([$found[].issues[]] | length) as $total
-| ($dirs | map(select(.test == "none")) | length) as $untested
-| "### lint-and-test: \($n | count("directory"; "directories"))",
-  "",
-  (if ($bad | length) > 5 then "Failed: \($bad | length) of \($n) directories. The table shows which check; the details are below."
-   elif ($bad | length) > 0 then "Failed: \($bad | length) of \($n): \($bad | map("`\(.dir)`") | join(", ")). The table shows which check; the details are below."
-   elif $total > 0 then "Passed. \($total | count("tflint finding"; "tflint findings")) in \($found | length | count("directory"; "directories")), none at or above the failure threshold (\(if $threshold == "" then "any" else $threshold end))."
-   else "Passed. No findings." end),
-  "",
-  # What ran, so that "passed" is not read as more than it is.
-  ("Checks: " + ([ (if $fmt_validate == "true" then "terraform fmt", "terraform validate" else empty end),
-                   (if $tflint == "true" then "tflint" else empty end),
-                   (if $tests != "true" then empty
-                    elif $untested == 0 then "terraform test"
-                    elif $untested == $n then "terraform test (no directory has tests)"
-                    else "terraform test (\($untested) of \($n) directories have no tests)" end) ] | join(", ")) + "."
-   + ([ (if $fmt_validate != "true" then "terraform fmt and validate" else empty end),
-        (if $tflint != "true" then "tflint" else empty end),
-        (if $tests != "true" then "terraform test" else empty end) ]
-      | if length > 0 then " Turned off by the calling workflow: " + join(", ") + "." else "" end)),
-  (if any($bad[]; .tflint == "failed" and (.tflint_error | not)) then
-     "", "tflint: " + (if $threshold == "" then "any finding fails. `tflint-minimum-failure-severity` sets a threshold, and `.tflint.hcl` which rules run."
-                   else "findings at \($threshold) or above fail." end)
-   else empty end),
-  "",
-  (if ($shown | length) > 0 then
-    # A column only for a check that has something to say: a failure, or findings.
-    ([ {key: "fmt", title: "terraform fmt", show: any($shown[]; .fmt == "failed")},
-       {key: "validate", title: "terraform validate", show: any($shown[]; .validate == "failed")},
-       {key: "tflint", title: "tflint", show: any($shown[]; .tflint == "failed" or .tflint_findings > 0)},
-       {key: "test", title: "terraform test", show: any($shown[]; .test == "failed")} ] | map(select(.show))
-      | if length == 0 then [{key: "none", title: "Result"}] else . end) as $cols
-    | "| Directory | " + ($cols | map(.title) | join(" | ")) + " |",
-      "| --- |" + ($cols | map(" --- |") | join("")),
-      ($shown[] | . as $d | if .exists
-        then "| `\(.dir)` | " + ($cols | map(.key as $k | $d
-               | if $k == "tflint" then tflint_cell elif $k == "test" then test_cell
-                 elif $k == "none" then "**failed**, see the job log" else .[$k] | mark end) | join(" | ")) + " |"
-        else "| `\(.dir)` | **the directory does not exist** |" + ($cols[1:] | map(" |") | join("")) end),
+$ARGS.named as $a
+| ($a.part // "head") as $part
+| ($a.fmt_validate // "true") as $fmt_validate
+| ($a.tflint // "true") as $tflint_on
+| ($a.tests // "true") as $tests_on
+| ($a.threshold // "") as $threshold
+| ($a.budget // 100000) as $budget
+| ($a.inline_max // 25) as $inline_max
+| ([(if $fmt_validate == "true" then "fmt", "validate" else empty end), (if $tflint_on == "true" then "tflint" else empty end), (if $tests_on == "true" then "test" else empty end)]) as $cols
+| length as $n
+| (map(select(is_bad)) | length) as $bad_n
+| (sort_by(rank)) as $sorted
+| ([.[].issues[]] | length) as $total
+| if $part == "head" then
+    (map(select(is_bad))) as $bad
+    | ([.[].issues[]]) as $issues
+    | ($sorted | if $n > $inline_max then map(select(rank < 1)) else . end) as $shown
+    | ($shown | map(row($cols))) as $rows
+    | ($rows | fit_rows($budget - 600)) as $fit
+    | "### lint-and-test",
       "",
-      ($n - ($shown | length) | if . > 0 then "\(count("other directory"; "other directories")) passed with no findings.", "" else empty end)
-   else empty end),
-  (if $total > 0 then
-    [ $found[] | . as $d | $d.issues[] | . + {dir: $d.dir} ] as $issues
-    # Rules by severity, then the most frequent first.
-    | ($issues | group_by(.rule.name) | sort_by([(.[0].rule.severity | order), -length, .[0].rule.name]) | map(.[0].rule)) as $seen
-    | (reduce $found[] as $d ({left: 1000, out: []};
-        ([($d.issues | length), 100, .left] | min) as $take
-        | .left -= $take
-        | .out += [{dir: $d.dir, all: ($d.issues | length), issues: ($d.issues | sort_by([.range.filename, .range.start.line]) | .[:$take])}])
-       | .out) as $listed
-    | ($listed | map(.issues | length) | add) as $shown_count
-    | "#### tflint findings",
-      "",
-      "| Severity | Rule | Findings | Directories |",
-      "| --- | --- | --- | --- |",
-      ($seen[] as $r | ($issues | map(select(.rule.name == $r.name))) as $g
-        | "| \($r.severity) | `\($r.name)` | \($g | length) | \($g | map(.dir) | unique | length) |"),
-      "",
-      "**Why it matters and how to fix**",
-      "",
-      ($seen[] | . as $r | ($rules[$r.name] // null) as $note
-        | "- `\($r.name)` ([rule docs](\($r.link)))",
-          (if $note then "  - Why: \($note.why)", "  - Fix: \($note.fix)" else "  - See the rule documentation." end)),
-      "",
-      (if $shown_count == $total then "<details><summary>All \($total | count("finding"; "findings")), by directory</summary>"
-       else "<details><summary>The first \($shown_count) of \($total) findings, by directory (the job log has every finding)</summary>" end),
-      "",
-      ($listed[] | . as $d
-        | if ($d.issues | length) == 0 then "`\($d.dir)`: \($d.all | count("finding"; "findings")), not listed here.", ""
-          else
-            "`\($d.dir)`",
-            "",
-            "```text",
-            ($d.issues[] | "\(.range.filename):\(.range.start.line): \(.message | cell) (\(.rule.name))"),
-            (if ($d.issues | length) < $d.all then "... and \($d.all - ($d.issues | length)) more" else empty end),
-            "```",
-            ""
-          end),
-      "</details>",
-      ""
-   else empty end)
+      (if $bad_n == 1 then "Failed: 1 \(if $n == 1 then "directory" else "of \($n) directories" end) failed (\($bad[0].dir | clip_bytes(100) | md_code))."
+       elif $bad_n > 1 then "Failed: \($bad_n) of \($n) directories failed\(if $bad_n <= 5 then " (\($bad | map(.dir | clip_bytes(100) | md_code) | join(", ")))" else "" end)."
+       elif $total > 0 then "Passed: \(plural($n; "directory"; "directories")) checked; \(plural($total; "tflint finding"; "tflint findings")) (\(counts($issues))), none at or above the failure threshold\(if $threshold != "" then " (\($threshold))" else "" end)."
+       else "Passed: \(plural($n; "directory"; "directories")) checked, no findings." end),
+      (if any(.[]; .tflint == "failed") then
+         "",
+         (if $threshold == "" then "To fail only on errors, set tflint-minimum-failure-severity: error. Which rules run is set in .tflint.hcl."
+          else "tflint fails on findings at \($threshold) or above. Which rules run is set in .tflint.hcl." end)
+       else empty end),
+      (if ($rows | length) > 0 then
+         "", header($cols), $rows[:$fit.n][],
+         (if $fit.n < $fit.total then "", showing($fit.n; $fit.total; "directories"; "The job log has every directory.") else empty end)
+       else empty end),
+      (if $n > $inline_max then
+         "",
+         (if ($rows | length) == 0 then "Every directory passed every check that ran. " else "The other directories passed every check that ran. " end)
+         + "All \($n) are listed in the fold All \($n) directories checked, below."
+       else empty end),
+      ([ (if $fmt_validate != "true" then "terraform fmt and terraform validate" else empty end),
+         (if $tflint_on != "true" then "tflint" else empty end),
+         (if $tests_on != "true" then "terraform test" else empty end) ]
+       | if length > 0 then "", "Not run: \(join(", ")) (turned off by the workflow)." else empty end)
+  elif $part == "inventory" then
+    if $n <= $inline_max then empty
+    elif $budget < 700 then "The inventory of all \($n) directories is left out: the size budget is used up. The job log has every directory."
+    else
+      ($sorted | map(row($cols))) as $rows
+      | ($rows | fit_rows($budget - 500)) as $fit
+      | "<details><summary>All \($n) directories checked</summary>",
+        "",
+        (if $fit.n < $fit.total then showing($fit.n; $fit.total; "directories"; "The job log has every directory."), "" else empty end),
+        header($cols),
+        $rows[:$fit.n][],
+        "",
+        "</details>"
+    end
+  else
+    if $total == 0 then empty
+    else
+      ([ .[] | . as $d | .issues[] | . + {dir: $d.dir, prefix: $d.prefix} ]) as $issues
+      # Rules by severity, then the most frequent first.
+      | ($issues | group_by(.rule.name) | sort_by([(.[0].rule.severity | sev), -length, .[0].rule.name])) as $groups
+      | ($issues | sort_by([(.rule.severity | sev), .dir, .range.filename, .range.start.line])) as $ordered
+      | ($ordered | map("| \(.rule.severity | md_cell) | \(.rule.name | md_code_cell) | \(.prefix + .range.filename + ":" + (.range.start.line | tostring) | clip_bytes(300) | md_code_cell) | \(.message | clip_bytes(600) | md_cell) |")) as $rows
+      | ($groups | map("| \(.[0].rule.severity | md_cell) | \(.[0].rule.name | md_code_cell) | \(length) | \(map(.dir) | unique | length) |")) as $table
+      | ($groups | map(.[0].rule) | map(. as $r | ($a.rules[$r.name] // null) as $note
+          | "- \($r.name | md_code) ([rule docs](\($r.link // "" | gsub("\\)"; "%29") | gsub(" "; "%20"))))",
+            (if $note then "  - Why: \($note.why)", "  - Fix: \($note.fix)" else "  - See the rule documentation." end)) | flatten) as $why
+      | (($table | map(utf8bytelength + 1) | add) + ($why | map(utf8bytelength + 1) | add) + 400) as $fixed
+      | ($rows | fit_rows($budget - $fixed - 500)) as $fit
+      | (any(.[]; .tflint == "failed")) as $failing
+      | "#### tflint: findings",
+        "",
+        "| Severity | Rule | Findings | Directories |",
+        "| --- | --- | --- | --- |",
+        $table[],
+        "",
+        "<details\(if $failing then " open" else "" end)><summary>Findings (\($total))</summary>",
+        "",
+        (if $fit.n < $fit.total then showing($fit.n; $fit.total; "findings"; "The job log has every finding."), "" else empty end),
+        "| Severity | Rule | Location | Message |",
+        "| --- | --- | --- | --- |",
+        $rows[:$fit.n][],
+        "",
+        "</details>",
+        "",
+        "**Why it matters and how to fix**",
+        "",
+        $why[]
+    end
+  end

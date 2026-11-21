@@ -1,14 +1,23 @@
 name: "Terraform: Lint and test several directories"
 description: >-
   Runs terraform fmt and validate, tflint and terraform test over a list of directories in one job, each in turn, sharing
-  one provider cache. Every directory is checked even after a failure. Run terraform-setup first (init false). The
+  one provider cache. Every directory is checked even after a failure. The job summary has one verdict and a matrix of
+  directories by tool, with the details of failures below; an empty list of directories is green and says Skipped, and
+  a non-empty list with every check turned off is refused. Run terraform-setup first (init false). The
   single-directory actions terraform-fmt-validate, terraform-tflint and terraform-test do the same for one directory.
 inputs:
   directories:
     description: >-
       JSON array of the directories to check, from the repository root, for example ["."] or
-      ["terraform/access","terraform/org"].
+      ["terraform/identity","terraform/org"].
     required: true
+  directories-glob:
+    description: >-
+      Patterns of more directories to check, one per line, from the repository root, for example modules/*. Each adds
+      every directory that holds a .tf file and matches; * stays within one path segment and ** crosses them. A pattern
+      that matches nothing fails the step.
+    required: false
+    default: ''
   fmt-validate:
     description: Run terraform fmt -check and terraform validate.
     required: false
@@ -30,7 +39,7 @@ inputs:
     required: false
     default: ''
   tests:
-    description: Run terraform test (a directory without tests passes with a notice).
+    description: Run terraform test (a directory without tests is skipped).
     required: false
     default: 'true'
   token:
@@ -51,6 +60,7 @@ runs:
       shell: bash
       env:
         DIRECTORIES: ${{ inputs.directories }}
+        DIRECTORIES_GLOB: ${{ inputs.directories-glob }}
         FMT_VALIDATE: ${{ inputs.fmt-validate }}
         TFLINT: ${{ inputs.tflint }}
         TFLINT_CONFIG: ${{ inputs.tflint-config }}

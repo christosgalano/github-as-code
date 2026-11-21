@@ -1,8 +1,9 @@
 name: "Terraform: Report"
 description: >-
-  Renders a Terraform plan or apply log as Markdown (summary line, the command, a one-line-per-resource diff, the
-  full output when it adds something) and publishes it to the job summary and, on pull requests, as a sticky
-  comment. Both use the same rendering. The terraform-plan and terraform-apply actions already call this; use it
+  Renders a Terraform plan or apply log as Markdown (a Passed or Failed verdict line, the errors, the resources that
+  change, the warnings and the full output) and publishes it to the job summary and, on pull requests, as a sticky
+  comment. Both say the same; the comment is within 60,000 bytes, the summary within 400,000, and the commit and run
+  footer is only on the comment. The terraform-plan and terraform-apply actions already call this; use it
   directly only with your own plan or apply step. Needs pull-requests: write to comment.
 inputs:
   environment:
@@ -23,6 +24,12 @@ inputs:
   exit-code:
     description: Exit code of Terraform.
     required: true
+  refused:
+    description: >-
+      apply only. true when the apply was refused or never started, so no terraform apply ran (the terraform-apply
+      action's refused output). The report then says nothing was applied, with the reason on the second log line.
+    required: false
+    default: 'false'
   extra-markdown-path:
     description: Optional Markdown file appended to the report (for example a trivy section).
     required: false
@@ -36,7 +43,7 @@ outputs:
     description: The whole report (also appended to the job summary).
     value: ${{ steps.render.outputs.report-path }}
   comment-path:
-    description: The report capped for a pull request comment.
+    description: The report within the pull request comment budget (60,000 bytes), with the commit and run footer.
     value: ${{ steps.render.outputs.comment-path }}
 runs:
   using: composite
@@ -51,6 +58,7 @@ runs:
         LOG_PATH: ${{ inputs.log-path }}
         OUTCOME: ${{ inputs.outcome }}
         EXIT_CODE: ${{ inputs.exit-code }}
+        REFUSED: ${{ inputs.refused }}
         EXTRA_MARKDOWN_PATH: ${{ inputs.extra-markdown-path }}
       run: '"$GITHUB_ACTION_PATH/render-report.sh"'
 

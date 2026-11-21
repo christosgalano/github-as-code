@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Writes the state backend for the terraform-setup action. Runs in the Terraform root, before init.
 #
-# In:  BACKEND (s3, azurerm, or empty for none), BACKEND_KEY (the state file name, for example access.tfstate),
+# In:  BACKEND (s3, azurerm, or empty for none), BACKEND_KEY (the state file name, for example identity.tfstate),
 #      and the backend's settings from the environment (repository or environment variables in the workflow):
 #        s3:      TF_STATE_BUCKET, TF_STATE_REGION
 #        azurerm: TF_STATE_STORAGE_ACCOUNT, TF_STATE_CONTAINER, TF_STATE_RESOURCE_GROUP (optional)

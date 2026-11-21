@@ -1,15 +1,16 @@
 name: "Terraform: Gate"
 description: >-
   One stable check for a set of jobs, for a ruleset or branch protection to require. Run it in a job with `if: always()` and
-  `needs: [...]`, and pass each job's result. It fails when a job it waited for failed, was cancelled or has no result,
-  and lists every job's result in the job summary. A matrix creates one job per directory, so their names change
+  `needs: [...]`, and pass each job's result. It fails when a job it waited for failed, was cancelled, has no result or an
+  invalid one. The job summary has one line of totals on a pass, and on a failure the jobs that did not pass, with a link
+  to the run. A matrix creates one job per directory, so their names change
   with the pull request; the gate's name does not. The results are a short list, not the whole needs context, which can
   grow past the size GitHub allows for one value in a large pull request.
 inputs:
   results:
     description: >-
-      One job=result per line, for example plan=<the result of the plan job>, built from the needs context in the caller
-      (see the templates). A result is success, failure, cancelled or skipped.
+      One job=result per line, for example plan=<the result of the plan job>, built from the needs context in the caller.
+      A result is success, failure, cancelled or skipped; an empty or any other value fails the gate.
     required: true
   allow-skipped:
     description: >-
@@ -17,6 +18,12 @@ inputs:
       for example nothing to plan. false fails on any skipped job.
     required: false
     default: 'true'
+  name:
+    description: >-
+      What this gate checks, for the heading of its report: `checks` gives "gate: checks". Empty (default) writes "gate". Useful
+      when a workflow has more than one gate. It does not rename the job, so the required check keeps its name.
+    required: false
+    default: ''
 runs:
   using: composite
   steps:
@@ -25,4 +32,5 @@ runs:
       env:
         RESULTS: ${{ inputs.results }}
         ALLOW_SKIPPED: ${{ inputs.allow-skipped }}
+        NAME: ${{ inputs.name }}
       run: '"$GITHUB_ACTION_PATH/gate.sh"'

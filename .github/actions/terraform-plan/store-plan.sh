@@ -27,10 +27,12 @@ record() { # <jq object for .storage> [jq args...]
   mv "${meta}.new" "${meta}"
 }
 
-# Terraform writes this file only for a root that has a backend.
+# Terraform writes this file only for a root that has a backend. A file that cannot be read is not "no backend".
 backend_file="${TF_DATA_DIR:-.terraform}/terraform.tfstate"
-backend_type=""
-[ ! -f "${backend_file}" ] || backend_type="$(jq -r '.backend.type // empty' "${backend_file}")"
+if ! backend_type="$(jq -er '.backend.type | strings | select(length > 0)' "${backend_file}" 2>/dev/null)"; then
+  echo "::error::terraform-plan: could not confirm the backend from ${backend_file}, so the plan was not stored. A saved plan is stored next to the state: set the backend input of terraform-setup, or save: false." >&2
+  exit 1
+fi
 cfg() { jq -r --arg k "$1" '.backend.config[$k] // empty' "${backend_file}"; }
 
 key="$(cfg key)"
