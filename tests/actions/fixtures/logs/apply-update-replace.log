@@ -1,0 +1,12 @@
+terraform_data.replaced: Destroying... [id=ID]
+terraform_data.replaced: Destruction complete after 0s
+terraform_data.kept: Modifying... [id=ID]
+terraform_data.kept: Modifications complete after 0s [id=ID]
+terraform_data.replaced: Creating...
+terraform_data.replaced: Creation complete after 0s [id=ID]
+
+Apply complete! Resources: 1 added, 1 changed, 1 destroyed.
+
+Outputs:
+
+name = "changed"

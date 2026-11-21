@@ -1,0 +1,10 @@
+terraform_data.replaced: Creating...
+terraform_data.kept: Creating...
+terraform_data.kept: Creation complete after 0s [id=ID]
+terraform_data.replaced: Creation complete after 0s [id=ID]
+
+Apply complete! Resources: 2 added, 0 changed, 0 destroyed.
+
+Outputs:
+
+name = "example"

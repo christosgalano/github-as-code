@@ -1,0 +1,18 @@
+terraform_data.kept: Creating...
+terraform_data.replaced: Creating...
+terraform_data.boom[0]: Creating...
+terraform_data.kept: Creation complete after 0s [id=ID]
+terraform_data.replaced: Creation complete after 0s [id=ID]
+terraform_data.boom[0]: Provisioning with 'local-exec'...
+terraform_data.boom[0] (local-exec): Executing: ["/bin/sh" "-c" "echo boom >&2; exit 1"]
+terraform_data.boom[0] (local-exec): boom
+╷
+│ Error: local-exec provisioner error
+│ 
+│   with terraform_data.boom[0],
+│   on main.tf line 33, in resource "terraform_data" "boom":
+│   33:   provisioner "local-exec" {
+│ 
+│ Error running command 'echo boom >&2; exit 1': exit status 1. Output: boom
+│ 
+╵

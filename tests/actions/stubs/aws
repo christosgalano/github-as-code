@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# A stub aws CLI for the plan storage tests: a bucket is a directory ($STUB_S3/<bucket>/<key>). put-object stores the
+# body under its key and answers with a version; get-object gives it back. STUB_FAIL makes the call fail the way S3
+# refuses one; STUB_UNVERSIONED answers without a version. Every call is appended to $STUB_CLI_LOG.
+echo "$*" >>"${STUB_CLI_LOG}"
+[ -z "${STUB_FAIL:-}" ] || { echo "An error occurred (AccessDenied) when calling the operation: Access Denied" >&2; exit 254; }
+op="$2"
+shift 2
+bucket="" key="" body="" out=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --bucket) bucket="$2"; shift 2 ;;
+    --key) key="$2"; shift 2 ;;
+    --body) body="$2"; shift 2 ;;
+    --region | --output | --version-id) shift 2 ;;
+    *) out="$1"; shift ;;
+  esac
+done
+object="${STUB_S3}/${bucket}/${key}"
+case "${op}" in
+  put-object)
+    mkdir -p "$(dirname "${object}")"
+    cp "${body}" "${object}"
+    if [ -n "${STUB_UNVERSIONED:-}" ]; then echo '{"ETag": "x"}'; else echo '{"ETag": "x", "VersionId": "v-123"}'; fi
+    ;;
+  get-object)
+    [ -f "${object}" ] || { echo "An error occurred (NoSuchKey) when calling the GetObject operation: The specified key does not exist." >&2; exit 254; }
+    cp "${object}" "${out}"
+    echo '{}'
+    ;;
+esac

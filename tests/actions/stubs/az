@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# A stub az CLI for the plan storage tests: a container is a directory ($STUB_AZ/<account>/<container>/<name>).
+# STUB_FAIL makes the call fail the way Azure refuses one. Every call is appended to $STUB_CLI_LOG.
+echo "$*" >>"${STUB_CLI_LOG}"
+[ -z "${STUB_FAIL:-}" ] || { echo "ERROR: AuthorizationPermissionMismatch: This request is not authorized to perform this operation." >&2; exit 1; }
+[ "$1 $2" = "storage blob" ] || exit 0
+op="$3"
+shift 3
+account="" container="" name="" file=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --account-name) account="$2"; shift 2 ;;
+    --container-name) container="$2"; shift 2 ;;
+    --name) name="$2"; shift 2 ;;
+    --file) file="$2"; shift 2 ;;
+    --auth-mode) shift 2 ;;
+    *) shift ;;
+  esac
+done
+blob="${STUB_AZ}/${account}/${container}/${name}"
+case "${op}" in
+  upload)
+    mkdir -p "$(dirname "${blob}")"
+    cp "${file}" "${blob}"
+    echo '{}'
+    ;;
+  download)
+    [ -f "${blob}" ] || { echo "ERROR: The specified blob does not exist. ErrorCode:BlobNotFound" >&2; exit 1; }
+    cp "${blob}" "${file}"
+    echo '{}'
+    ;;
+esac
