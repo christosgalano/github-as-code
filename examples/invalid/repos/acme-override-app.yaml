@@ -1,0 +1,7 @@
+# A setting that overrides a default needs an exception that says why
+name: acme-override-app
+description: Application that turns off the wiki
+team: acme-web-developers
+visibility: private
+settings:
+  has_wiki: false

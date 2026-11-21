@@ -35,8 +35,9 @@ test_too_long_is_denied if {
 }
 
 test_a_platform_name_may_end_in_anything if {
-	some name in ["platform-github-repo", "platform-github-as-code", "platform-workflows"]
-	count(repository.deny) == 0 with input as object.union(valid, {"name": name})
+	every name in ["platform-github-repo", "platform-github-as-code", "platform-workflows"] {
+		count(repository.deny) == 0 with input as object.union(valid, {"name": name})
+	}
 }
 
 test_public_needs_exception if {
@@ -149,19 +150,86 @@ test_a_repository_with_the_secret_scan_does_not_warn_about_it if {
 	not "repository \"shop-frontend\": secret_scanning is not true, so the organisation's secret scan does not run on it" in warnings
 }
 
+test_secret_scanning_as_the_string_true_is_on if {
+	warnings := repository.warn with input as object.union(valid, {"properties": {"secret_scanning": "true"}})
+	not "repository \"shop-frontend\": secret_scanning is not true, so the organisation's secret scan does not run on it" in warnings
+}
+
 test_legacy_name_may_use_uppercase_and_an_underscore if {
-	some name in ["Style-guide", "style_guide"]
-	count(repository.deny) == 0 with input as object.union(valid, {"name": name}) with data.legacy.repositories as [name]
+	every name in ["Style-guide", "style_guide"] {
+		count(repository.deny) == 0 with input as object.union(valid, {"name": name}) with data.legacy.repositories as [name]
+	}
 }
 
 test_legacy_does_not_exempt_the_characters if {
-	some name in [".github", "style--guide", "-style", "style guide"]
-	denials := repository.deny with input as object.union(valid, {"name": name}) with data.legacy.repositories as [name]
-	denials == {sprintf("repository %q: use only letters, digits, and a single - or _ between them", [name])}
+	every name in [".github", "style--guide", "-style", "style guide"] {
+		denials := repository.deny with input as object.union(valid, {"name": name}) with data.legacy.repositories as [name]
+		denials == {sprintf("repository %q: use only letters, digits, and a single - or _ between them", [name])}
+	}
 }
 
 test_legacy_does_not_exempt_githubs_length_limit if {
 	name := concat("", [x | some _ in numbers.range(1, 101); x := "a"])
 	denials := repository.deny with input as object.union(valid, {"name": name}) with data.legacy.repositories as [name]
 	denials == {sprintf("repository %q: GitHub allows at most 100 characters", [name])}
+}
+
+test_the_secret_scan_needs_actions if {
+	denials := repository.deny with input as object.union(valid, {"properties": {"secret_scanning": true}})
+	denials == {`repository "shop-frontend": secret_scanning is true, so the scan workflow must run: set actions: true`}
+}
+
+test_the_secret_scan_with_actions_passes if {
+	count(repository.deny) == 0 with input as object.union(valid, {"properties": {"secret_scanning": true}, "actions": true})
+}
+
+test_security_updates_need_alerts if {
+	denials := repository.deny with input as object.union(valid, {"dependabot": {"security_updates": true}})
+	count(denials) == 1
+}
+
+test_security_updates_with_alerts_are_allowed if {
+	count(repository.deny) == 0 with input as object.union(valid, {"dependabot": {"alerts": true, "security_updates": true}})
+}
+
+test_alerts_alone_and_no_field_are_allowed if {
+	count(repository.deny) == 0 with input as object.union(valid, {"dependabot": {"alerts": true}})
+	count(repository.deny) == 0 with input as valid
+}
+
+test_an_archived_repository_with_dependabot_is_denied if {
+	denials := repository.deny with input as object.union(valid, {"archived": true, "id": 1001, "dependabot": {"alerts": true}})
+	denials == {`archived-repository-has-no-dependabot: repository "shop-frontend": archived, so GitHub refuses Dependabot settings; remove the dependabot lines`}
+}
+
+test_an_archived_repository_without_dependabot_passes if {
+	count(repository.deny) == 0 with input as object.union(valid, {"archived": true, "id": 1001})
+	count(repository.deny) == 0 with input as object.union(valid, {"archived": true, "id": 1001, "dependabot": {}})
+}
+
+test_dependabot_on_a_repository_that_is_not_archived_passes if {
+	count(repository.deny) == 0 with input as object.union(valid, {"archived": false, "dependabot": {"alerts": true}})
+}
+
+internal_warning := "repository-internal-needs-an-exception: repository \"shop-frontend\" is internal; add an exception that says why, or make it private"
+
+test_an_internal_repository_without_an_exception_warns_and_never_blocks if {
+	shared := object.union(valid, {"visibility": "internal"})
+	internal_warning in repository.warn with input as shared
+	count(repository.deny) == 0 with input as shared
+}
+
+test_an_internal_repository_with_an_exception_does_not_warn if {
+	shared := object.union(valid, {"visibility": "internal", "exception": "Shared tooling every member reads"})
+	not internal_warning in repository.warn with input as shared
+}
+
+test_a_private_repository_does_not_warn_about_visibility if {
+	not internal_warning in repository.warn with input as valid
+}
+
+test_a_new_repository_cannot_start_archived if {
+	denials := repository.deny with input as object.union(valid, {"archived": true})
+	some d in denials
+	startswith(d, "repository-new-is-not-archived")
 }

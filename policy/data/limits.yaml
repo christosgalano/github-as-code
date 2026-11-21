@@ -1,8 +1,19 @@
 # Limits the policy enforces. They live here, not in the rules, so they are easy to find and a change is a reviewed pull
-# request. The policy fails closed: without this file, or with a value that is not a whole number of at least 1, every access
-# check fails on limits-are-set.
+# request. The policy fails closed: without this file, with a count that is not a whole number of at least 1, or without a
+# control repository, every access check fails on limits-are-set.
 limits:
+  # How many days before an end date (an external's review_due, a member's ends, a repository's exception_ends) the policy starts
+  # to warn. The daily check (scripts/daily-check.sh) reads it too, so the two agree.
+  warn_days: 14
   externals:
-    # How far ahead an external collaborator's expires may be, in months from the day of the check. Renewing is a one-line
-    # pull request, so a later date only hides access nobody reviews. 12 is a year; keep it at 24 or less.
-    max_expiry_months: 12
+    # How far ahead an external collaborator's review_due may be, in months from the day of the check. Setting a new date is a
+    # one-line pull request, so a later date only hides access nobody reviews. 12 is a year; keep it at 24 or less. A date that
+    # has passed only warns: nothing is removed by it.
+    max_review_months: 12
+  # The repository that holds this configuration and runs its pipeline. The access rules check that it runs Actions and that a
+  # ruleset requires its status checks.
+  control_repository: github-as-code
+  # The status checks a ruleset must require on the control repository, by the context names its workflow reports. `checks` is
+  # the job of .github/workflows/checks.yml that runs the schemas, the policy, the change checks and the tests.
+  control_checks:
+    - checks

@@ -2,3 +2,8 @@ name: acme-frontend
 description: Customer-facing web application for Acme
 team: acme-web-developers
 visibility: private
+actions: true
+properties:
+  secret_scanning: true
+access:
+  acme-web-developers: push

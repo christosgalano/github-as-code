@@ -1,0 +1,5 @@
+slug: acme-web-leads
+name: Acme Web Leads
+description: Leads of the Acme web applications
+leads:
+  - example-lead

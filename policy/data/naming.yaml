@@ -10,6 +10,7 @@ naming:
     - engineers
     - leads
     - maintainers
+    - owners
     - qa
     - readonly
     - release

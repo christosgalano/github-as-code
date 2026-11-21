@@ -1,0 +1,7 @@
+# The secret scan is a required workflow, so a repository that has it must run Actions
+name: acme-scan
+description: Scanned, but Actions are not enabled for it
+team: acme-web-developers
+visibility: private
+properties:
+  secret_scanning: true

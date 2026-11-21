@@ -1,0 +1,8 @@
+# GitHub refuses Dependabot settings on an archived repository
+name: acme-archived-api
+description: Archived API
+team: acme-web-developers
+visibility: private
+archived: true
+dependabot:
+  alerts: true

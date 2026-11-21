@@ -7,5 +7,5 @@ with the made-up legacy list in `data/`.
 - `valid/repos/`, `invalid/repos/`: a file per repository, checked with the `github.repository` rules.
 - `valid/teams/`, `invalid/teams/`: a file per team, checked with the `github.team` rules.
 - `legacy/`, `data/`: entries with old-style names, and the made-up legacy list that exempts them.
-- The cross-file cases (a full set of members, teams, repositories, and externals) are the fixtures in
-  `terraform/access/tests/fixtures/`.
+- The cross-file cases (a full set of members, teams, repositories, externals and rulesets) are the fixtures in
+  `terraform/tests/fixtures/`, which `scripts/check-fixtures.sh` runs through the `github.access` rules.

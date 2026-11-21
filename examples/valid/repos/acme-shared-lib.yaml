@@ -1,0 +1,11 @@
+# Internal shows the repository to every member of the organisation, so the file says why
+name: acme-shared-lib
+description: Libraries every Acme team reads
+team: acme-web-developers
+visibility: internal
+exception: Shared libraries every member reads
+actions: true
+properties:
+  secret_scanning: true
+access:
+  acme-web-developers: push

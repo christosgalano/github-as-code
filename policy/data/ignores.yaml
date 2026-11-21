@@ -1,7 +1,10 @@
-# Known debt in the access files: violations of the cross-file rules (policy/github/access) that are listed and
-# so do not block. Each one still shows as a warning, and an entry that matches nothing asks to be removed, so the
-# list only shrinks. Do not add an entry for new files; fix the file instead.
-#   - rule: external-has-reason-owner-and-expiry     # the rule id at the start of the message
-#     subject: example-vendor-1                      # the thing it is about (login, slug or repository name)
+# Known debt in the access files: violations of the cross-file rules (policy/github/access) that are listed and so do not
+# block. Each one still shows as a warning, and an entry that matches nothing asks to be removed.
+# The list only shrinks: never add an entry for a new file or a new grant; fix the file instead.
+# An entry is the whole message, so a problem that changes (a higher permission, another repository) blocks:
+#   - rule: external-has-reason-owner-and-review              # the rule id at the start of the message
+#     subject: example-vendor-1 has no review_due             # the rest of the message, exactly
+# A partial fix replaces its entry. member-is-identified names every field a file is missing in one message, so fixing one field
+# changes the message: the old entry goes stale and the narrower message blocks until its entry replaces the old one.
 ignores:
   access: []

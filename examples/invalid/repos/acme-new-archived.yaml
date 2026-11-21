@@ -1,0 +1,6 @@
+# A repository without an id would be created, and GitHub cannot create one archived
+name: acme-new-archived
+description: New repository that starts archived
+team: acme-web-developers
+visibility: private
+archived: true

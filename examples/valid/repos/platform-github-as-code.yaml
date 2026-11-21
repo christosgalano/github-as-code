@@ -1,6 +1,0 @@
-name: platform-github-as-code
-description: GitHub teams, users, org settings and access as code
-team: platform-engineers
-visibility: private
-properties:
-  secret_scanning: true

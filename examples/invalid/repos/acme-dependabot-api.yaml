@@ -1,0 +1,7 @@
+# Security updates need alerts
+name: acme-dependabot-api
+description: API with security updates but no alerts
+team: acme-web-developers
+visibility: private
+dependabot:
+  security_updates: true

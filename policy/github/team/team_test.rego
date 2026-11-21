@@ -8,6 +8,10 @@ test_valid_team_has_no_denials if {
 	count(team.deny) == 0 with input as valid
 }
 
+test_the_owners_team_is_a_valid_name if {
+	count(team.deny) == 0 with input as {"slug": "github-owners", "name": "github-owners"}
+}
+
 test_missing_fields_are_denied if {
 	denials := team.deny with input as {}
 	count(denials) == 2
@@ -78,7 +82,8 @@ test_legacy_slug_may_use_an_underscore if {
 }
 
 test_legacy_does_not_exempt_the_characters if {
-	some slug in ["data--bi", "data-bi-", "data.bi", "ent:security"]
-	denials := team.deny with input as {"slug": slug, "name": slug} with data.legacy.teams as [slug]
-	denials == {sprintf("team %q: use only lowercase letters, digits, and a single - or _ between them", [slug])}
+	every slug in ["data--bi", "data-bi-", "data.bi", "ent:security"] {
+		denials := team.deny with input as {"slug": slug, "name": slug} with data.legacy.teams as [slug]
+		denials == {sprintf("team %q: use only lowercase letters, digits, and a single - or _ between them", [slug])}
+	}
 }

@@ -100,12 +100,8 @@ warn contains msg if {
 	msg := sprintf("team %q: follows the naming rules, so remove it from the legacy list", [input.slug])
 }
 
-# METADATA
-# title: The role of a team.
-# description: The last part of the slug.
+# The role of a team: the last part of the slug.
 role(slug) := regex.split(`-`, slug)[count(regex.split(`-`, slug)) - 1]
 
-# METADATA
-# title: The slug GitHub derives from a name.
-# description: Lowercase, runs of other characters become one hyphen, no hyphen at either end.
+# The slug GitHub derives from a name: lowercase, runs of other characters become one hyphen, no hyphen at either end.
 slugify(name) := trim(regex.replace(lower(name), `[^a-z0-9]+`, "-"), "-")

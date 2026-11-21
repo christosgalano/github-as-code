@@ -1,0 +1,10 @@
+# Archived and frozen: it exists already (id), and has no Dependabot settings
+name: acme-old-site
+id: 1001
+description: Retired marketing site, read only
+team: acme-web-developers
+visibility: private
+archived: true
+actions: true
+properties:
+  secret_scanning: true

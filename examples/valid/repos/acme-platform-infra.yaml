@@ -1,0 +1,10 @@
+# The platform team's own repository: it holds admin as the standard, so no exception is needed
+name: acme-platform-infra
+description: GitHub teams, users, org settings and access as code
+team: platform-admins
+visibility: private
+actions: true
+properties:
+  secret_scanning: true
+access:
+  platform-admins: admin
