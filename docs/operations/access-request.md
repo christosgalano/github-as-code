@@ -21,12 +21,13 @@ mistake this page prevents. Access read from one place can be reviewed and remov
    settings `maintain` ([what each allows](../design/permissions-model/repository-access.md#what-each-permission-allows)).
    `admin` is not granted on a person's request: it stays with the platform team. A team's `admin` is an exception with a reason and an end
    date ([repository access](../design/permissions-model/repository-access.md#the-standard-access-of-a-repository)), decided by the platform team.
-4. **What does each candidate team reach?** For every team that grants X at that permission or less, list all of its
-   repositories and members:
+4. **What does each candidate team reach?** For every team that grants X at that permission or less, list its organisation roles,
+   all of its repositories and its members. A role such as `security_manager` or `all_repo_read` reaches every repository:
 
    ```sh
    t=<team-slug>
-   conftest parse --combine config/repos/*.yaml config/members/*.yaml | jq -r --arg t "$t" '
+   conftest parse --combine config/repos/*.yaml config/members/*.yaml config/teams/*.yaml | jq -r --arg t "$t" '
+     (map(select(.path|startswith("config/teams/"))|.contents|select(.slug==$t)|(.org_roles // [])[]|"role   \(.)")),
      (map(select(.path|startswith("config/repos/"))|.contents|select(.access[$t])|"repo   \(.name)\t\(.access[$t])")),
      (map(select(.path|startswith("config/members/"))|.contents|select(.teams[$t])|"member \(.login)\t\(.teams[$t])"))|.[]'
    ```

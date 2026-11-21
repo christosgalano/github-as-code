@@ -45,24 +45,29 @@ README (`terraform/<root>/README.md`) only for what that root does.
 pre-commit install                       # once: yamllint and the schema check run on every commit
 pre-commit run --all-files               # yamllint, and the shape (JSON Schema) of every config file
 scripts/check-config.sh                  # the policy over the real files in config/
-python3 scripts/check-change.py <base-config> config   # the change checks against the base branch
+python3 scripts/check-change.py <base-config> config \
+  --base-policy-data <base-policy-data> --head-policy-data policy/data   # the change checks against the base branch
 scripts/check-fixtures.sh                # the cross-file policy over the Terraform fixtures
 scripts/check-examples.sh                # the per-file policy over examples/
 scripts/check-providers.sh               # no provider but integrations/github in the Terraform roots
-scripts/tests/*.sh                       # the tests of the scripts and the schemas
+for t in scripts/tests/*.sh; do bash "$t"; done   # the tests of the scripts and the schemas, as CI runs them
+shellcheck -x -S warning scripts/*.sh scripts/tests/*.sh .github/actions/*/*.sh .github/scripts/*.sh
 python3 scripts/sync-from-live.py --check  # does config/ still match GitHub? read-only; exit 1 on drift
 opa test policy                          # the policy tests
 regal lint policy                        # the Rego linter, with .regal/config.yaml
 terraform -chdir=terraform/<root> test   # the root's tests, against a mocked provider
-task check                               # all of the above, plus tflint, actionlint and shellcheck
+task check                               # all of the above, plus tflint and actionlint
 ```
 
-`terraform plan` against the real organisation needs a token. Use `GITHUB_TOKEN="$(gh auth token)"` in the command's environment only,
-never in a file, and only plan. After a change, fix the file, not the policy; never add to `legacy.yaml` or `ignores.yaml` to pass.
+These are what CI runs ([local checks](docs/operations/checks.md#run-checks-locally)). The plan to review is the pull request's CI plan:
+a local `terraform plan` lacks the state backend and the live inputs. After a change, fix the file, not the policy; never add to
+`legacy.yaml` or `ignores.yaml` to pass.
 
 ## Rules
 
 - Never print, log, or commit a token, key, or secret. Do not open `.env*`, keys, or state files.
+- A `terraform plan` against the real organisation is read-only and only that: the token goes in the command's environment
+  (`GITHUB_TOKEN="$(gh auth token)"`), never in a file. Compare a change with the pull request's CI plan, which has the live inputs.
 - Do not apply, destroy, import, or run state commands. The pipeline applies, and every change that adds, updates, or removes waits for
   an approval on the root's `-apply` environment.
 - A change to `policy/` or the Terraform needs a test: a Rego test next to the rule, a fixture and an entry in

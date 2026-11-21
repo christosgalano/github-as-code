@@ -20,7 +20,7 @@ organisation settings, Actions policy, organisation roles and rulesets are left 
 
 | Script | Use it | Writes |
 | --- | --- | --- |
-| `scripts/export-org.sh <org> <out-dir>` | the first time, from an empty `config/` | A new directory with `config/`, `policy/data/legacy.yaml` (names that break the conventions, so they pass as legacy until renamed), `policy/data/owners.yaml` and `REPORT.md`: what needs a person to decide (repositories with no owner team, empty teams, externals without a reason, owner and review date, members granted a repository directly, rulesets it could not convert) and what the first apply would change |
+| `scripts/export-org.sh <org> <out-dir>` | the first time, from an empty `config/` | A new directory with `config/`, `policy/data/legacy.yaml` (names that break the conventions, so they pass as legacy until renamed), `policy/data/owners.yaml` and `REPORT.md`: what needs a person to decide (repositories with no owner team, empty teams, externals without a reason, owner and review date, members granted a repository directly, teams holding `all_repo_admin`, which stay out of the team file and need to go to each person, rulesets it could not convert) and what the first apply would change |
 | `scripts/sync-from-live.py` | to bring existing files up to GitHub, to fill every `id`, and any time later ([mirror](sync-from-live.md)) | The files in `config/` themselves, keeping what only people know |
 
 The usual order: export into a new directory, read `REPORT.md`, copy the files over `config/`, settle each item in the files, then run

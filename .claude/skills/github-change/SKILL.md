@@ -37,7 +37,7 @@ If the request names no person, repository or permission, ask for it. Do not gue
 Read, do not assume:
 
 - The person's member or external file, the repository's file (`team:` is the owner team), and the files of every team involved.
-- For each candidate team, everything it reaches and who is in it (the command in `access-request.md#before-choosing`).
+- For each candidate team, everything it reaches (its organisation roles, which reach every repository, and its repositories) and who is in it (the command in `access-request.md#before-choosing`).
 - **The id of a new person.** `gh api users/<login> --jq '[.login, .id]'`: the file name and every `users:` key use GitHub's spelling of the
   login, and `id` is the number it returns. A login that returns another account's id, or no one, stops the change.
 - Whether the owner team's lead (`leads:` in `config/teams/<slug>.yaml`) confirmed. A team with no lead: say so; the platform team reviewer
@@ -79,13 +79,14 @@ If the person changes the request, explain again.
 After a yes:
 
 1. Edit only the files listed. Copy a new file from `config/templates/`.
-2. Run `pre-commit run --all-files` and `scripts/check-config.sh`, and the change checks against `origin/main`
-   (`python3 scripts/check-change.py <base-config> config`, see `docs/operations/checks.md`). On a failure, fix the file, not the policy;
-   if the fix changes the effect, go back to step 3. Never add to `policy/data/legacy.yaml` or `ignores.yaml` (`debt-only-shrinks`).
-3. Show the diff and the check results. Where a plan can run (`terraform -chdir=terraform/<root> plan` for `identity` or `repos`, with
-   `GITHUB_TOKEN="$(gh auth token)"` in the command's environment only), compare its summary with the explanation; a line the
-   explanation does not cover is reported, not ignored. After an offboarding edit, search `config/` again for the login: nothing active
-   may remain.
+2. Run the local checks against the pull request's base (`docs/operations/checks.md#run-checks-locally`), including both policy data
+   directories. On a failure, fix the file, not the policy; if the fix changes the effect, go back to step 3. Never add to
+   `policy/data/legacy.yaml` or `ignores.yaml` (`debt-only-shrinks`).
+3. Show the diff and the check results. The plan to compare with the explanation is the pull request's: its plan comments and the
+   `overview` in CI. A local `terraform plan` misreports: it lacks the state backend and the live inputs the plan job reads (the active
+   members for `identity`, the live environments for `repos`), so it shows existing things as created. Compare the CI plan's summary
+   with the explanation; a line the explanation does not cover is reported, not ignored. After an offboarding edit, search `config/`
+   again for the login: nothing active may remain.
 
 ## 5. Commit and the pull request
 

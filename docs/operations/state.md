@@ -50,8 +50,8 @@ On `main` each root's plan is saved as `plans/[<prefix>/]<root>.tfstate.tfplan.g
 holds only that record, never the plan. A saved plan holds every planned value in clear text, so it sits in the store, readable only by
 those who can read the state, and is treated as sensitive. The apply refuses a plan whose hash differs, that was made from another
 commit, tool version, lock file or directory, or that is missing or expired, and Terraform refuses one made against a state that has
-since changed. A newer plan in the store, or a change between the approval and the apply, therefore fails the apply rather than applying
-something nobody read. A failure names the reason and the recovery, which is a new run and a new approval. What the guards do and do
+since changed. The apply fetches exactly the object version it recorded and checks its hash, so a newer plan uploaded to the same key does not
+replace it, and a change to the state between the approval and the apply fails the apply rather than applying something nobody read. A failure names the reason and the recovery, which is a new run and a new approval. What the guards do and do
 not promise: [pipeline](../design/pipeline.md#the-saved-plan).
 
 **Retention.** A plan is useless once applied or replaced, so the store expires `plans/` after a few days (a lifecycle rule on the

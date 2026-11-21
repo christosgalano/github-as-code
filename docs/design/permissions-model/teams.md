@@ -7,7 +7,7 @@ A team is the only way a member reaches a repository. It is named for what its m
 products (`web-frontend`); a product team (`checkout-developers`) is for a narrow audience that no domain team fits, and covers
 the product's repositories ([access requests](../../operations/access-request.md#product-teams)).
 
-Joining a team gives every repository it reaches, so a request for one repository is decided by what the team reaches, not by
+Joining a team gives everything it reaches: every repository it is granted, and every repository an organisation role it holds covers. So a request for one repository is decided by what the team reaches, not by
 whether it grants that repository ([access requests](../../operations/access-request.md)).
 
 ## Target

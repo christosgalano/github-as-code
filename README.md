@@ -14,7 +14,8 @@ To adopt it, follow [`SETUP.md`](SETUP.md) once, then delete it.
 - **Checked before planned.** A JSON Schema checks the shape of every file (a pre-commit hook, so a typo fails on commit), a
   policy (Rego, run with `conftest`) checks names, ownership, review dates and the rules across files, and change checks compare
   the pull request with its base.
-- **Access goes through teams.** Anything else is an exception with an owner, a reason and a review date.
+- **Access goes through teams.** Organisation roles are declared in the team's file (`all_repo_admin` only per person); anything else
+  is an exception with an owner, a reason and a review date.
 - **A new repository is one file.** Merging it creates the repository with its settings, access, environments and the
   organisation's rulesets from the first minute. What goes in it (code, CODEOWNERS, workflows) is the owner team's first pull request.
 - **Plan on the pull request, apply a saved plan behind an approval.** Nothing changes the organisation except the pipeline,
@@ -31,7 +32,7 @@ Every `-` and `~` line in a plan matters, because team members and repository co
 ## Make a change
 
 1. Copy the template for the kind of thing from [`config/templates/`](config/templates/) into `config/`, named after it, and fill it in.
-2. `pre-commit run --all-files` and `scripts/check-config.sh` ([commands](CLAUDE.md#commands)). Fix the file, not the policy.
+2. Run the [local checks](docs/operations/checks.md#run-checks-locally) (`task check` runs them all). Fix the file, not the policy.
 3. Open a pull request. A platform team member other than you reviews it; the approvals after the merge are in
    [review and approve](docs/operations/review-and-approve.md).
 

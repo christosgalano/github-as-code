@@ -78,5 +78,5 @@ The rules do not bend for urgency or seniority:
 - `.github/workflows/daily-check.yml` runs every day and keeps one issue up to date: the policy and the dates ([the daily check](daily-check.md)).
 - `.github/dependabot.yml` keeps the action and provider pins current ([Dependabot](dependabot.md)).
 
-What a failing check means and the fix: [checks](checks.md). Run the same checks locally with the commands in
-[`CLAUDE.md`](../../CLAUDE.md#commands). Each file's shape: [`config/README.md`](../../config/README.md).
+What a failing check means and the fix: [checks](checks.md). Run the same checks locally with the
+[commands](checks.md#run-checks-locally). Each file's shape: [`config/README.md`](../../config/README.md).

@@ -9,10 +9,30 @@ the file, never the policy, and never add to `legacy.yaml` or `ignores.yaml` to 
 | Change checks | a step: the base branch's `config/` against the pull request's | every pull request | `scripts/check-change.py` |
 | Plan gates | the plan of each root | every pull request as a preview (`identity`, `repos`); on `main` before the approval (all three) | `policy/github/plan/<root>/`, over the plan's JSON |
 
+## Run checks locally
+
+Run `pre-commit install` once to enable the commit hooks, and `task check` for everything below plus tflint and actionlint. The change
+checks need the pull request's base. The commands are what CI runs ([pipeline checks](../design/pipeline.md#what-runs)).
+
 ```sh
+pre-commit run --all-files                                # yamllint and the shape of every file
 scripts/check-config.sh                                   # the policy over config/
 git worktree add ../base origin/main                      # the base files
-python3 scripts/check-change.py ../base/config config      # the change checks
+python3 scripts/check-change.py ../base/config config \
+  --base-policy-data ../base/policy/data --head-policy-data policy/data   # the change checks, debt-only-shrinks included
+opa test policy && conftest verify --policy policy        # the policy tests
+scripts/check-fixtures.sh && scripts/check-examples.sh    # the policy over the fixtures and the examples
+regal lint policy                                         # the Rego linter
+scripts/check-providers.sh                                # only the GitHub provider
+for t in scripts/tests/*.sh; do bash "$t"; done           # the script tests
+shellcheck -x -S warning scripts/*.sh scripts/tests/*.sh .github/actions/*/*.sh .github/scripts/*.sh
+```
+
+For Terraform changes, initialise the affected root locally and run its mocked tests. Set `root` to `identity`, `repos` or `org`.
+
+```sh
+root=identity
+terraform -chdir="terraform/$root" init -backend=false && terraform -chdir="terraform/$root" test
 ```
 
 ## Policy rules
@@ -90,6 +110,7 @@ environment, which GitHub does not accept):
 | Rule | Fails when | Fix |
 | --- | --- | --- |
 | `org-role-team-is-ignored` | a team that holds an organisation role reaching every repository has no `ignored-teams/` file | add it ([ignore](ignore-and-exceptions.md#add-an-ignored-team)) |
+| `all-repo-admin-is-personal` | a team's file names `all_repo_admin` | give the role to each person in their own file ([organisation Owners](../design/permissions-model/org-owners.md)) |
 | `ignored-team-is-valid` | an ignored team has no `reason`, a repository grants it, or its team holds no organisation role that reaches every repository | add the reason, or remove the grant; when the role is retired, remove the ignored-teams file in the same pull request |
 | `ignored-team-has-owner-and-review` *(warns)* | an ignored team has no owner or review date | add them |
 | `ruleset-bypass-team-is-known` | a ruleset's `bypass` names a team with no file | correct the slug |

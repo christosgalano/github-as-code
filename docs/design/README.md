@@ -21,7 +21,8 @@ flowchart LR
   ORG --- REPO
 ```
 
-- A member reaches a repository only through a team. Membership alone grants nothing (base permission `none`).
+- A member reaches a repository only through a team, or through an organisation role a team holds, which reaches every repository.
+  Membership alone grants nothing (base permission `none`). `all_repo_admin` is never a team's: it goes to each person in their own file.
 - An external is never in a team. Their grant is direct, on named repositories, in each repository's file, and is reviewed on a date
   that removes nothing ([dates](permissions-model/dates.md)).
 - A repository's file is the whole list of who reaches it. Anything else found live is removed on the next apply.
