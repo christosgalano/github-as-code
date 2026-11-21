@@ -23,6 +23,13 @@ if ! [[ "${key}" == plans/* ]] || ! [[ "${want}" =~ ^[0-9a-f]{64}$ ]] || [ -z "$
   exit 1
 fi
 
+case "${plan_file}" in
+  */*)
+    echo "plan-meta.json has an invalid plan file name ('${plan_file}')"
+    exit 1
+    ;;
+esac
+
 work="$(mktemp -d)"
 trap 'rm -rf "${work}"' EXIT
 case "${type}" in
