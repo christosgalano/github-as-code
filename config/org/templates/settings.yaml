@@ -1,0 +1,27 @@
+# yaml-language-server: $schema=../../schemas/org-settings.schema.json
+# Copy to config/org/settings.yaml to manage the organisation's own settings (github_organization_settings). Without that file
+# they are not managed and GitHub keeps what it has. A field left out falls back to the provider's default (read for everyone,
+# members can create repositories), not to what is on GitHub, so the file lists every field: start from scripts/export-org.sh,
+# which writes the live values, rather than from this file.
+# Ideas for a baseline: default_repository_permission none, members cannot create public repositories, web commit sign-off
+# required, and secret scanning and push protection on for new repositories.
+billing_email: billing@example.com
+# name: Acme
+default_repository_permission: none
+members_can_create_repositories: false
+members_can_create_public_repositories: false
+members_can_create_private_repositories: false
+members_can_create_internal_repositories: false
+members_can_create_pages: false
+members_can_create_public_pages: false
+members_can_create_private_pages: false
+members_can_fork_private_repositories: false
+web_commit_signoff_required: true
+has_organization_projects: true
+has_repository_projects: true
+advanced_security_enabled_for_new_repositories: false
+dependabot_alerts_enabled_for_new_repositories: true
+dependabot_security_updates_enabled_for_new_repositories: true
+dependency_graph_enabled_for_new_repositories: true
+secret_scanning_enabled_for_new_repositories: true
+secret_scanning_push_protection_enabled_for_new_repositories: true

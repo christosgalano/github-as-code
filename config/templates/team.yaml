@@ -4,3 +4,5 @@
 slug: <domain>-<role>
 name: <Domain Role>              # GitHub makes the slug from this name, so it must give the same slug
 description: <what the team does>
+leads:                           # who confirms requests to join it or for its repositories; members of the team
+  - <login>

@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=../../schemas/template-repository.schema.json
+# Copy to config/template-repository.yaml to create every new repository from a template repository. Without that file nothing
+# reads this one: a new repository starts empty (auto_init), and no pull request adds its CODEOWNERS.
+# The template repository holds what each new repository starts with, such as CODEOWNERS and .github/dependabot.yml; it is
+# marked as a template in GitHub and exists before the repository that uses it.
+repository: acme-repository-template

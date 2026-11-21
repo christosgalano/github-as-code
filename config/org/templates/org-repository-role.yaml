@@ -1,0 +1,7 @@
+# yaml-language-server: $schema=../../../schemas/org-repository-role.schema.json
+# Copy to config/org/repository-roles/<name>.yaml. The file name is the role name: its base, then what it adds, in kebab-case.
+name: <base>-<what-it-adds>
+description: <what a team that holds it can do>
+base: push                       # pull, triage, push or maintain
+permissions:                     # the fine-grained permissions it adds, as the API names them
+  - <permission>

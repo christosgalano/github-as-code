@@ -1,9 +1,11 @@
 # yaml-language-server: $schema=../../schemas/member.schema.json
 # Copy to config/members/<login>.yaml. The file name is the GitHub login.
 login: <login>
+# id: 123456789                  # the GitHub user id: scripts/sync-from-live.py writes it; the policy warns without it
 role: member                     # member; admin makes an organisation Owner and needs the login in policy/data/owners.yaml
-email: <name>@<company-domain>
+email: <name>@<company>.com      # the person's company email: it ties the login to a person
 type: employee                   # employee or contractor
 company: <company>
-teams:                           # team slug: member or maintainer
+# ends: 2027-06-30               # a contractor's last day (YYYY-MM-DD): needed with type: contractor; the policy warns near it
+teams:                           # team slug: member (maintainer: Owners only)
   <team-slug>: member

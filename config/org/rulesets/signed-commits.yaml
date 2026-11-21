@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=../../../schemas/org-ruleset.schema.json
+# Signed commits on the default branch of every repository. It starts in evaluate: the ruleset insights show which pushes it
+# would have blocked (bots, web commits and merges by GitHub are signed; local commits without a key are not). Set enforcement
+# to active once the insights come out clean.
+name: signed-commits
+enforcement: evaluate
+target: branch
+branches:
+  - ~DEFAULT_BRANCH
+repositories:
+  all: true
+bypass:
+  - actor_type: OrganizationAdmin
+    bypass_mode: always
+rules:
+  required_signatures: true

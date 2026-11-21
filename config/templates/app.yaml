@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=../../schemas/app.schema.json
+# Copy to config/apps/<slug>.yaml, for a GitHub App an Owner installed. It records the installation; an Owner installs it in GitHub.
+slug: <app-slug>
+publisher: <company that publishes it>   # never a personal account
+team: <owner-team-slug>                  # answers for the App at the twice-yearly review
+reason: <what it is for>
+repositories:                            # a list of repositories; `repositories: all` only for an App that reads
+  - <repository>
+permissions:                             # as GitHub names them, with read, write or admin
+  contents: read
+  metadata: read

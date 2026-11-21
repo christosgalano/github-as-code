@@ -1,16 +1,39 @@
 # yaml-language-server: $schema=../../schemas/repo.schema.json
-# Copy to config/repos/<name>.yaml. The name is <product>-<workload> and equals the file name.
+# Copy to config/repos/<name>.yaml. The name is <product>-<workload> and equals the file name. The repository gets GitHub's
+# secret scanning and push protection, the organisation's settings and rulesets, and, when config/template-repository.yaml
+# names a template, its CODEOWNERS and dependabot.yml (docs/operations/new-repository.md).
 name: <product>-<workload>
+# id: 123456789                  # the GitHub repository id: scripts/sync-from-live.py writes it once the repository exists
 description: <what the repository is for>
 team: <owner-team-slug>          # the owner team; it must also be in access
 visibility: private              # private or internal; public needs an exception with a reason
-access:                          # team slug: pull, triage, push, maintain or admin
-  <owner-team-slug>: push
+# archived: true                 # archive in its own pull request that changes nothing else; remove dependabot first
+access:                          # team slug: pull, triage, push, maintain, admin, or a role in config/org/repository-roles/
+  <owner-team-slug>: push        # a role from config/org/repository-roles/ instead when the team needs more than push
   # Ideas, if the organisation wants them on every repository:
   #   <platform-team>: admin       # one team that administers every repository, so owner teams cannot turn off rulesets
   #   <security-team>: pull        # read access for reviews and audits
   # Keep admin to that one team; a policy rule in policy/github/access can enforce it once the team is chosen.
+# users:                         # login: permission, for a person outside the organisation; a member reaches the repository through a team
+#   <external-login>: pull       # the login as its externals/<login>.yaml file spells it; at most push, maintain needs an exception there
+# exception: <why a rule does not apply, for example why a team holds admin>
+# exception_ends: 2027-06-30     # the date the exception is looked at again (required with a team's admin)
+actions: true                    # runs GitHub Actions, the organisation's allowlist only; remove with secret_scanning if it builds nothing
 properties:
-  secret_scanning: true          # required for a new repository
+  secret_scanning: true          # the organisation's pull request scan; required with actions: true, refused without it
   branch_protection: standard    # standard or strict
   owner_team: <owner-team-slug>
+dependabot:                      # remove a line and the feature goes off at the next apply
+  alerts: true                   # the list of known vulnerable dependencies
+  security_updates: true         # a pull request that fixes a vulnerable dependency; needs alerts
+# settings:                      # overrides of the creation defaults (terraform/repos/variables.tf); needs an exception
+#   allow_merge_commit: false
+# Environments, only when the repository deploys and the platform team manages them (the team then holds push, not a role
+# that adds environments). Add the approving team to access with pull.
+# environments:                  # named like the cloud accounts they deploy to
+#   dev: {}
+#   staging:
+#     branches: [main]
+#   prod:
+#     reviewers: [<approver-team-slug>]
+#     branches: [main]

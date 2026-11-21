@@ -2,3 +2,5 @@
 # Copy to config/ignored-teams/<slug>.yaml, for a team whose repository grants come from elsewhere (a security manager role).
 slug: <team-slug>
 reason: <why its grants are left alone>
+owner: <login of a member who answers for it>
+review_due: 2027-06-30              # when the exception is looked at again; it only reminds (docs/design/permissions-model/dates.md)
