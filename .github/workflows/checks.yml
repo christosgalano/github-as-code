@@ -159,6 +159,11 @@ jobs:
       - name: Check every file (yamllint, JSON Schema)
         run: pre-commit run --all-files --show-diff-on-failure --color always
 
+      - name: Install OPA
+        uses: open-policy-agent/setup-opa@b2b258e089860efaadaaf71bf6e3aecb4a3eeff1 # v2.4.0
+        with:
+          version: ${{ env.OPA_VERSION }}
+
       - name: Install conftest
         env:
           VERSION: ${{ env.CONFTEST_VERSION }}
