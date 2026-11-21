@@ -51,10 +51,15 @@ api "orgs/example-org/rulesets/501" '{"id":501,"name":"Branch protection","targe
 api "orgs/example-org/rulesets/502" '{"id":502,"name":"Signed","target":"branch","enforcement":"active",
   "conditions":{"ref_name":{"include":["~ALL"],"exclude":[]},"repository_name":{"include":["~ALL"],"exclude":[]}},
   "rules":[{"type":"required_signatures"}]}'
-api "orgs/example-org" '{"login":"example-org","id":42,"billing_email":"billing@example.com","name":"Example","blog":"","default_repository_permission":"read","members_can_create_repositories":true,"members_can_create_internal_repositories":null}'
+api "orgs/example-org" '{"login":"example-org","id":42,"billing_email":"billing@example.com","name":"Example","blog":"","default_repository_permission":"read",
+  "members_can_create_repositories":true,"members_can_create_public_repositories":false,"members_can_create_private_repositories":true,"members_can_create_internal_repositories":true,
+  "members_can_create_pages":true,"members_can_create_public_pages":false,"members_can_create_private_pages":true,"members_can_fork_private_repositories":false,
+  "web_commit_signoff_required":false,"has_organization_projects":true,"has_repository_projects":true,"advanced_security_enabled_for_new_repositories":false,
+  "dependabot_alerts_enabled_for_new_repositories":true,"dependabot_security_updates_enabled_for_new_repositories":true,"dependency_graph_enabled_for_new_repositories":true,
+  "secret_scanning_enabled_for_new_repositories":true,"secret_scanning_push_protection_enabled_for_new_repositories":true}'
 api "orgs/example-org/actions/permissions" '{"enabled_repositories":"selected","allowed_actions":"selected","sha_pinning_required":false}'
 api "orgs/example-org/actions/permissions/repositories" '{"total_count":2,"repositories":[{"name":"acme-api"},{"name":"acme-frontend"}]}'
-api "orgs/example-org/actions/permissions/selected-actions" '{"github_owned_allowed":true,"verified_allowed":false,"patterns_allowed":["example-org/*"]}'
+api "orgs/example-org/actions/permissions/selected-actions" '{"github_owned_allowed":true,"verified_allowed":false,"patterns_allowed":["example-org/tools@*"]}'
 api "orgs/example-org/actions/permissions/workflow" '{"default_workflow_permissions":"read","can_approve_pull_request_reviews":false}'
 
 # The stub: member lists by the role in the query, everything else from $tmp/api. `--slurp` wraps the page as gh does.
@@ -92,8 +97,9 @@ hasnt() {
 }
 
 has "an Owner keeps the admin role" config/members/example-owner.yaml 'role: admin'
-has "a team maintainer is a maintainer" config/members/example-dev.yaml 'acme-web-developers: maintainer'
-hasnt "a team with an organisation role is not a managed team" config/members/example-owner.yaml 'acme-security-managers'
+has "a team maintainer who is not an Owner is a member" config/members/example-dev.yaml 'acme-web-developers: member'
+has "and the team's lead" config/teams/acme-web-developers.yaml '- example-dev'
+has "a team with an organisation role is still a team, with the role" config/teams/acme-security-managers.yaml '- security_manager'
 has "the Owner is listed" policy/data/owners.yaml '- example-owner'
 has "the schema line points at schemas/" config/teams/acme-web-developers.yaml 'schema=../../schemas/team.schema.json'
 has "a team keeps its description" config/teams/acme-web-developers.yaml 'description: Builds the web'
@@ -101,7 +107,7 @@ has "a team keeps notifications off" config/teams/hidden.yaml 'notifications: no
 has "a team with an organisation role is ignored, with the reason" config/ignored-teams/acme-security-managers.yaml 'security_manager'
 has "the owner_team property names the owner" config/repos/acme-api.yaml 'team: acme-web-developers'
 hasnt "an ignored team's grant is left out" config/repos/acme-api.yaml 'acme-security-managers'
-has "an enterprise team is ignored" 'config/ignored-teams/ent:platform.yaml' 'an enterprise team'
+[ -e "$out/config/ignored-teams/ent:platform.yaml" ] && fail "an enterprise team is not ignored by a file: the policy wants a role for that"
 hasnt "and its grant left out" config/repos/acme-api.yaml 'ent:platform'
 [ -e "$out/config/teams/ent:platform.yaml" ] && fail "an enterprise team is not an organisation team"
 has "a true_false property is a boolean" config/repos/acme-api.yaml 'secret_scanning: true'
@@ -111,8 +117,8 @@ hasnt "no owner when it is unclear" config/repos/Website.yaml 'team:'
 hasnt "a custom role is left out" config/repos/Website.yaml 'acme-web-developers-2'
 [ -e "$out/config/repos/old-thing.yaml" ] && fail "an archived repository is left out"
 [ -e "$out/config/repos/acme-locked.yaml" ] && fail "a repository whose access cannot be read is left out"
-has "an outside collaborator is an external" config/externals/example-vendor.yaml 'Website: push'
-has "a pending invitation is kept" config/externals/example-invitee.yaml 'acme-frontend: pull'
+has "an outside collaborator is an external" config/externals/example-vendor.yaml 'login: example-vendor'
+has "a pending invitation is kept" config/repos/acme-frontend.yaml 'example-invitee: pull'
 [ -e "$out/config/externals/example-dev.yaml" ] && fail "a member granted directly is not an external"
 has "a ruleset is converted" config/org/rulesets/branch-protection.yaml 'name: Branch protection'
 has "with its excluded repositories" config/org/rulesets/branch-protection.yaml '- acme-sandbox'
@@ -122,17 +128,22 @@ has "the ref pattern is quoted only when it must be" config/org/rulesets/branch-
 [ -e "$out/config/org/rulesets/signed.yaml" ] && fail "a ruleset with an unsupported rule is not exported"
 has "the property type" config/org/properties/secret_scanning.yaml 'type: true_false'
 has "the default is a string" config/org/properties/secret_scanning.yaml 'default: "true"'
-has "the settings, with the billing email" config/org/organization.yaml 'billing_email: billing@example.com'
-hasnt "an empty setting is left out" config/org/organization.yaml 'blog'
-has "the Actions permissions" config/org/organization.yaml '- example-org/*'
-has "the workflow token" config/org/organization.yaml 'default_workflow_permissions: read'
-has "the repositories Actions is enabled for, from every page" config/org/organization.yaml '- acme-frontend'
+has "membership is by files" config/org/organization.yaml 'membership: files'
+hasnt "the settings are not in organization.yaml" config/org/organization.yaml 'billing_email'
+has "the base permission is none, as the schema requires" config/org/settings.yaml 'default_repository_permission: none'
+has "the settings, with the billing email" config/org/settings.yaml 'billing_email: billing@example.com'
+hasnt "an empty setting is left out" config/org/settings.yaml 'blog'
+has "the Actions permissions" config/org/actions.yaml '- example-org/tools@*'
+has "the workflow token" config/org/actions.yaml 'default_workflow_permissions: read'
+has "a repository Actions is enabled for, from every page" config/repos/acme-frontend.yaml 'actions: true'
+hasnt "a repository Actions is not enabled for" config/repos/Website.yaml 'actions:'
+has "an external's grant is in the repository file" config/repos/Website.yaml 'example-vendor: push'
 has "Website breaks the naming rules: legacy" policy/data/legacy.yaml '- Website'
 has "hidden too" policy/data/legacy.yaml '- hidden'
-hasnt "an ignored team is not a team file, so it is not legacy" policy/data/legacy.yaml 'acme-security-managers'
+has "a team with a role is judged by the naming rules like any other" policy/data/legacy.yaml '- acme-security-managers'
 
 for item in "Website" "acme-frontend: acme-web-developers (the only admin team)" "example-vendor: Website push" \
-  "Website: example-dev" "acme-frontend: example-invitee" "Website: acme-web-developers-2 (release-manager)" "hidden: secret" \
+  "Website: example-dev" "acme-frontend: example-invitee" "### Members to identify" "### Enterprise teams" "- ent:platform" "### Base permission" "- now read" "acme-frontend: acme-web-developers" "### The control repository" "Website: acme-web-developers-2 (release-manager)" "hidden: secret" \
   "Signed: rule required_signatures" "links (url)" "- acme-locked" "Archived repositories (read-only, so their access cannot be applied): 1"; do
   has "the report names: $item" REPORT.md "$item"
 done
@@ -145,10 +156,10 @@ cp -R "$out/config" "$work/config"
 cp "$out/policy/data/"*.yaml "$work/policy/data/"
 check="$(cd "$work" && scripts/check-config.sh 2>&1 | sed $'s/\x1b\\[[0-9;]*m//g' || true)"
 for want in 'repository entry: "team" is required' 'visibility "public" needs an exception' \
-  'external-has-reason-owner-and-expiry: example-vendor has no reason'; do
+  'external-has-reason-owner-and-review: example-vendor has no reason'; do
   grep -qF -- "$want" <<<"$check" || fail "the checks should ask for: $want"
 done
-unexpected="$(grep -E '^FAIL' <<<"$check" | grep -vE 'Website|example-vendor|example-invitee|team-has-members: hidden' || true)"
+unexpected="$(grep -E '^FAIL' <<<"$check" | grep -vE 'Website|example-vendor|example-invitee|team-has-members: hidden|control-repository-runs-actions|member-is-identified|team-admin-needs-an-exception' || true)"
 [ -z "$unexpected" ] || fail "the export breaks checks no person was asked about: ${unexpected}"
 if command -v check-jsonschema >/dev/null; then
   for kind in members:member teams:team repos:repo externals:external ignored-teams:ignored-team org/properties:org-property org/rulesets:org-ruleset; do
@@ -157,7 +168,9 @@ if command -v check-jsonschema >/dev/null; then
     [ "${kind%%:*}" = repos ] && files=("$out/config/repos/acme-api.yaml" "$out/config/repos/acme-frontend.yaml")
     check-jsonschema -q --schemafile "$root/schemas/${kind##*:}.schema.json" "${files[@]}" || fail "${kind%%:*} do not fit their schema"
   done
-  check-jsonschema -q --schemafile "$root/schemas/organization.schema.json" "$out/config/org/organization.yaml" || fail "organization.yaml does not fit its schema"
+  for kind in organization:organization settings:org-settings actions:org-actions; do
+    check-jsonschema -q --schemafile "$root/schemas/${kind##*:}.schema.json" "$out/config/org/${kind%%:*}.yaml" || fail "${kind%%:*}.yaml does not fit its schema"
+  done
 fi
 
 code=0

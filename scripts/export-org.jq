@@ -1,4 +1,7 @@
 # Turns what scripts/export-org.sh read from GitHub (one JSON document, the input) into the files of config/ and a report.
+# The organisation's settings and Actions policy become org/settings.yaml and org/actions.yaml; the repositories that may run
+# Actions are the ones whose file says actions: true; an outside collaborator is a file in externals/ plus a grant in the
+# `users` of each repository they reach.
 # Output: {files: [{path, text}], report: "<markdown>"}, paths relative to the export directory. Pure: no calls, so scripts/tests/export-org-test.sh runs
 # it on a fixture. Arguments: $legacy ({repositories, teams}: names that break the naming rules) and $owner_property (the
 # organisation property that names a repository's owner team, if the organisation has one).
@@ -51,12 +54,16 @@ def bullets($items): if ($items | length) == 0 then "- none" else $items | map("
 . as $raw
 | ($raw.identity_provider == true) as $idp
 | ($raw.member_logins = ($raw.members | map(.login))) as $raw
-# Teams the files leave alone, with why: a team that holds an organisation role reaches repositories by the role, and an
-# enterprise team (slug ent:<name>) belongs to the enterprise, not the organisation.
-| (($raw.org_role_teams // [] | map({key: .slug, value: "holds the organisation role \(.role), which reaches repositories by itself"}))
-    + [$raw.teams[] | select(.slug | startswith("ent:")) | {key: .slug, value: "an enterprise team: the enterprise manages it and its grants"}]
-    | from_entries) as $ignored
-| ($raw.teams | map(select($ignored[.slug] == null) | .slug)) as $managed_team_slugs
+# Organisation roles by team, as the names a team file uses.
+| (["security_manager", "all_repo_read", "all_repo_triage", "all_repo_write", "all_repo_maintain", "all_repo_admin"]) as $repo_wide
+| ($raw.org_role_teams // [] | map(.role |= (ascii_downcase | gsub("[^a-z0-9]+"; "_"))) | group_by(.slug)
+    | map({key: .[0].slug, value: (map(.role) | unique)}) | from_entries) as $roles_of
+# A team that holds a role reaching every repository is ignored by the collaborators resource, with the role as the reason; the
+# policy requires the team file to name that role. An enterprise team (slug ent:<name>) belongs to the enterprise: no file at all.
+| ($roles_of | to_entries | map(select(.value | any(IN($repo_wide[]))) | {key: .key, value: "holds the organisation role \(.value | map(select(IN($repo_wide[]))) | first), which reaches repositories by itself"}) | from_entries) as $role_ignored
+| ([$raw.teams[] | select(.slug | startswith("ent:")) | .slug]) as $enterprise
+| ($role_ignored + ($enterprise | map({key: ., value: "an enterprise team"}) | from_entries)) as $ignored
+| ($raw.teams | map(select(.slug | IN($enterprise[]) | not) | .slug)) as $managed_team_slugs
 | ($raw.teams | map({key: (.id | tostring), value: .slug}) | from_entries) as $team_by_id
 | ($raw.repos | map({key: (.id | tostring), value: .name}) | from_entries) as $repo_by_id
 
@@ -94,7 +101,10 @@ def bullets($items): if ($items | length) == 0 then "- none" else $items | map("
         externals: [.collaborators[] | select(.login | IN($raw.member_logins[]) | not) | {login, permission: ((.role_name | permission) // .role_name)}],
         direct_members: [.collaborators[] | select(.login | IN($raw.member_logins[])) | .login],
         pending: [.collaborators[] | select(.pending == true) | .login],
-        file: ({name, description, team: $owner.team, visibility, access: ($grants | map({key: .slug, value: .permission}) | from_entries), properties: $properties} | drop_nulls)
+        file: ({name, description, team: $owner.team, visibility, access: ($grants | map({key: .slug, value: .permission}) | from_entries),
+                users: ([.collaborators[] | select(.login | IN($raw.member_logins[]) | not) | {key: .login, value: ((.role_name | permission) // .role_name)}] | from_entries),
+                properties: $properties,
+                actions: (if $raw.actions.enabled_repositories == "selected" and ($raw.actions_repositories // [] | index($r.name)) != null then true else null end)} | drop_nulls)
       }
   ] as $repos
 
@@ -103,10 +113,14 @@ def bullets($items): if ($items | length) == 0 then "- none" else $items | map("
     | map({login: .[0].login, repos: (map({key: .repo, value: .permission}) | from_entries)})) as $externals
 
 # Teams, and who is in them.
-| [$raw.teams[] | select($ignored[.slug] == null) |
-    {slug, name, description: (.description // ""), notifications: (if .notification_setting == "notifications_disabled" then "notifications_disabled" else null end), idp_group: (if $idp then .idp_group else null end)} | drop_nulls] as $team_files
+| [$raw.teams[] | select(.slug | IN($enterprise[]) | not) |
+    {slug, name, description: (.description // ""), leads: ([.members[]? | select(.role == "maintainer") | .login] | if length > 0 then . else null end), notifications: (if .notification_setting == "notifications_disabled" then "notifications_disabled" else null end), idp_group: (if $idp then .idp_group else null end), org_roles: ($roles_of[.slug] // null)} | drop_nulls] as $team_files
 | ([$raw.teams[] | .slug as $s | .members[]? | {login, slug: $s, role}] | group_by(.login)
-    | map({key: .[0].login, value: (map(select(.slug | IN($managed_team_slugs[])) | {key: .slug, value: .role}) | from_entries)}) | from_entries) as $member_teams
+    | map(.[0].login as $l | ($raw.members | any(.login == $l and .role == "admin")) as $owner
+        | {key: $l, value: (map(select(.slug | IN($managed_team_slugs[]))
+            # Only an Owner stays a team maintainer; for anyone else the team file names a lead instead.
+            | {key: .slug, value: (if .role == "maintainer" and ($owner | not) then "member" else .role end)}) | from_entries)})
+    | from_entries) as $member_teams
 
 # Rulesets: those every field of which the files can say. The others are reported, with what stopped them.
 | [$raw.rulesets // [] | .[] |
@@ -156,9 +170,9 @@ def bullets($items): if ($items | length) == 0 then "- none" else $items | map("
   ] as $rulesets
 | ($rulesets | map(select(.file)) | to_entries | map(.value + {key: (.value.name | slugify)})) as $ruleset_files
 
-# The organisation file.
-| ({membership: (if $idp then "identity-provider" else "files" end)}
-    + (if $raw.settings.billing_email then {settings: ($raw.settings | {
+# The organisation files: membership (organization.yaml), settings and Actions (org/settings.yaml, org/actions.yaml).
+| ({membership: (if $idp then "identity-provider" else "files" end)}) as $organization
+| (if $raw.settings.billing_email then ($raw.settings | {
         billing_email, name, description, company, blog, email, location, twitter_username,
         has_organization_projects, has_repository_projects, default_repository_permission,
         members_can_create_repositories, members_can_create_public_repositories, members_can_create_private_repositories,
@@ -167,29 +181,29 @@ def bullets($items): if ($items | length) == 0 then "- none" else $items | map("
         advanced_security_enabled_for_new_repositories, dependabot_alerts_enabled_for_new_repositories,
         dependabot_security_updates_enabled_for_new_repositories, dependency_graph_enabled_for_new_repositories,
         secret_scanning_enabled_for_new_repositories, secret_scanning_push_protection_enabled_for_new_repositories
-      } | drop_nulls)} else {} end)
-    + (if $raw.actions then {actions: ({
-        enabled_repositories: $raw.actions.enabled_repositories,
-        repositories: (if $raw.actions.enabled_repositories == "selected" then $raw.actions_repositories else null end),
-        allowed_actions: $raw.actions.allowed_actions,
-        sha_pinning_required: $raw.actions.sha_pinning_required
-      } + (if $raw.actions.allowed_actions == "selected" and $raw.selected_actions then ($raw.selected_actions | {github_owned_allowed, verified_allowed, patterns_allowed}) else {} end)
-        + (if $raw.workflow then {workflow: ($raw.workflow | {default_workflow_permissions, can_approve_pull_request_reviews})} else {} end)
-      | with_entries(select(.value != null)))} else {} end)
-  ) as $organization
+      } | drop_nulls | .default_repository_permission = "none") else null end) as $settings
+| (if $raw.actions then ({
+      enabled_repositories: $raw.actions.enabled_repositories,
+      allowed_actions: $raw.actions.allowed_actions,
+      sha_pinning_required: $raw.actions.sha_pinning_required
+    } + (if $raw.actions.allowed_actions == "selected" and $raw.selected_actions then {selected_actions: ($raw.selected_actions | {github_owned_allowed, verified_allowed, patterns_allowed})} else {} end)
+      + (if $raw.workflow then {workflow: ($raw.workflow | {default_workflow_permissions, can_approve_pull_request_reviews})} else {} end)
+    | with_entries(select(.value != null))) else null end) as $actions
 
 | {
     files: (
       [$raw.members[] | file("members/\(.login).yaml"; "member"; ({login, role} + (if $idp then {} else {teams: ($member_teams[.login] // {})} end)))]
       + [$team_files[] | file("teams/\(.slug).yaml"; "team"; .)]
       + [$repos[] | file("repos/\(.name).yaml"; "repo"; .file)]
-      + [$externals[] | file("externals/\(.login).yaml"; "external"; .)]
-      + [$ignored | to_entries[] | file("ignored-teams/\(.key).yaml"; "ignored-team"; {slug: .key, reason: .value})]
+      + [$externals[] | file("externals/\(.login).yaml"; "external"; {login})]
+      + [$role_ignored | to_entries[] | file("ignored-teams/\(.key).yaml"; "ignored-team"; {slug: .key, reason: .value})]
       + [$props[] | file("org/properties/\(.property_name).yaml"; "org-property"; ({
           type: .value_type, required, default: (.default_value | if type == "array" then .[0] else . end),
           allowed_values, description, editable_by: .values_editable_by} | with_entries(select(.value != null))))]
       + [$ruleset_files[] | file("org/rulesets/\(.key).yaml"; "org-ruleset"; .file)]
       + [file("org/organization.yaml"; "organization"; {organization: $organization})]
+      + (if $settings then [file("org/settings.yaml"; "org-settings"; $settings)] else [] end)
+      + (if $actions then [file("org/actions.yaml"; "org-actions"; $actions)] else [] end)
       + [{path: "policy/data/legacy.yaml", text: ("# Names that predate the naming convention, from scripts/export-org.sh. Rename, then remove; never add.\n" + ({legacy: $legacy} | to_yaml))}]
       + [{path: "policy/data/owners.yaml", text: ("# The logins that may be organisation Owners, from scripts/export-org.sh.\n" + ({owners: {logins: [$raw.members[] | select(.role == "admin") | .login]}} | to_yaml))}]
     ),
@@ -206,12 +220,12 @@ def bullets($items): if ($items | length) == 0 then "- none" else $items | map("
       "| Teams | \($team_files | length) |",
       "| Repositories (archived and unreadable left out) | \($repos | length) |",
       "| External collaborators | \($externals | length) |",
-      "| Ignored teams (organisation roles, enterprise teams) | \($ignored | length) |",
+      "| Ignored teams (hold an organisation role that reaches every repository) | \($role_ignored | length) |",
       "| Organisation properties | \($props | length) |",
       "| Organisation rulesets | \(if $raw.rulesets == null then "no (needs an Owner)" else "\($ruleset_files | length) of \($raw.rulesets | length)" end) |",
       "| Organisation roles | \(if $raw.org_role_teams == null then "no (needs an Owner)" else "yes" end) |",
-      "| Organisation settings | \(if $organization.settings then "yes" else "no (billing email not readable: needs an Owner)" end) |",
-      "| Actions permissions | \(if $organization.actions then "yes" else "no (needs an Owner)" end) |",
+      "| Organisation settings | \(if $settings then "yes" else "no (billing email not readable: needs an Owner)" end) |",
+      "| Actions permissions | \(if $actions then "yes" else "no (needs an Owner)" end) |",
       "",
       "## Needs a decision before the first plan",
       "",
@@ -227,6 +241,22 @@ def bullets($items): if ($items | length) == 0 then "- none" else $items | map("
       "",
       bullets([$repos[] | select(.owner.how != null and .owner.how != "the \($owner_property) property") | "\(.name): \(.owner.team) (\(.owner.how))"]),
       "",
+      "### The control repository",
+      "",
+      "The repository that holds this configuration needs its own file in repos/, with `actions: true`: its pipeline plans and applies every change.",
+      "",
+      "### Members to identify",
+      "",
+      "Each member file needs `email`, `type` and `company`, which GitHub does not give: fill them in from the directory of people.",
+      "",
+      bullets([$raw.members[] | .login]),
+      "",
+      "### Admin on a repository",
+      "",
+      "Only the platform team holds admin as the standard. Another team's admin needs `exception` and `exception_ends` in the repository's file.",
+      "",
+      bullets([$repos[] | .name as $n | .file.access // {} | to_entries[] | select(.value == "admin") | "\($n): \(.key)"]),
+      "",
       "### Public repositories",
       "",
       "Public needs `exception:` with a reason, or a change to private or internal.",
@@ -235,7 +265,7 @@ def bullets($items): if ($items | length) == 0 then "- none" else $items | map("
       "",
       "### External collaborators",
       "",
-      "Each needs `reason:`, `owner:` (a member who answers for it) and `expires:`. Admin is not allowed for an external collaborator.",
+      "Each needs `reason:`, `owner:` (a member who answers for it) and `review_due:`. Admin is not allowed for an external collaborator.",
       "",
       bullets([$externals[] | "\(.login): \(.repos | to_entries | map("\(.key) \(.value)") | join(", "))"]),
       "",
@@ -246,6 +276,12 @@ def bullets($items): if ($items | length) == 0 then "- none" else $items | map("
       "Members reach repositories through teams. The apply removes these grants: give the member a team that has the access first.",
       "",
       bullets([$repos[] | select(.direct_members | length > 0) | "\(.name): \(.direct_members | join(", "))"]),
+      "",
+      "### Base permission",
+      "",
+      "The schema holds the base permission at `none`: members reach a repository only through a team, a person's grant or an organisation role. The apply sets it.",
+      "",
+      (if $raw.settings.default_repository_permission and $raw.settings.default_repository_permission != "none" then "- now \($raw.settings.default_repository_permission)" else "- none" end),
       "",
       "### Pending invitations",
       "",
@@ -261,13 +297,19 @@ def bullets($items): if ($items | length) == 0 then "- none" else $items | map("
       "",
       "### Teams the apply would reshape",
       "",
-      "Teams are applied closed (visible to members) and without a parent.",
+      "Teams are applied closed (visible to members) and without a parent. A team maintainer who is not an Owner becomes a member, and the team file names them in `leads:`.",
       "",
-      bullets([$raw.teams[] | select($ignored[.slug] == null) | select(.privacy == "secret" or .parent != null) | "\(.slug):\(if .privacy == "secret" then " secret" else "" end)\(if .parent then " child of \(.parent)" else "" end)"]),
+      bullets([$raw.teams[] | select(.slug | IN($enterprise[]) | not) | select(.privacy == "secret" or .parent != null) | "\(.slug):\(if .privacy == "secret" then " secret" else "" end)\(if .parent then " child of \(.parent)" else "" end)"]),
       "",
       (if $idp then empty else
         "### Teams with no members\n\nThe provider cannot manage an empty team's members, so the policy refuses it. Add a member, or delete the team.\n\n" + bullets([$team_files[] | select(.slug as $s | [$member_teams[] | has($s)] | any | not) | .slug]) + "\n"
       end),
+      "### Enterprise teams",
+      "",
+      "Managed by the enterprise, so they have no file here. Their grants on repositories are left out of the repository files and the apply removes them: grant the access through an organisation team first.",
+      "",
+      bullets($enterprise),
+      "",
       "### Rulesets not exported",
       "",
       "They stay as they are, unmanaged. Rebuild them in config/org/rulesets/ if the files should own them.",
@@ -287,7 +329,7 @@ def bullets($items): if ($items | length) == 0 then "- none" else $items | map("
       "1. Copy config/ over the repository's config/, and policy/data/legacy.yaml and owners.yaml over policy/data/.",
       "2. Settle every item above, then run `task check` until it passes.",
       "3. Merge policy/data/ first, in a pull request of its own: a pull request is checked with the policy of main.",
-      "4. Generate the imports: `scripts/gen-imports.sh access <org>` and `scripts/gen-imports.sh org <org>` (terraform/access/README.md).",
+      "4. Generate the imports for each root: `scripts/gen-imports.sh identity <org>`, `scripts/gen-imports.sh repos <org>` and `scripts/gen-imports.sh org <org>` (docs/operations/adopt-the-organisation.md).",
       "5. Open the adoption pull request and read the plan: every change should be one this report names."
     ] | join("\n") + "\n")
   }

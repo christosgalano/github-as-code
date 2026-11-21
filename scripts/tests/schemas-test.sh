@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests the JSON Schemas in schemas/: every file in the valid fixtures, in config/ and its templates must pass, and every file under
+# Tests the JSON Schemas in schemas/: the fixtures and templates pass (config/ is checked by the pre-commit hooks), and every file in
 # schemas/tests/invalid/<schema>/ must fail with the error its first line (`# expect: ...`) names. Needs check-jsonschema.
 set -euo pipefail
 
@@ -7,29 +7,47 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 command -v check-jsonschema >/dev/null || { echo "check-jsonschema is not installed" >&2; exit 2; }
 status=0
 
+# The files pass the schema; the label says what failed.
+passes() { # schema, label, files...
+  local schema="$1" label="$2"
+  shift 2
+  check-jsonschema --schemafile "schemas/${schema}.schema.json" "$@" >/dev/null 2>&1 || { echo "schemas test failed: ${label} should pass ${schema}"; status=1; }
+}
+
 valid() { # directory, schema
   local files=("$1"/*.yaml)
   [ -e "${files[0]}" ] || return 0
-  check-jsonschema --schemafile "schemas/$2.schema.json" "${files[@]}" >/dev/null 2>&1 || { echo "schemas test failed: $1 should pass $2"; status=1; }
+  passes "$2" "$1" "${files[@]}"
 }
 
-for fixture in base plus-additions ignored-team; do
-  f="terraform/access/tests/fixtures/${fixture}"
+for fixture in base plus-additions ignored-team invalid-member-direct-grant environments org-roles dependabot identity-provider; do
+  f="terraform/tests/fixtures/${fixture}"
   valid "$f/members" member
   valid "$f/teams" team
   valid "$f/repos" repo
   valid "$f/externals" external
+  valid "$f/apps" app
   valid "$f/ignored-teams" ignored-team
 done
 valid config/org/properties org-property
 valid config/org/rulesets org-ruleset
+valid config/org/repository-roles org-repository-role
+valid terraform/org/tests/fixtures/roles-and-actions/org/repository-roles org-repository-role
+valid terraform/repos/tests/fixtures/standard template-repository
 check-jsonschema --schemafile schemas/organization.schema.json config/org/organization.yaml >/dev/null 2>&1 || { echo "schemas test failed: config/org/organization.yaml should pass organization"; status=1; }
-for kind in member team repo external ignored-team; do
-  check-jsonschema --schemafile "schemas/${kind}.schema.json" "config/templates/${kind}.yaml" >/dev/null 2>&1 || { echo "schemas test failed: config/templates/${kind}.yaml should pass ${kind}"; status=1; }
+passes org-settings "the settings fixture" terraform/org/tests/fixtures/settings/org/settings.yaml
+passes org-actions "the actions fixture" terraform/org/tests/fixtures/roles-and-actions/org/actions.yaml
+[ ! -f config/org/actions.yaml ] || passes org-actions config/org/actions.yaml config/org/actions.yaml
+[ ! -f config/org/settings.yaml ] || passes org-settings config/org/settings.yaml config/org/settings.yaml
+for kind in member team repo external app ignored-team; do
+  passes "$kind" "config/templates/${kind}.yaml" "config/templates/${kind}.yaml"
 done
-for kind in org-property org-ruleset; do
-  check-jsonschema --schemafile "schemas/${kind}.schema.json" "config/org/templates/${kind}.yaml" >/dev/null 2>&1 || { echo "schemas test failed: config/org/templates/${kind}.yaml should pass ${kind}"; status=1; }
+for kind in org-property org-ruleset org-repository-role; do
+  passes "$kind" "config/org/templates/${kind}.yaml" "config/org/templates/${kind}.yaml"
 done
+passes org-settings config/org/templates/settings.yaml config/org/templates/settings.yaml
+passes org-actions config/org/templates/actions.yaml config/org/templates/actions.yaml
+passes template-repository config/templates/template-repository.yaml config/templates/template-repository.yaml
 
 # Each invalid file says, in its first line, the error it must produce: failing for another reason does not count.
 for dir in schemas/tests/invalid/*/; do

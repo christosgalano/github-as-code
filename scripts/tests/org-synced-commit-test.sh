@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Tests scripts/org-synced-commit.sh against a stub `gh`, so nothing talks to GitHub.
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$tmp/bin" "$tmp/jobs"
+
+# The stub answers the run list from $tmp/runs (one "<id> <sha> [event]" per line, newest first; the event defaults to push) and each run's jobs from
+# $tmp/jobs/<id>.json, applying --jq with jq as gh does.
+cat >"$tmp/bin/gh" <<STUB
+#!/usr/bin/env bash
+path="\$2"; filter="\$4"
+case "\$path" in
+  */workflows/terraform.yml/runs*)
+    jq -R 'split(" ") | {id: (.[0] | tonumber), head_sha: .[1], event: (.[2] // "push")}' "$tmp/runs" | jq -s '{workflow_runs: .}' | jq -r "\$filter" ;;
+  */runs/*/jobs*)
+    id="\${path#*/runs/}"; id="\${id%%/*}"
+    jq -r "\$filter" "$tmp/jobs/\${id}.json" ;;
+esac
+STUB
+chmod +x "$tmp/bin/gh"
+
+jobs() { # id, plan conclusion, apply conclusion (empty: the job is not in the run)
+  local list="[]"
+  [ -z "$2" ] || list="$(jq -c --arg c "$2" '. + [{name: "plan (org)", conclusion: $c}]' <<<"$list")"
+  [ -z "$3" ] || list="$(jq -c --arg c "$3" '. + [{name: "apply (org)", conclusion: $c}]' <<<"$list")"
+  jq -n --argjson j "$list" '{jobs: ([{name: "checks", conclusion: "success"}] + $j)}' >"$tmp/jobs/$1.json"
+}
+run() { PATH="$tmp/bin:$PATH" "$root/scripts/org-synced-commit.sh" example-org/example-repo; }
+
+status=0
+check() { # name, expected, actual
+  if [ "$2" != "$3" ]; then echo "org-synced-commit test failed: $1 (wanted '$2', got '$3')"; status=1; fi
+}
+
+: >"$tmp/runs"
+check "no runs: nothing, so org is planned" "" "$(run)"
+
+printf '3 ccc\n2 bbb\n1 aaa\n' >"$tmp/runs"
+jobs 3 "" ""                # org was not part of the newest run
+jobs 2 "success" "failure"  # planned, but the apply was rejected or failed: not in sync
+jobs 1 "success" "success"
+check "the newest run that applied org" "aaa" "$(run)"
+
+jobs 2 "success" "skipped"
+check "a plan with no changes counts as in sync" "bbb" "$(run)"
+
+jobs 2 "success" "cancelled"
+jobs 1 "failure" ""
+check "a cancelled apply or a failed plan never counts" "" "$(run)"
+
+printf '5 eee workflow_dispatch\n4 ddd pull_request\n' >"$tmp/runs"
+jobs 5 "success" "success"
+jobs 4 "success" "success"
+check "a run started by hand on main counts" "eee" "$(run)"
+printf '4 ddd pull_request\n' >"$tmp/runs"
+check "a pull request run never counts" "" "$(run)"
+
+if [ "$status" -eq 0 ]; then echo "org-synced-commit: the newest commit org applied on, or nothing"; fi
+exit "$status"

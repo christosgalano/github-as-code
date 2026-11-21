@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Tests .github/workflows/terraform.yml for the guards the pipeline's safety rests on (docs/design/pipeline.md#the-saved-plan):
+#   - one concurrency group for main, at the workflow level, that never cancels, and no job with a group of its own
+#   - every apply job refuses a replaced run (terraform-newest-run) before its cloud sign-in
+#   - the roots run identity, repos, org, each plan after the apply before it
+#   - the org job names that scripts/org-synced-commit.sh reads
+#   - the cloud sign-in happens only in the six environments, and the elevated App token never reaches a pull request
+#   - the owner pull request is opened only for repositories the applied plan created
+#   - the workflow is off until the backend and the organisation are set
+# Usage: scripts/tests/plan-apply-test.sh [workflow-file]   (default .github/workflows/terraform.yml)
+# Needs conftest (it reads the YAML, as scripts/check-change.py does) and jq.
+# shellcheck disable=SC2016 # the single-quoted strings are jq filters
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+wf="$(conftest parse "${1:-$root/.github/workflows/terraform.yml}" | jq -c '.')"
+status=0
+
+check() { # description, jq filter that must be true
+  if ! jq -e "$2" <<<"$wf" >/dev/null; then
+    echo "plan-apply test failed: $1"
+    status=1
+  fi
+}
+
+check "the concurrency group is main for the runs on main, and their own for the others" '.concurrency.group | test("event_name == .pull_request. && github.event.pull_request.number [|][|] github.ref == .refs/heads/main. && .main. [|][|] github.ref")'
+check "the concurrency group never cancels" '.concurrency["cancel-in-progress"] == false'
+check "no job has a concurrency group of its own" '[.jobs[] | has("concurrency")] | any | not'
+
+check "the workflow is off until the backend and the organisation are set" '
+  .jobs["plan-identity"].if | test("vars.TF_BACKEND != .. && vars.GH_ORGANIZATION != ..")'
+
+# An apply job is one whose environment ends in -apply. In each, terraform-newest-run comes before the cloud sign-in.
+check "every apply job checks for a newer run before its cloud sign-in" '
+  [.jobs[] | select((.environment // "") | endswith("-apply")) | .steps | map(.uses // "") |
+    (map(test("/terraform-newest-run$")) | index(true)) as $newest |
+    (map(test("/cloud-login$")) | index(true)) as $login |
+    $newest != null and $login != null and $newest < $login] | (length == 3) and all'
+check "every apply job applies the saved plan" '
+  [.jobs[] | select((.environment // "") | endswith("-apply")) | .steps | map(.uses // "") | any(test("/terraform-apply$"))] | all'
+
+check "identity applies after its plan" '.jobs["apply-identity"].needs == "plan-identity"'
+check "repos plans after identity applied" '.jobs["plan-repos"].needs | index("apply-identity") != null'
+check "repos applies after its plan" '.jobs["apply-repos"].needs == "plan-repos"'
+check "org plans after repos applied" '.jobs["plan-org"].needs | index("apply-repos") != null'
+check "org applies the plan plan-org saved" '.jobs["apply-org"].needs == "plan-org"'
+check "the org job names that org-synced-commit.sh reads" '.jobs["plan-org"].name == "plan (org)" and .jobs["apply-org"].name == "apply (org)"'
+check "org plans only on main" '.jobs["plan-org"].if | test("github.event_name != .pull_request. && github.ref == .refs/heads/main.")'
+
+# Each job runs in the environment its identities and App are scoped to: the cloud trust and the App secret name it.
+check "each job runs in its own environment" '
+  (.jobs["plan-identity"].environment == "identity-plan") and (.jobs["apply-identity"].environment == "identity-apply") and
+  (.jobs["plan-repos"].environment == "repos-plan") and (.jobs["apply-repos"].environment == "repos-apply") and
+  (.jobs["plan-org"].environment == "org-plan") and (.jobs["apply-org"].environment == "org-apply")'
+check "the cloud sign-in happens only in the six environments" '
+  [.jobs[] | select(any(.steps[]; (.uses // "") | test("/cloud-login$"))) | .environment] | sort ==
+    ["identity-apply", "identity-plan", "org-apply", "org-plan", "repos-apply", "repos-plan"]'
+check "every job that signs in to the cloud gets its GitHub App token in the same job, after it" '
+  [.jobs[] | select(any(.steps[]; (.uses // "") | test("/cloud-login$"))) | .steps | map(.uses // "") |
+    (map(test("/cloud-login$")) | index(true)) as $login | (map(test("/github-app-token$")) | index(true)) as $token |
+    $login != null and $token != null and $login < $token] | all'
+
+# The plans of a pull request hold no permission input: the read-only App then gives a read-only token.
+check "the plan jobs of a pull request ask for no permission" '
+  [.jobs["plan-identity", "plan-repos"].steps[] | select((.uses // "") | test("/github-app-token$")) | .with | keys - ["client-id", "private-key", "owner"]] | all(length == 0)'
+
+# A token with a permission input is the elevated App: it is requested only by jobs that run on a push to main, or that need such a job.
+check "a token with permissions never reaches a pull request" '
+  .jobs as $jobs | def onpush: (.if // "") | test("github.event_name != .pull_request."); def needs_list: (.needs // []) | if type == "string" then [.] else . end;
+  [$jobs[] | select(any(.steps[]; ((.uses // "") | test("/github-app-token$")) and ((.with | keys) - ["client-id", "private-key", "owner"] | length > 0))) |
+    onpush or (needs_list | length > 0 and all(. as $n | $jobs[$n] | onpush))] | all'
+
+check "the owner pull requests run only for created repositories, after the apply" '
+  .jobs["apply-repos"].steps | (map(.uses // "" | test("/terraform-apply$")) | index(true)) as $apply |
+    (map(.name == "Owner pull requests") | index(true)) as $owner |
+    $apply != null and $owner != null and $apply < $owner and (.[$owner].if | test("created != .\\[\\].")) and (.[$owner].run | test("bootstrap-owner-pr.sh"))'
+
+# A script that reads GitHub fails its step: its output goes through an assignment, never straight into echo "$(...)", whose
+# status is echo's.
+check "no step hides a failing script inside echo" '[.jobs[].steps[] | .run // "" | test("echo [^\\n]*[$][(]scripts/")] | any | not'
+
+# Each root's plan passes the gate of that root only (policy/github/plan/<root>), inside the plan, so a refused plan is neither
+# saved nor offered for approval.
+for root in identity repos org; do
+  job="plan-${root}"
+  check "the ${root} plan runs the ${root} plan gate before it saves" "
+    .jobs[\"${job}\"].steps | map(select((.uses // \"\") | test(\"/terraform-plan\$\"))) | length == 1 and
+      (.[0].with[\"plan-check-command\"] | test(\"NAMESPACE=github[.]plan[.]${root} \") and test(\"conftest/run[.]sh\"))"
+  check "the ${root} plan job installs conftest before its plan" "
+    .jobs[\"${job}\"].steps | (map(.run // \"\" | test(\"conftest/install[.]sh\")) | index(true)) as \$install |
+      (map((.uses // \"\") | test(\"/terraform-plan\$\")) | index(true)) as \$plan | \$install != null and \$plan != null and \$install < \$plan"
+done
+
+[ "$status" -eq 0 ] && echo "plan-apply tests passed"
+exit "$status"

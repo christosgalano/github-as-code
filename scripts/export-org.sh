@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Writes an organisation as it is today into the files of this repository, so adopting it starts from what exists instead of
 # from a blank config/. Reads only (GET); nothing in GitHub changes. Writes into a new directory, never over config/:
-#   <out>/config/...                     members, teams, repos, externals, ignored-teams, org/{properties,rulesets,organization.yaml}
+#   <out>/config/...                     members, teams, repos, externals, ignored-teams, org/{properties,rulesets,
+#                                        organization.yaml,settings.yaml,actions.yaml}
 #   <out>/policy/data/legacy.yaml        names that break the naming rules, so they pass as legacy until renamed
 #   <out>/policy/data/owners.yaml        the organisation's Owners
 #   <out>/REPORT.md                      what needs a decision, and what the first apply would change
@@ -121,7 +122,7 @@ if fetch "orgs/${org}/organization-roles"; then
   while IFS=$'\t' read -r id role; do
     [ -n "$id" ] || continue
     fetch "orgs/${org}/organization-roles/${id}/teams?per_page=100" list || continue
-    org_role_teams="$(jq -c --argjson t "$GOT" --arg role "$role" '. + [$t[] | {slug, role: $role}] | unique_by(.slug)' <<<"$org_role_teams")"
+    org_role_teams="$(jq -c --argjson t "$GOT" --arg role "$role" '. + [$t[] | {slug, role: $role}] | unique' <<<"$org_role_teams")"
   done < <(jq -r '.roles[]? | "\(.id)\t\(.name)"' <<<"$roles")
 fi
 
@@ -165,9 +166,8 @@ jq -n \
 
 # The names that break the naming rules, judged by the policy itself, become the legacy list.
 say "naming rules"
-legacy="$(jq -c '[.org_role_teams // [] | .[].slug] as $ignored
-  | {repos: [.repos[] | select((.archived or .unreadable) | not) | {name}],
-     teams: [.teams[] | select((.slug | IN($ignored[])) or (.slug | startswith("ent:")) | not) | {slug, name}]}' "$work/raw.json" \
+legacy="$(jq -c '{repos: [.repos[] | select((.archived or .unreadable) | not) | {name}],
+     teams: [.teams[] | select(.slug | startswith("ent:") | not) | {slug, name}]}' "$work/raw.json" \
   | opa eval --format raw --stdin-input --data "${root}/policy/github" --data "${root}/policy/data/naming.yaml" --data "${root}/policy/data/limits.yaml" \
     '{"repositories": [r.name | some r in input.repos; count(data.github.repository.naming_violation) > 0 with input as r],
       "teams": [t.slug | some t in input.teams; count(data.github.team.naming_violation) > 0 with input as t]}')"
