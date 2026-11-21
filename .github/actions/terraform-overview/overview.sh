@@ -53,7 +53,7 @@ rows='[]'
 while IFS= read -r unit; do
   unit_name="$(jq -r '.name' <<<"${unit}")"
   : >"${scratch}"
-  ENVIRONMENT="${unit_name}" GITHUB_OUTPUT="${scratch}" "${here}/../terraform-report/artifact-name.sh"
+  NAME="${unit_name}" GITHUB_OUTPUT="${scratch}" "${here}/../terraform-report/artifact-name.sh"
   record="${STATUS_DIR}/$(sed -n 's/^status-name=//p' "${scratch}")/status.json"
   row='{"status": "missing", "summary": "", "mocks": false}'
   if [ -f "${record}" ]; then
