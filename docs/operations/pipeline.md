@@ -2,46 +2,46 @@
 
 How to turn on [`terraform.yml`](../../.github/workflows/terraform.yml), keep it running, and rotate what it holds. Until the
 repository variables `TF_BACKEND` and `GH_ORGANIZATION` are set, every job of it is skipped and only
-[`checks.yml`](../../.github/workflows/checks.yml) runs, which needs nothing. Why the pipeline holds what it holds is in
-[Apps, tokens and deploy keys](../design/permissions-model/apps-and-tokens.md#the-pipeline-app).
+[`checks.yml`](../../.github/workflows/checks.yml) runs, which needs nothing. How a run works: [pipeline](../design/pipeline.md).
+Why the pipeline holds what it holds: [Apps, tokens and deploy keys](../design/permissions-model/apps-and-tokens.md).
 
 ```mermaid
 flowchart LR
   subgraph GH["GitHub: this repository"]
-    PR["pull request"] --> P["environment plan<br/>read-only"]
-    MAIN["push to main"] --> PM["environment plan-main<br/>main only"]
-    PM --> A["environment apply<br/>main only, reviewers"]
+    PR["pull request"] --> P["environments identity-plan, repos-plan<br/>read-only App, no reviewers"]
+    MAIN["push to main"] --> P
+    MAIN --> A["environments identity-apply, repos-apply<br/>org-plan, org-apply<br/>main only, platform team approves"]
   end
   subgraph STORE["state store: S3 bucket or Azure blob container"]
-    S[("&lt;prefix&gt;/access.tfstate<br/>&lt;prefix&gt;/org.tfstate")]
+    S[("&lt;prefix&gt;/identity.tfstate<br/>repos.tfstate, org.tfstate")]
     PL[("plans/&lt;prefix&gt;/*.tfplan.gz")]
   end
-  P -->|"OIDC: read"| S
-  PM -->|"OIDC: read"| S
-  PM -->|"OIDC: write"| PL
-  A -->|"OIDC: read"| PL
-  A -->|"OIDC: read, write"| S
-  P & PM & A -->|"App token"| ORG(("organisation"))
+  P -->|"plan identity: read"| S
+  P -->|"write plans/ only"| PL
+  A -->|"apply identity: read, write"| S
+  A -->|"read the saved plan"| PL
+  P -->|"read-only App token"| ORG(("organisation"))
+  A -->|"elevated App token"| ORG
 ```
 
 ## What runs where
 
-| Job | Environment | Cloud identity | App token asks for |
+| Job | Environment | Cloud identity | App and what its token asks for |
 | --- | --- | --- | --- |
-| `plan (access)` on a pull request, with the `repo-create` preview | `plan` | reads the state | read: repository administration and custom properties, members, organisation custom properties |
-| `plan (access)` on `main` | `plan-main` | reads the state, writes `plans/*` | the same, read |
-| `plan (org)` on `main` | `plan-main` | reads the state, writes `plans/*` | organisation administration **write** (GitHub has no read level for rulesets); read: repository administration, members, organisation custom properties |
-| `apply (repo-create)` | `apply` | none (no state) | repository administration write |
-| `apply (access)` | `apply` | reads and writes the state, reads `plans/*` | write: repository administration and custom properties, members; organisation custom properties read |
-| `apply (org)` | `apply` | reads and writes the state, reads `plans/*` | organisation administration write, organisation custom properties admin; read: repository administration, members |
+| `plan (identity)` on a pull request and on `main` | `identity-plan` | plan: reads the state, writes `plans/` | read-only App, all it holds |
+| `apply (identity)` | `identity-apply` | apply: reads and writes the state, reads `plans/` | elevated App: members write, organisation custom roles read |
+| `plan (repos)` on a pull request and on `main` | `repos-plan` | plan | read-only App, all it holds |
+| `apply (repos)` | `repos-apply` | apply | elevated App: administration, contents, pull requests and repository custom properties write; actions, members and pages read |
+| `plan (org)`, `main` only, when organisation files changed | `org-plan` | apply (it saves the plan under `plans/`) | elevated App: organisation administration and custom roles write, organisation custom properties admin, members read |
+| `apply (org)` | `org-apply` | apply | the same token as `plan (org)` |
 
-On `main`, `apply (repo-create)` and `apply (org)` finish before `apply (access)` starts, so a new repository and a new
-property exist before access refers to them.
-
-The same variable names are set in each environment, so a job's rights come from the environment it runs in, not from the
-workflow file. Everything the `plan` environment holds is reachable by anyone who can push a branch here (a pull request can
-change the workflow), so it holds read-only identities only. `plan-main` and `apply` deploy from `main` only, so code under
-review never reaches them.
+The roots run in the order `identity`, `repos`, `org`, each planned, then applied. The `org` plan is not read-only (GitHub has no
+read level for organisation rulesets), so it waits for the `org-plan` approval and runs on `main` only, and only when a file that
+can change it changed since the last `org` apply or plan the pipeline recorded
+(`scripts/org-synced-commit.sh`). The same variable names are set in every environment, so a job's rights come from the
+environment it runs in, not from the workflow file. Everything the two plan environments hold is reachable by anyone who can
+push a branch here (a pull request can change the workflow), so they hold read-only identities only. The other four deploy from
+`main` only, so code under review never reaches them.
 
 ## Set it up (once)
 
@@ -50,16 +50,17 @@ You need:
 - **An organisation Owner** for the GitHub Apps, and an admin of this repository for its settings.
 - **A GitHub plan that has the controls this relies on.** On a private or internal repository, required reviewers on an
   environment need GitHub Enterprise; on Free, Pro or Team they work only on a public repository. Organisation rulesets need
-  GitHub Team or Enterprise. Without required reviewers the `apply` environment has no approval of its own: the review of
+  GitHub Team or Enterprise. Without required reviewers the apply environments have no approval of their own: the review of
   the pull request is the only one, and a merge applies.
 - **Someone who can create the state store and the cloud identities** in AWS or Azure.
 
 ### 1. The state store
 
-Pick one. The store holds the state of `terraform/access` and `terraform/org` (`terraform/repo-create` keeps none) and, under
-`plans/`, the plans saved on `main` until they are applied. A plan holds every planned value in clear text, so `plans/` is
-kept where only the pipeline reads, and is never uploaded to GitHub: the run's artifact holds only its location and SHA-256,
-and the apply refuses a plan whose hash differs.
+Pick one. The store holds the state of the three roots, `identity.tfstate`, `repos.tfstate` and `org.tfstate`, under
+`TF_STATE_PREFIX` when that is set, and, under `plans/`, the plans saved on `main` until they are applied. A plan holds every
+planned value in clear text, so `plans/` is kept where only the pipeline reads, and is never uploaded to GitHub: the run's
+artifact holds only its location and SHA-256, and the apply refuses a plan whose hash differs
+([state and saved plans](state.md#saved-plans)).
 
 **AWS S3**
 
@@ -76,15 +77,22 @@ and the apply refuses a plan whose hash differs.
 - A lifecycle management rule that deletes blobs under `plans/` after a few days.
 - Locking is the blob lease that the azurerm backend takes on the state blob.
 
-### 2. Three cloud identities
+### 2. The cloud identities
 
 The workflows hold no cloud keys. Each job asks GitHub for a short-lived OIDC token that names this repository and the job's
 environment, and the cloud exchanges it for its own short-lived credentials, but only for an identity that trusts exactly
-that name. Create one identity per environment, each trusting only the subject
-`repo:<owner>/<repository>:environment:<plan|plan-main|apply>` (`<owner>` is the account that holds this repository). With
-`TF_STATE_PREFIX` set, scope each grant to that prefix.
+that name. Create two identities, each trusting only the subjects of the environments that use it
+(`<owner>` is the account that holds this repository):
 
-An AWS role's trust policy, for the `plan` role (the others differ only in the last part of `sub`):
+| Identity | Trusts the subjects | Used by |
+| --- | --- | --- |
+| plan | `repo:<owner>/<repository>:environment:identity-plan`, `...:environment:repos-plan` | the plans of `identity` and `repos`, which any branch may run |
+| apply | `repo:<owner>/<repository>:environment:identity-apply`, `...:environment:repos-apply`, `...:environment:org-plan`, `...:environment:org-apply` | the applies, and the `org` plan, which `main` runs after an approval |
+
+One identity per environment is stricter and works the same: set each environment's own `AWS_ROLE_ARN` or `AZURE_CLIENT_ID`.
+With `TF_STATE_PREFIX` set, scope each grant to that prefix.
+
+An AWS role's trust policy, for the plan role (the apply role lists its four environments):
 
 ```json
 {
@@ -96,36 +104,38 @@ An AWS role's trust policy, for the `plan` role (the others differ only in the l
     "Condition": {
       "StringEquals": {
         "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-        "token.actions.githubusercontent.com:sub": "repo:<owner>/<repository>:environment:plan"
+        "token.actions.githubusercontent.com:sub": [
+          "repo:<owner>/<repository>:environment:identity-plan",
+          "repo:<owner>/<repository>:environment:repos-plan"
+        ]
       }
     }
   }]
 }
 ```
 
-An Azure federated credential, on the identity for `plan`:
+An Azure federated credential, one per subject, on the plan identity:
 
 ```sh
-az identity federated-credential create --resource-group <rg> --identity-name <plan-identity> --name github-plan \
+az identity federated-credential create --resource-group <rg> --identity-name <plan-identity> --name github-identity-plan \
   --issuer https://token.actions.githubusercontent.com --audiences api://AzureADTokenExchange \
-  --subject "repo:<owner>/<repository>:environment:plan"
+  --subject "repo:<owner>/<repository>:environment:identity-plan"
 ```
 
 | Identity | AWS role policy | Azure role assignments (on the container) |
 | --- | --- | --- |
-| plan | `s3:ListBucket`; `s3:GetObject` on `<prefix>/*.tfstate` | Storage Blob Data Reader |
-| plan-main | the plan rights; `s3:PutObject` on `plans/*` | Storage Blob Data Reader; Storage Blob Data Contributor with an ABAC condition on the path `plans/*` |
-| apply | `s3:ListBucket`; `s3:GetObject`, `s3:PutObject` on `<prefix>/*.tfstate`; `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` on `<prefix>/*.tflock`; `s3:GetObject`, `s3:GetObjectVersion` on `plans/*` | Storage Blob Data Contributor |
+| plan | `s3:ListBucket`; `s3:GetObject` on `<prefix>/*.tfstate`; `s3:PutObject` on `plans/*` | Storage Blob Data Reader; Storage Blob Data Contributor with an ABAC condition on the path `plans/*` |
+| apply | `s3:ListBucket`; `s3:GetObject`, `s3:PutObject` on `<prefix>/*.tfstate`; `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` on `<prefix>/*.tflock`; `s3:GetObject`, `s3:GetObjectVersion`, `s3:PutObject` on `plans/*` | Storage Blob Data Contributor |
 
-Add the KMS rights (`kms:Decrypt`, and `kms:GenerateDataKey` for a writer) when the bucket uses SSE-KMS. On Azure each
-identity is an app registration or a user-assigned managed identity with a federated credential (issuer
-`https://token.actions.githubusercontent.com`, audience `api://AzureADTokenExchange`). No identity can delete a state version
-or change the store's settings.
+The plan identity takes no lock (it plans with `-lock=false`) and writes no state key. The apply identity writes under `plans/`
+for the `org` plan, which `main` saves after an approval. Add the KMS rights (`kms:Decrypt`, and `kms:GenerateDataKey` for a
+writer) when the bucket uses SSE-KMS. On Azure each identity is an app registration or a user-assigned managed identity with
+federated credentials. No identity can delete a state version or change the store's settings.
 
 ### 3. The GitHub Apps
 
-Terraform acts on the organisation as a GitHub App, never as a person. Make two: a **read App** that pull requests use, and
-the **pipeline App** that `main` uses. An Owner creates each one:
+Terraform acts on the organisation as a GitHub App, never as a person. Make two: a **read-only App** that the plans of
+`identity` and `repos` use, and an **elevated App** that the applies and the `org` plan use. An Owner creates each one:
 
 1. Open `https://github.com/organizations/<org>/settings/apps/new` (the organisation's Settings, Developer settings, GitHub
    Apps, New GitHub App).
@@ -139,47 +149,63 @@ the **pipeline App** that `main` uses. An Owner creates each one:
    Store it at once as the environment secret in step 4, then delete the file.
 7. **Install App** (left menu), choose the organisation, **All repositories**, **Install**.
 
-| GitHub's name for the permission | Read App | Pipeline App | For |
+| GitHub's name for the permission | Read-only App | Elevated App | For |
 | --- | --- | --- | --- |
-| Repository permissions: **Administration** | Read-only | Read and write | team and collaborator grants, creating repositories, default branch, a repository's Actions settings |
+| Repository permissions: **Administration** | Read-only | Read and write | create repositories; their settings and default branch; team and collaborator grants; environments, their reviewers and deployment branches |
+| Repository permissions: **Contents** | No access | Read and write | read the template repository; the owner branch and CODEOWNERS commit |
+| Repository permissions: **Pull requests** | No access | Read and write | the owner pull request |
+| Repository permissions: **Actions** | Read-only | Read-only | read an environment, its deployment branch policies and protection rules |
 | Repository permissions: **Custom properties** | Read-only | Read and write | a repository's property values |
+| Repository permissions: **Pages** | Read-only | Read-only | the provider reads a repository's Pages settings on every refresh |
 | Repository permissions: **Metadata** | Read-only | Read-only | set by GitHub, cannot be removed |
-| Organization permissions: **Members** | Read-only | Read and write | members, the Owner role, teams and their members |
+| Organization permissions: **Members** | Read-only | Read and write | members, the Owner role, teams and their members, the teams a ruleset lets bypass |
 | Organization permissions: **Administration** | No access | Read and write | rulesets, organisation settings and Actions policy (GitHub has no read-only level for rulesets) |
-| Organization permissions: **Custom properties** | Read-only | Admin | the organisation's property definitions |
+| Organization permissions: **Custom properties** | No access | Admin | the organisation's property definitions |
+| Organization permissions: **Custom repository roles** | No access | Read and write | the custom repository roles |
+| Organization permissions: **Custom organization roles** | Read-only | Read-only | look up an organisation role's id by name |
+
+The elevated App's installation shows them as `administration`, `contents`, `pull_requests`, `actions`,
+`repository_custom_properties`, `pages`, `metadata`, `members`, `organization_administration`,
+`organization_custom_properties`, `organization_custom_roles` and `organization_custom_org_roles`. Each job's token asks for less
+than the App holds, as the [table of tokens](../design/permissions-model/apps-and-tokens.md#what-each-jobs-token-asks-for)
+lists: a plan asks for nothing, so it holds what the read-only App holds. The `repos` apply needs Contents and Pull requests only
+when the organisation has a template repository; without one, `bootstrap-owner-pr` does nothing.
 
 With `membership: identity-provider` (Enterprise Managed Users), GitHub requires Members **Read and write** even to list the
-identity provider's groups. The read App does not get it, so on a pull request `plan (access)` fails once a team names an
-`idp_group`. Keep access planning on `main` only in that case (drop `pull_request` from the plan's trigger and review the
-plan on `main` before approving the apply). Ideas: a third App with Members write used only by a `plan-emu` environment
-limited to `main`.
+identity provider's groups. The read-only App does not get it, so on a pull request `plan (identity)` fails once a team names an
+`idp_group`. Keep that root's plan on `main` only in that case (drop `pull_request` from the workflow's trigger and review the
+plan on `main` before approving the apply).
 
-Why the pipeline App may hold what it holds is in
-[what it may do](../design/permissions-model/apps-and-tokens.md#what-it-may-do). Changing its permissions later makes GitHub
-ask an Owner to approve the new ones on the installation; until then tokens get only the old ones.
+Changing an App's permissions later makes GitHub ask an Owner to approve the new ones on the installation; until then tokens
+get only the old ones.
 
 ### 4. Environments and variables
 
 An environment is a named set of secrets and variables that a job receives only when the environment's rules allow it: from
 which branch, and after whose approval. In this repository's **Settings**, **Environments**, **New environment**, create:
 
-| Environment | Deployment branches | Reviewers |
-| --- | --- | --- |
-| `plan` | all | none |
-| `plan-main` | `main` only | none |
-| `apply` | `main` only | the platform team, prevent self-review on |
+| Environment | Used by | Deployment branches | Reviewers |
+| --- | --- | --- | --- |
+| `identity-plan` | the plan of `identity` | all | none |
+| `repos-plan` | the plan of `repos` | all | none |
+| `identity-apply` | the apply of `identity` | `main` only | the platform team |
+| `repos-apply` | the apply of `repos` | `main` only | the platform team |
+| `org-plan` | the plan of `org` | `main` only | the platform team |
+| `org-apply` | the apply of `org` | `main` only | the platform team |
 
 "`main` only" is **Deployment branches and tags**, **Selected branches and tags**, add the rule `main` (type Branch). The
-reviewers are **Required reviewers**, the platform team, with **Prevent self-review** ticked.
+reviewers are **Required reviewers**, the platform team, with **Prevent self-review** ticked and **Allow administrators to
+bypass** off. An approval is asked once per environment, so a run that changes all three roots asks four times.
 
-In each environment, under **Environment secrets** and **Environment variables**, set the identity it uses:
+In each environment, under **Environment secrets** and **Environment variables**, set the same names, with the values of the
+identity that environment uses:
 
 | Name | Kind | Value |
 | --- | --- | --- |
-| `GH_APP_CLIENT_ID` | variable | the App's client ID (the read App in `plan`) |
+| `GH_APP_CLIENT_ID` | variable | the App's client ID: the read-only App in the two plan environments, the elevated App in the other four |
 | `GH_APP_PRIVATE_KEY` | secret | the App's private key |
-| `AWS_ROLE_ARN`, `AWS_REGION` | variables | (S3) the environment's role, and the region of the STS endpoint |
-| `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` | variables | (Azure) the environment's identity |
+| `AWS_ROLE_ARN`, `AWS_REGION` | variables | (S3) the identity's role, and the region of the STS endpoint |
+| `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` | variables | (Azure) the identity |
 | `AZURE_SUBSCRIPTION_ID` | variable | (Azure, optional) leave it unset to sign in without a subscription |
 
 Then the repository variables, shared by every job, in **Settings**, **Secrets and variables**, **Actions**, tab
@@ -188,7 +214,7 @@ Then the repository variables, shared by every job, in **Settings**, **Secrets a
 | Name | Value |
 | --- | --- |
 | `GH_ORGANIZATION` | the organisation's login |
-| `TF_BACKEND` | `s3` or `azurerm`; setting it turns the pipeline on |
+| `TF_BACKEND` | `s3` or `azurerm`; setting it, with `GH_ORGANIZATION`, turns the pipeline on |
 | `TF_STATE_PREFIX` | (optional) a folder for the state files, for example `github-as-code` |
 | `TF_STATE_BUCKET`, `TF_STATE_REGION` | (S3) the bucket and its region |
 | `TF_STATE_STORAGE_ACCOUNT`, `TF_STATE_CONTAINER` | (Azure) the storage account and container |
@@ -199,27 +225,46 @@ Then the repository variables, shared by every job, in **Settings**, **Secrets a
 
 - **Settings**, **Rules**, **Rulesets**, **New branch ruleset** for `main` (target: the default branch): **Require a pull
   request before merging** with one approval and **Require review from Code Owners**, and **Require status checks to pass**
-  with the check `checks` (it appears in the list after `checks.yml` has run once).
+  with the check `checks` (it appears in the list after `checks.yml` has run once). `checks` is the one gate job of
+  [`checks.yml`](../../.github/workflows/checks.yml); it passes only when every job under it passed or was legitimately skipped.
 - Settings, Actions: "Allow GitHub Actions to create and approve pull requests" off.
 - Replace `@acme/platform-admins` in `.github/CODEOWNERS` with the platform team.
+- The daily check opens an issue labelled `daily-check` (it creates the label itself); watch or subscribe to that label
+  ([daily check](daily-check.md)).
 
 ### 6. Prove it
 
 After the adoption pull request is merged and applied, open a pull request that changes only a comment in a file under
-`config/` (a change elsewhere does not start the pipeline): `plan (access)` must say "No changes", and the organisation
-audit log must show only reads by the read App. Then merge a pull request that adds one team with one member and approve its
-apply.
+`config/` (a change elsewhere does not start the pipeline): `plan (identity)` and `plan (repos)` must say "No changes", and the
+organisation audit log must show only reads by the read-only App. Then merge a pull request that adds one team with one member
+and approve its apply.
 
 ## Run it
 
-Nothing to do day to day: each change is a pull request ([operations](README.md)). The apply jobs wait on the `apply`
-environment for a reviewer who is not the author. An apply refuses to run when a newer run on `main` has started (approve
-the newest one instead), and it applies only the plan its own run stored, made from the same commit, Terraform version and
-lock file. To see what the pipeline did, filter the organisation audit log by the App's bot account.
+Nothing to do day to day: each change is a pull request ([operations](README.md)). The apply jobs wait on their environment for a
+reviewer who is not the author ([review and approve](review-and-approve.md)). An apply refuses to run when a newer run on `main`
+has started (approve the newest one instead), and it applies only the plan its own run saved, made from the same commit,
+Terraform version and lock file. A run can also be started by hand on `main` (**Actions**, **Terraform**, **Run workflow**), for
+example to plan again after an expired approval. To see what the pipeline did, filter the organisation audit log by the Apps'
+bot accounts.
 
-Adding a permission is a pull request to the [design table](../design/permissions-model/apps-and-tokens.md#what-it-may-do)
-and to the job's `github-app-token` step, naming the root that needs it; an Owner then changes the App and accepts the
-change on the installation.
+### Saved plans
+
+A plan saved on `main` sits at `plans/[<prefix>/]<root>.tfstate.tfplan.gz` until it is applied. The store's lifecycle rule
+expires it after a few days, and the run's metadata artifact after one day, so an approval that waits longer fails the apply
+with the reason; start a new run. Nothing else lives under `plans/`, so the rule never touches a state.
+
+### The daily check
+
+[`daily-check.yml`](../../.github/workflows/daily-check.yml) runs on a schedule, needs no secret and no environment, and keeps
+one issue labelled `daily-check` open while the policy reports a failure or a date is near, closing it when clear
+([daily check](daily-check.md)).
+
+### Adding a permission
+
+A permission is added by a pull request to the
+[design table](../design/permissions-model/apps-and-tokens.md#what-it-may-do) and to the job's `github-app-token` step in
+`terraform.yml`, naming the root that needs it; an Owner then changes the App and accepts the change on the installation.
 
 ## Adding another backend
 
@@ -232,8 +277,9 @@ is one case in each of the three, a mapping in the `CLOUD` line of `terraform.ym
 ## Rotate a key (yearly, and at once on suspicion)
 
 1. An Owner generates a second private key on the App. Both keys work.
-2. Replace the `GH_APP_PRIVATE_KEY` secret in every environment that holds that App.
-3. Run the workflow on `main` (or open a pull request for the read App): the plans must pass.
+2. Replace the `GH_APP_PRIVATE_KEY` secret in every environment that holds that App: the two plan environments for the read-only
+   App, the other four for the elevated one.
+3. Run the workflow on `main` (or open a pull request for the read-only App): the plans must pass.
 4. Delete the old key on the App.
 
 ## If a key may have leaked
@@ -248,7 +294,8 @@ is one case in each of the three, a mapping in the `CLOUD` line of `terraform.ym
 
 - `gh api orgs/<org>/installations --jq '.installations[] | {app_slug, permissions, repository_selection}'` matches the
   tables above.
-- No ruleset lists either App as a bypass actor (the Terraform tests fail if a file here does; this checks what is live).
-- `gh api repos/<owner>/<repository>/environments` shows `plan-main` and `apply` limited to `main`, and `apply` with
-  reviewers.
-- The `plan` identity cannot write the store, and the `plan-main` identity can write only under `plans/`.
+- No ruleset lists either App as a bypass actor (the policy fails if a file here does; this checks what is live).
+- `gh api repos/<owner>/<repository>/environments` shows the four `main` environments limited to `main`, with the platform team
+  as reviewers on them, and the two plan ones with no reviewers.
+- The plan identity cannot write a state key, and can write only under `plans/`.
+- The `plan (org)` job is skipped on a pull request, and on `main` when no organisation file changed.

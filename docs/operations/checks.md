@@ -1,0 +1,150 @@
+# Checks and what to do when one fails
+
+Three layers judge a change, each at a different point. A failure names the rule; this page says what it means and the fix. Always fix
+the file, never the policy, and never add to `legacy.yaml` or `ignores.yaml` to pass ([ignores](ignore-and-exceptions.md)).
+
+| Layer | Judges | When | Where |
+| --- | --- | --- | --- |
+| Policy | one state of `config/`: each file, and all files together | every pull request, and daily | `policy/`, `scripts/check-config.sh` |
+| Change checks | a step: the base branch's `config/` against the pull request's | every pull request | `scripts/check-change.py` |
+| Plan gates | the plan of each root | every pull request as a preview (`identity`, `repos`); on `main` before the approval (all three) | `policy/github/plan/<root>/`, over the plan's JSON |
+
+```sh
+scripts/check-config.sh                                   # the policy over config/
+git worktree add ../base origin/main                      # the base files
+python3 scripts/check-change.py ../base/config config      # the change checks
+```
+
+## Policy rules
+
+A rule that **warns** never blocks. A pull request still passes; a known debt shows as `ignored (known debt)`, and an ignore that matches
+nothing as `stale ignore, remove it`. Naming, visibility, exception and settings rules for one repository or team file run per file; their
+messages name the field, for example `repository "x": visibility "internal" needs an exception with a reason` ([naming](../design/conventions/naming.md)).
+Other per-file rules, each fixed in the file it names (a repository file is also refused with more than six reviewers on one
+environment, which GitHub does not accept):
+
+| Message | Do |
+| --- | --- |
+| `repository "x": secret_scanning is true, so the scan workflow must run: set actions: true` | set `actions: true`, or `secret_scanning: false` |
+| `repository "x": dependabot.security_updates needs dependabot.alerts: true` | turn on the alerts, or drop the security updates |
+| `ruleset "x": a push ruleset takes no <field>` | remove the branch fields from a `target: push` ruleset |
+| `ruleset "x": file_path_restriction needs target push` | set `target: push`, or drop the restriction |
+| `ruleset "x": a bypass actor sets exactly one of app, team, or actor_type` | keep one of the three in each bypass entry |
+| `ruleset "x": <actor> bypasses a required pull request always; use pull_request mode` *(warns)* | set `bypass_mode: pull_request` |
+| `property: a select property needs allowed_values`, `property: the default "x" is not in allowed_values`, `property: a required property needs a default` | complete the property file |
+
+### Files and people
+
+| Rule | Fails when | Fix |
+| --- | --- | --- |
+| `file-name-is-the-key` | the `login`, `slug` or `name` inside a file is not its file name | rename the file or the field |
+| `names-are-unique-without-case` | two files of one kind differ only in case | keep GitHub's spelling |
+| `member-is-identified` | a member lacks `email`, `type` or `company` (one problem per field) | fill it in |
+| `organisation-owner-is-listed` | `role: admin` and the login is not in `policy/data/owners.yaml` | add it, with the Owner's approval ([Owners](../design/permissions-model/org-owners.md#how-an-owner-is-made)) |
+| `member-contractor-has-an-end-date`, `member-end-is-a-date` | a contractor has no `ends`, or it is not a real day | set it ([dates](../design/permissions-model/dates.md)) |
+| `member-joins-known-teams` | a member names a team with no file | create the team or correct the slug |
+| `identity-id-is-unique` | two member or external files share an `id` | one of them is wrong: look the id up again |
+| `identity-has-an-id` *(warns)* | a member or external file has no `id` | `gh api users/<login> --jq .id`, or run sync |
+| `member-ends-soon`, `member-has-ended` *(warn)* | `ends` is within 14 days, or past | extend, or [offboard](remove-from-team-and-offboarding.md#offboard-a-member) |
+
+### Teams and repositories
+
+| Rule | Fails when | Fix |
+| --- | --- | --- |
+| `team-has-members` | no member file names the team (`membership: files` only) | add a member, or retire the team |
+| `team-lead-is-a-member` | a lead is not a member of the team (`membership: files` only) | pick a member |
+| `idp-group-needs-identity-provider` | a team names an `idp_group` while the member files are the membership | drop the group, or set `membership: identity-provider` ([members](../design/permissions-model/members.md#enterprise-managed-users)) |
+| `idp-group-is-known` *(Terraform check)* | with `membership: identity-provider`, a team's `idp_group` is not a group GitHub knows | correct the group name |
+| `team-has-a-lead` *(warns)* | a team names no `leads:` | name one ([who confirms](../design/permissions-model/README.md#who-confirms-a-request)) |
+| `team-maintainer-is-an-owner` | a team `maintainer` is not an Owner (`role: admin`) | make them `member` |
+| `repository-grants-known-teams` | a repository grants a team with no file | create the team or correct the slug |
+| `repository-has-an-owner-team-it-grants` | the owner team (`team:`) is not in `access:` | grant it |
+| `repository-new-is-not-archived` | a file without an `id` (a repository to create) says `archived: true` | create it first; archive it later, in its own pull request |
+| `repository-owner-team-can-write` | the owner team of a repository that is not archived is granted less than `push`; GitHub counts a code owner's review only from a team with write access | grant it `push` or more; other teams may stay at `pull` |
+| `permission-is-known` | a permission is not `pull`, `triage`, `push`, `maintain`, `admin`, or a file in `config/org/repository-roles/` | correct it |
+| `team-admin-needs-an-exception` | a team other than the platform team holds `admin` with no `exception` and `exception_ends` | lower it, or record the reason and date |
+| `repository-exception-end-is-a-date` | `exception_ends` is not a real day | correct it |
+| `repository-exception-ends-soon`, `repository-exception-has-ended` *(warn)* | the exception ends within 14 days, or has | lower the access or move the date |
+| `repository-user-is-known` | a `users:` key is not exactly the name of a member or external file | create the identity file, or use the spelling the message gives |
+| `member-has-no-direct-grants` | a member is granted under `users:` | give the access through a team ([access requests](access-request.md)) |
+| `environments-are-managed-in-one-place` | a file lists `environments:` and also grants a team `admin` (but the platform team), or a team or user any custom role that can edit environments (an environment permission, or an `admin` base), or a user `admin` | choose one owner of the environments ([repository access](../design/permissions-model/repository-access.md#environments-secrets-and-webhooks)) |
+| `environment-reviewers-are-granted` | an environment's reviewer team is not granted on the repository | grant it `pull` |
+| `archived-repository-has-no-dependabot` | an archived repository has `dependabot:` lines | remove them in an earlier pull request |
+| `repository-internal-needs-an-exception` *(warns)* | an existing repository is `internal` with no `exception` | give the reason, or move it to `private` |
+
+### Externals
+
+| Rule | Fails when | Fix |
+| --- | --- | --- |
+| `external-has-reason-owner-and-review` | a file has no `reason`, `owner` or `review_due` (one problem per field) | fill it in |
+| `external-owner-is-a-member` | the `owner` is not a member (`membership: files` only) | name a member |
+| `external-is-not-a-member` | a login has both an external and a member file | keep one |
+| `external-is-not-admin` | an external holds `admin`, or a custom role based on it | lower to `push` at most |
+| `external-maintain-needs-an-exception` | an external holds more than push with no `exception` in their file: `maintain`, a custom role based on it, or a custom role that adds permissions (environments, for example) | lower it, or give the reason |
+| `review-date-is-a-date`, `external-review-is-within-limit`, `limits-are-set` | `review_due` is not a real day, is over 12 months ahead, or `policy/data/limits.yaml` lacks a limit | set an earlier real date |
+| `external-has-a-grant` *(warns)* | no repository grants the external | remove the file, or grant the access |
+| `external-review-is-due-soon`, `external-review-is-overdue`, `external-owner-has-ended` *(warn)* | the review date is near or past, or the owner's own end has passed | review, then move the date or remove the grants ([dates](../design/permissions-model/dates.md)) |
+
+### The organisation
+
+| Rule | Fails when | Fix |
+| --- | --- | --- |
+| `org-role-team-is-ignored` | a team that holds an organisation role reaching every repository has no `ignored-teams/` file | add it ([ignore](ignore-and-exceptions.md#add-an-ignored-team)) |
+| `ignored-team-is-valid` | an ignored team has no `reason`, a repository grants it, or its team holds no organisation role that reaches every repository | add the reason, or remove the grant; when the role is retired, remove the ignored-teams file in the same pull request |
+| `ignored-team-has-owner-and-review` *(warns)* | an ignored team has no owner or review date | add them |
+| `ruleset-bypass-team-is-known` | a ruleset's `bypass` names a team with no file | correct the slug |
+| `ruleset-bypass-is-not-an-app` | a ruleset lists an App or integration as a bypass actor | remove it: no App bypasses |
+| `control-repository-runs-actions` | the repository named by `control_repository` in `limits.yaml` has no file or no `actions: true` | restore it |
+| `control-repository-has-required-checks` *(warns)* | no active ruleset that covers the default branch (`~DEFAULT_BRANCH`, `~ALL` or a pattern matching `main`, not excluded again) requires status checks on the control repository, or it does not require every context in `limits.control_checks` (`checks`) | add the ruleset, requiring the checks by the names the workflow reports |
+| `app-has-an-owner-team`, `app-has-a-reason`, `app-names-known-repositories`, `app-on-all-repositories-only-reads` | an App record has no owner team or reason, names an unknown repository, or holds write on all repositories | complete the record, or select repositories |
+
+## Change checks
+
+`scripts/check-change.py <base-config> <head-config>` prints one `FAIL <check>: <how to fix it>` line per finding. It exits 0 with none,
+1 with findings, 2 when it cannot read its input.
+
+| Check | Fails when | Fix |
+| --- | --- | --- |
+| `archive-only` | a repository file becomes archived and also changes something else | archive in a pull request that changes nothing else |
+| `archived-is-frozen` | a file archived on the base branch changes in any way but dropping `archived` (and, while unarchiving, raising the owner team's grant) | an Owner unarchives it in GitHub first; make other changes in their own pull request ([archive a repository](archive-a-repository.md#remove-a-grant-from-an-archived-repository)) |
+| `staged-team-removal` | a deleted team is, on the base branch, a repository's owner team or an environment reviewer | replace it there, merge, then delete the team ([team changes](team-changes.md#remove-a-team)) |
+| `definition-before-use` | a property or repository role added in this pull request is used by a repository file in it | define it in its own pull request first |
+| `reviewer-team-before-use` | a team added in this pull request is an environment reviewer in it | the repos plan looks the reviewer up in GitHub, and the team exists only after `identity` applies: add the team in its own pull request first |
+| `internal-needs-an-exception` | a new repository file is `internal` with no `exception` | use `private`, or give the reason |
+| `debt-only-shrinks` | an entry is added to `policy/data/ignores.yaml` or `legacy.yaml` | fix the file instead; those lists only shrink |
+
+## Plan gates
+
+Each root's plan job runs that root's policy over the saved plan's JSON (`github.plan.identity`, `github.plan.repos`,
+`github.plan.org`; the report is headed `conftest: <root> plan`). A refusal stops that root before its approval, and the roots after it;
+a root before it may already have applied. The reviewer is told why.
+
+### identity
+
+| It refuses | Why | Do |
+| --- | --- | --- |
+| A team replaced (deleted, then created) | the new team has a new id: every grant, environment reviewer and organisation role that names it is lost until `repos` applies, and CODEOWNERS lines naming it stop counting | change it in place, or rename it in GitHub first |
+| An Owner's membership removed | removing an Owner is two reviewed steps | make them a member in one pull request, remove them in the next |
+| A membership created for someone who is already an active member | the membership exists but is not in state: it needs an import | add the import ([adopt the organisation](adopt-the-organisation.md)) |
+| A team imported in the plan while its member list is created | the list is authoritative: created over an unimported list, it replaces the team's members without showing who leaves. A team that was already in state with no list (all its members were pending) gets its list created when the first one accepts; that passes | import the list too ([adopt the organisation](adopt-the-organisation.md)) |
+
+### org
+
+| It refuses | Why | Do |
+| --- | --- | --- |
+| A ruleset or a repository role replaced | a ruleset is briefly gone and returns with a new id; a role's new id drops it from every team that holds it | change it in place |
+| The custom properties, the settings or the Actions policy destroyed | each resets to GitHub's default for the whole organisation | keep the file; change values, not the resource |
+| The organisation's base permission set to anything but `none` | every member, present and future, would reach every repository without a reviewed grant | keep `none`; grant a team or a person, or give an organisation role |
+| The settings or an Actions policy created | they always exist in GitHub: a create means the import was left out, and the apply would overwrite the live setting unseen | import it ([adopt the organisation](adopt-the-organisation.md)) |
+
+### repos
+
+| It refuses | Why | Do |
+| --- | --- | --- |
+| A replace (delete, then create) of an environment, collaborators, a property value or a deployment policy | the provider replaces them when a repository's name changes to one that does not resolve to the same id: environment secrets would be deleted and access removed for a while | stop; an Owner renames in GitHub first ([rename a repository](rename-a-repository.md)) |
+| Creating a repository that was in state and vanished on refresh | it was deleted or renamed outside, and a re-creation from the template would hide that | find out what happened; restore it ([limits](known-limitations.md#restore-a-deleted-repository)) or release it ([release from state](release-from-state.md)) |
+| An archiving plan that changes anything else | the file rule alone cannot see an earlier unapplied commit | split it: archive in its own pull request |
+| Any write to an archived repository | GitHub refuses most writes there | drop the change, or have an Owner unarchive first |
+| Creating a repository whose file has an `id` | it exists but is not in state: it needs an import | add the import ([adopt the organisation](adopt-the-organisation.md)) |
+| A repository imported in the plan while its grants are created | the grant list is authoritative: created over an unimported list, it replaces every grant without showing what it removes. A repository already in state whose earlier apply stopped before its grants gets them created; that passes | import the grants too ([adopt the organisation](adopt-the-organisation.md)) |
+| A release that deletes one of the environment's branch policies | the team would take over an environment that deploys from any branch | move each branch policy to the released address too ([release from state](release-from-state.md)) |

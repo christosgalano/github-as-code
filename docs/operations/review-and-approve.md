@@ -1,0 +1,57 @@
+# Review and approve a change
+
+A change is read twice: on the pull request (files and plan), and after the merge (the approval that lets the apply run). Both are
+platform team work. Team members, repository collaborators and environments are authoritative, so an apply also removes whatever the
+files do not list: every `-` and `~` line changes someone's access.
+
+## On the pull request
+
+1. **The change record.** The description has every field ([what each says](README.md#every-change-explains-itself)), the
+   confirmation is from the owner team, and the rule fits the request: for access, check the case against what each team reaches
+   ([access requests](access-request.md#before-choosing)), not only the diff. You are not the requester or the person gaining access.
+2. **The files.** They say what the record and the title say, and `checks` is green, including the change checks ([checks](checks.md)). The
+   reason, owner and review date of an external, and the login in `policy/data/owners.yaml` for an `admin` (an Owner approves it:
+   [organisation Owners](../design/permissions-model/org-owners.md)), are in the file, not in the plan.
+3. **The plan.** Open the comment of the plan job for `identity` and `repos`. Its summary line (`N to add, N to change, N to destroy`)
+   must match what the files ask for. Look hardest at:
+
+   | In the plan | It means |
+   | --- | --- |
+   | `github_membership` created, or `role` `admin` | an invitation; an organisation Owner |
+   | `github_membership` destroyed | the person leaves the organisation |
+   | `github_team_members` or `github_repository_collaborators` with `-` or `~` | someone loses, or changes, access |
+   | `github_organization_role_*` | an organisation role (such as `security_manager`) for a person or a team |
+   | `github_repository_environment` destroyed | the environment is deleted, its secrets with it. A handoff to a team must say "no longer managed", not destroyed ([release](release-from-state.md)) |
+   | `github_repository` archived | only `archived` changes in that plan |
+   | `github_repository` with no `id` in its file | created from the template; the owner pull request follows |
+   | `github_repository_vulnerability_alerts` or `..._dependabot_security_updates` destroyed | the feature is switched off |
+   | `must be replaced`, `forces replacement` | deleted and created again; check what is lost meanwhile. The repos plan gate refuses this for environments, collaborators, property values and deployment policies ([checks](checks.md#repos)) |
+   | A line no file explains | the organisation changed in GitHub's pages: [write it back](sync-from-live.md), or let the apply undo it |
+
+   `org` is not planned on a pull request. For a change to `config/org/` read the files: a ruleset's `enforcement`, `bypass` and
+   conditions, the organisation settings, and `patterns_allowed` (each pattern is code the organisation's workflows may then
+   run: [Actions](actions.md)).
+4. **Approve the pull request** only when the record, the files and the plan agree.
+
+## After the merge
+
+Each root with something to do waits in its environment, in the order `identity`, `repos`, `org`. Open the run in the Actions tab and
+choose **Review deployments**. The plan you approve is the saved plan of that commit, and the apply consumes exactly it, so read it
+there: the summary shows how far `main` is ahead, and an older approved run can still apply while a newer one waits
+([pipeline](../design/pipeline.md#the-saved-plan)). A plan with no changes asks for nothing. `org-plan` waits before it plans, so read its
+plan once it has run, then approve `org-apply`. The approver is someone other than the author, and an administrator cannot bypass it.
+
+| The change | Approvals |
+| --- | --- |
+| A member, a team, or an external's file | `identity-apply` for a member or team; `repos-apply` for the external's `users:` lines |
+| A repository's file | `repos-apply`, and `org-plan` (the file carries `actions:`) |
+| A new repository | `repos-apply`, and `org-plan` |
+| A file in `config/org/`, or `terraform/org/`, `terraform/modules/`, `.github/workflows/`, `policy/`, `schemas/`, `.terraform-version` | `org-plan` |
+
+- **Reject** a plan nobody can explain. Nothing is applied; fix forward with a new pull request.
+- **A run that was cancelled, rejected or failed** is caught up by the next run on `main`, which plans from the real state. A re-run of
+  an old run is refused when a newer one exists.
+- **A refusal by a plan gate, an expired plan, or a changed state:** that root and the roots after it apply nothing (a root before it
+  may already have applied); the next run plans again ([checks](checks.md#plan-gates), [state and saved plans](state.md#saved-plans)).
+- **A failed apply, a stuck lock, a damaged state:** [state and saved plans](state.md#when-something-goes-wrong).
+- **What the Apps did:** filter the organisation audit log by `actor:<org>-github-as-code[bot]`, with the name of your elevated App.
