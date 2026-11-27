@@ -22,9 +22,10 @@ whether it grants that repository ([access requests](../../operations/access-req
 - **Every team names its lead** in `leads:` in its team file. The lead confirms who joins the team and what it is granted
   ([who confirms a request](README.md#who-confirms-a-request)), and is one of its members (`team-lead-is-a-member`). The lead is
   ours, not a GitHub role: in GitHub the lead is a member like the others.
-- **No maintainers in GitHub, apart from Owners.** GitHub's team maintainer role lets a person add and remove members and drop
+- **Owners hold the GitHub maintainer role by default.** A maintainer can add and remove members and drop
   the team's repositories in GitHub's pages, outside a pull request. Membership changes only through this repository, so only an
-  Owner, who can do all of that anyway, may hold the role: the person's file must say `role: admin` (`team-maintainer-is-an-owner`). GitHub needs no maintainer: a team
+  Owner can hold the role when their file says `role: admin`. An Owner can also approve an exception for one login on one team
+  in `policy/data/maintainers.yaml` (`team-maintainer-is-an-owner`). GitHub needs no maintainer: a team
   with members only works.
 
 ## Add, change, remove

@@ -37,7 +37,8 @@ problem contains msg if {
 #  GitHub lets a team maintainer add and remove members and drop the team's repositories in GitHub's pages, outside a pull
 #  request. Membership changes only through config/, so everyone else is a member, and the team's lead is named in the team
 #  file instead. An Owner can do all of that anyway. An Owner is a member file with role admin (the actual role, which
-#  organisation-owner-is-listed ties to policy/data/owners.yaml), not a login on the list alone.
+#  organisation-owner-is-listed ties to policy/data/owners.yaml), not a login on the list alone. A member named for that team in
+#  policy/data/maintainers.yaml is a deliberate exception.
 problem contains msg if {
 	some login, member in members
 	is_object(member)
@@ -46,6 +47,7 @@ problem contains msg if {
 	some slug, role in teams_of
 	role == "maintainer"
 	object.get(member, "role", null) != "admin"
+	not lower(login) in {lower(l) | some l in object.get(maintainer_exceptions, slug, [])}
 	msg := sprintf("team-maintainer-is-an-owner: %s in %s", [login, slug])
 }
 

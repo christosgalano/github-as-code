@@ -61,6 +61,11 @@ default owner_logins := []
 
 owner_logins := data.owners.logins
 
+# A reviewed exception for an individual to maintain a particular team.
+default maintainer_exceptions := {}
+
+maintainer_exceptions := data.maintainers.teams
+
 # The logins that belong to a team, from the member files.
 team_members(slug) := [login |
 	some login, member in members

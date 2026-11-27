@@ -100,6 +100,17 @@ test_a_team_without_a_lead_only_warns if {
 	"team-has-a-lead: acme-web-qa names no lead" in access.warn with input as input_ with time.now_ns as now with data.limits as limits
 }
 
+test_a_member_listed_for_the_team_may_be_its_maintainer if {
+	input_ := array.concat(base, [file("members/example-dev-9.yaml", {"login": "example-dev-9", "role": "member", "teams": {"acme-web-developers": "maintainer"}})])
+	count(access.deny) == 0 with input as input_ with time.now_ns as now with data.limits as limits with data.maintainers.teams as {"acme-web-developers": ["example-dev-9"]}
+}
+
+test_a_member_listed_for_another_team_may_not_be_maintainer if {
+	input_ := array.concat(base, [file("members/example-dev-9.yaml", {"login": "example-dev-9", "role": "member", "teams": {"acme-web-developers": "maintainer"}})])
+	denials := access.deny with input as input_ with time.now_ns as now with data.limits as limits with data.maintainers.teams as {"acme-web-qa": ["example-dev-9"]}
+	denials == {"team-maintainer-is-an-owner: example-dev-9 in acme-web-developers"}
+}
+
 test_a_team_maintainer_needs_the_admin_role_not_only_a_place_on_the_list_of_owners if {
 	input_ := array.concat(base, [file("members/example-owner.yaml", {"login": "example-owner", "role": "member", "teams": {"acme-web-developers": "maintainer"}})])
 	denials := access.deny with input as input_ with time.now_ns as now with data.limits as limits with data.owners.logins as ["example-owner"]

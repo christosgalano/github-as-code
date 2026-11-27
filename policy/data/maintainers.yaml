@@ -1,0 +1,4 @@
+# Non-Owner team maintainers by team slug. Each exception is reviewed by organisation Owners.
+# The member must also be assigned maintainer in their member file. Keep the reason with the exception.
+maintainers:
+  teams: {}

@@ -42,7 +42,7 @@ Read, do not assume:
   login, and `id` is the number it returns. A login that returns another account's id, or no one, stops the change.
 - Whether the owner team's lead (`leads:` in `config/teams/<slug>.yaml`) confirmed. A team with no lead: say so; the platform team reviewer
   decides and the change record says it. The platform team's lead (`config/teams/platform-admins.yaml`) confirms only its own membership and
-  organisation-wide changes, not everyday access. Never make someone a team `maintainer` to let them manage the team: only an Owner holds that role. If not confirmed, the change can still be drafted, but say that the confirmation is missing and that
+  organisation-wide changes, not everyday access. The GitHub `maintainer` role defaults to Owners. A named exception for a specific team needs an Owner's approval and an entry in `policy/data/maintainers.yaml`. If not confirmed, the change can still be drafted, but say that the confirmation is missing and that
   the pull request waits for it.
 - **For an offboarding, the impact of the person, listed person by person before any edit** (`docs/design/permissions-model/offboarding.md`).
   Search `config/` for the login and list: their own file; every repository whose `users:` names them (repository, permission); the

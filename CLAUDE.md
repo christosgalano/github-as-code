@@ -11,7 +11,7 @@ GitHub for the organisation (`acme`) as code, run by the platform team. `README.
 - `terraform/` has the roots that read `config/` (`identity`, `repos`, `org`) and the module that reads it for
   `identity` and `repos` (`terraform/modules/config`). `terraform/tests/fixtures/` (shared by `identity`, `repos` and the policy check) and
   `terraform/*/tests/fixtures/` are made-up data with no real names. Each root has a `README.md`.
-- `policy/` has the Rego rules and their data (`owners.yaml`, `limits.yaml`, `naming.yaml`, and the debt lists `legacy.yaml` and
+- `policy/` has the Rego rules and their data (`owners.yaml`, `limits.yaml`, `naming.yaml`, `maintainers.yaml`, and the debt lists `legacy.yaml` and
   `ignores.yaml`, which only shrink). `docs/design/conventions/naming.md` must say what the policy says. `examples/` are made-up files
   the per-file policy is tested against.
 - `scripts/` (`scripts/README.md`), `.github/` (the workflows, the composite actions in `.github/actions/`, CODEOWNERS), `docs/` (below).

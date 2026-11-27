@@ -30,6 +30,7 @@ policy/github/
                   dates.rego         end and review dates, and the warnings when they are near or past
 policy/data/
   owners.yaml   the logins that may be organisation Owners
+  maintainers.yaml  named and reviewed non-Owner maintainer exceptions, by team
   limits.yaml   how far ahead a review date may be, the days before an end date that warn, the control repository and the checks
                 it requires; the access rules fail without it
   naming.yaml   the team roles and repository workloads the naming rules use; a starting point to edit
