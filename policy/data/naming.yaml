@@ -9,12 +9,20 @@ naming:
     - developers
     - engineers
     - leads
+    - managers
     - maintainers
     - owners
     - qa
     - readonly
     - release
     - reviewers
+    - triagers
+
+  # Match repository grants to team suffixes when the organisation adopts that convention.
+  # Rank 0 means no grant, then pull=1, triage=2, push=3, maintain=4. Admin has a separate exception rule.
+  # Example: {managers: 0, readonly: 1, approvers: 1, triagers: 2, developers: 3, leads: 4}
+  team_role_ceilings: {}
+  restrict_environment_writers: false
 
   # The last part of a repository name (<product>-<workload>) should be one of these. Advisory: a name outside the list only
   # warns. Ideas: add the organisation's own kinds (mobile, data, ml, docs), or [] to drop the warning.

@@ -47,6 +47,16 @@ naming_violation contains msg if {
 }
 
 # METADATA
+# title: Teams named managers hold an organisation role.
+# description: Reserve managers for organisation roles by setting its ceiling to zero.
+naming_violation contains msg if {
+	data.naming.team_role_ceilings.managers == 0
+	role(input.slug) == "managers"
+	count(object.get(input, "org_roles", [])) == 0
+	msg := sprintf("team %q: a managers team names the organisation role it holds in org_roles", [input.slug])
+}
+
+# METADATA
 # title: A team needs a slug and a name.
 # description: The entry must set slug and name.
 deny contains msg if {

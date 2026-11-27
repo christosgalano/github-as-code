@@ -143,7 +143,7 @@ hasnt "a repository Actions is not enabled for" config/repos/Website.yaml 'actio
 has "an external's grant is in the repository file" config/repos/Website.yaml 'example-vendor: push'
 has "Website breaks the naming rules: legacy" policy/data/legacy.yaml '- Website'
 has "hidden too" policy/data/legacy.yaml '- hidden'
-has "a team with a role is judged by the naming rules like any other" policy/data/legacy.yaml '- acme-security-managers'
+hasnt "a managers team with an organisation role is a standard team name" policy/data/legacy.yaml '- acme-security-managers'
 
 for item in "Website" "acme-frontend: acme-web-developers (the only admin team)" "example-vendor: Website push" \
   "Website: example-dev" "acme-frontend: example-invitee" "### Members to identify" "### Enterprise teams" "- ent:platform" "### Base permission" "- now read" "acme-frontend: acme-web-developers" "### The control repository" "Website: acme-web-developers-2 (release-manager)" "hidden: secret" \

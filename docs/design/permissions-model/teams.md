@@ -41,3 +41,11 @@ Deleting a team deletes its grants on every repository at once. The policy block
 team, so the plan of a removal shows only the team going. The replacement goes in an earlier merged pull request because `identity`
 applies before `repos`: deleting the team in the same pull request would leave its environment or owner review unprotected until
 `repos` applies ([roots](../roots.md#order)).
+
+## Optional role ceilings
+
+Use `naming.team_role_ceilings` in `policy/data/naming.yaml` to bind selected team suffixes to a maximum repository grant. The map starts
+empty. A typical map assigns `readonly` and `approvers` to 1 (pull), `triagers` to 2 (triage), `developers` to 3 (push) and `leads` to
+4 (maintain). The ceiling applies to a custom role's base permission too. Admin grants follow the existing admin exception policy.
+A ceiling of 0 for `managers` reserves those teams for organisation roles. With `restrict_environment_writers: true`, teams with
+configured suffixes need a lead, maintainer or admin suffix to hold a custom role that can edit environments.
