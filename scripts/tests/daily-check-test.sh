@@ -43,8 +43,9 @@ STUB
 chmod +x "$tmp"/*-policy
 
 report="$tmp/report.md"
-run_check() { # policy script, externals directory, members directory, repositories directory (the last two default to none)
-  CHECK_CONFIG="$1" EXTERNALS_DIR="$2" MEMBERS_DIR="${3:-$tmp/none}" REPOS_DIR="${4:-$tmp/none}" TODAY=2026-11-17 EXPIRY_WARN_DAYS=14 "$root/scripts/daily-check.sh" "$report"
+run_check() { # policy script, externals, members, repositories and Apps directories (the last three default to none)
+  CHECK_CONFIG="$1" EXTERNALS_DIR="$2" MEMBERS_DIR="${3:-$tmp/none}" REPOS_DIR="${4:-$tmp/none}" APPS_DIR="${5:-$tmp/none}" \
+    TODAY=2026-11-17 EXPIRY_WARN_DAYS=14 "$root/scripts/daily-check.sh" "$report"
 }
 
 check "no externals, passing policy" "pass" "$(run_check "$tmp/pass-policy" "$tmp/none")"
@@ -102,10 +103,19 @@ has "an exception that ends soon is listed" "$report" "| Repository | \`new-exce
 hasnt "a far member date is not listed" "$report" "staying"
 hasnt "a far exception date is not listed" "$report" "far-exception"
 hasnt "a member with no date is not listed" "$report" "employee"
+
 hasnt "a repository with no exception is not listed" "$report" "plain"
 # shellcheck disable=SC2016  # backticks in a regex, not a command
 check "the list is in date order, what has ended first" "old-exception leaver today leaving new-exception" \
   "$(grep -oE '^\| [A-Za-z]+ \| `[a-z-]+`' "$report" | sed -E 's/.*`([a-z-]+)`/\1/' | tr '\n' ' ' | sed 's/ $//')"
+
+# An App's exception_ends is listed too.
+mkdir -p "$tmp/apps"
+printf 'slug: personal-app\nexception: owned by a personal account\nexception_ends: 2026-11-20\n' >"$tmp/apps/personal-app.yaml"
+printf 'slug: later-app\nexception: x\nexception_ends: 2027-05-27\n' >"$tmp/apps/later-app.yaml"
+check "an App exception that ends soon makes a warning" "warn" "$(run_check "$tmp/pass-policy" "$tmp/none" "$tmp/none" "$tmp/none" "$tmp/apps")"
+has "it is listed" "$report" "| App | \`personal-app\` | App exception ends | 2026-11-20 | 3 |"
+hasnt "a far App date is not listed" "$report" "later-app"
 check "an ended member makes the run a warning, not a failure" "warn" "$(run_check "$tmp/pass-policy" "$tmp/none" "$tmp/members")"
 check "an end that is far away is a pass" "pass" "$(run_check "$tmp/pass-policy" "$tmp/none" "$tmp/members-none")"
 printf 'login: [unterminated\n' >"$tmp/members/broken.yaml"

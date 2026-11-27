@@ -9,7 +9,7 @@ committed or opened as a pull request, and no secret is read. Why it is shaped t
 
 - **The policy** over all of `config/` ([checks](checks.md)).
 - **Dates**: each `review_due`, `ends` and `exception_ends` within the warning window (`warn_days` in `policy/data/limits.yaml`) or
-  past, with days left, negative once passed, past ones first. They stay listed every day until settled
+  past, including App exceptions. The report lists dates with days left and puts overdue items first. They stay listed every day until settled
   ([dates](../design/permissions-model/dates.md)).
 
 ## The issue

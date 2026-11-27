@@ -18,7 +18,7 @@
     },
     "publisher": {
       "type": "string",
-      "description": "The company that publishes the App, or this organisation. Never a personal account."
+      "description": "The company or organisation that publishes the App. Record a personal publisher as an exception for review."
     },
     "team": {
       "type": "string",
@@ -27,6 +27,15 @@
     "reason": {
       "type": "string",
       "description": "What the App is for."
+    },
+    "exception": {
+      "type": "string",
+      "description": "Why the App departs from the rules (for example an owner that is a personal account): a reason, not a flag. Needs exception_ends."
+    },
+    "exception_ends": {
+      "type": "string",
+      "description": "The date the exception is looked at again (YYYY-MM-DD). The policy warns within the configured warning window and after it; the daily check lists it.",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
     },
     "repositories": {
       "description": "`all`, or the repositories the installation is limited to. All repositories is for an App that only reads; the policy refuses write or admin there.",

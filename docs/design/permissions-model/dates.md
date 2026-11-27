@@ -9,6 +9,7 @@ look again; the removal is a reviewed pull request ([offboarding](offboarding.md
 | `review_due` | an external's file | The day their access is reviewed again, at most `max_review_months` (12) ahead. A real calendar day | `review-date-is-a-date`, `external-review-is-within-limit`; warns `external-review-is-due-soon`, `external-review-is-overdue` |
 | `ends` | a contractor member's file | The last day of the engagement. Required with `type: contractor` | `member-contractor-has-an-end-date`, `member-end-is-a-date`; warns `member-ends-soon`, `member-has-ended` |
 | `exception_ends` | a repository's file | The day an exception, such as a team's `admin`, is looked at again. Required with that `admin` | `repository-exception-end-is-a-date`; warns `repository-exception-ends-soon`, `repository-exception-has-ended` |
+| `exception_ends` | an App's file | The day the owning team reviews an App exception. Required with `exception` | `app-exception-has-an-end`, `app-exception-end-is-a-date`. Warns when near or past. |
 
 An external whose owner (a member) has ended is a warning too (`external-owner-has-ended`): someone else has to answer for the access.
 

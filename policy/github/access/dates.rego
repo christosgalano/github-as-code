@@ -52,6 +52,17 @@ problem contains msg if {
 }
 
 # METADATA
+# title: An App exception's end date is a day that exists.
+# description: The same for an App's `exception_ends`.
+problem contains msg if {
+	some slug, app in apps
+	is_object(app)
+	ends := object.get(app, "exception_ends", null)
+	impossible_date(ends)
+	msg := sprintf("app-exception-end-is-a-date: %s has exception_ends %v, a day that does not exist", [slug, ends])
+}
+
+# METADATA
 # title: A review date is a date.
 # description: A review date is YYYY-MM-DD, or a full timestamp that starts that way.
 problem contains msg if {
@@ -145,4 +156,24 @@ warn contains msg if {
 	is_object(repo)
 	ends_soon(object.get(repo, "exception_ends", null))
 	msg := sprintf("repository-exception-ends-soon: %s ends %v; lower the access or move the date", [name, repo.exception_ends])
+}
+
+# METADATA
+# title: An App exception that has ended is reported.
+# description: Advisory. The owner team settles it (the reason is gone, or the App is removed) or moves the date with a reason.
+warn contains msg if {
+	some slug, app in apps
+	is_object(app)
+	has_ended(object.get(app, "exception_ends", null))
+	msg := sprintf("app-exception-has-ended: %s ended %v; settle the exception or move the date", [slug, app.exception_ends])
+}
+
+# METADATA
+# title: An App exception that ends soon is reported.
+# description: Advisory. The owner team settles it or moves the date with a reason.
+warn contains msg if {
+	some slug, app in apps
+	is_object(app)
+	ends_soon(object.get(app, "exception_ends", null))
+	msg := sprintf("app-exception-ends-soon: %s ends %v; settle the exception or move the date", [slug, app.exception_ends])
 }

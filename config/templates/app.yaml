@@ -1,9 +1,11 @@
 # yaml-language-server: $schema=../../schemas/app.schema.json
 # Copy to config/apps/<slug>.yaml, for a GitHub App an Owner installed. It records the installation; an Owner installs it in GitHub.
 slug: <app-slug>
-publisher: <company that publishes it>   # never a personal account
+publisher: <company that publishes it>   # record a personal publisher as an exception
 team: <owner-team-slug>                  # answers for the App at the twice-yearly review
 reason: <what it is for>
+# exception: <why this App needs an exception>
+# exception_ends: 2027-06-30              # when the owning team reviews the exception again
 repositories:                            # a list of repositories; `repositories: all` only for an App that reads
   - <repository>
 permissions:                             # as GitHub names them, with read, write or admin

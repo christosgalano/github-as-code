@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # The daily check: the policy over every file in config/ (scripts/check-config.sh), and the dates the policy only warns about,
 # so a date passing is caught without a pull request: an external's `review_due`, a member's `ends`, a repository exception's
-# `exception_ends`, each within EXPIRY_WARN_DAYS days or already past. A `review_due` is a reminder only: it never removes a
+# `exception_ends` (and an App's), each within EXPIRY_WARN_DAYS days or already past. A `review_due` is a reminder only: it never removes a
 # grant. Writes a Markdown report to the file it is given and prints
 # the result on stdout: fail (the policy fails, or a check could not run), warn (the policy passes, a date is near or past) or
 # pass. It reads files only and always exits 0 once it has a result; the caller decides.
 #
 # Usage: scripts/daily-check.sh <report-file>
 # Environment: EXPIRY_WARN_DAYS (default: limits.warn_days in policy/data/limits.yaml, the number the policy warns at), GITHUB_REPOSITORY and GITHUB_SHA (only for the report's links),
-#   CHECK_CONFIG (the policy script, default scripts/check-config.sh), EXTERNALS_DIR, MEMBERS_DIR and REPOS_DIR
+#   CHECK_CONFIG (the policy script, default scripts/check-config.sh), EXTERNALS_DIR, MEMBERS_DIR, REPOS_DIR and APPS_DIR
 #   (default config/externals, config/members, config/repos), TODAY (YYYY-MM-DD, default today in UTC).
 # Needs: conftest, jq.
 set -euo pipefail
@@ -60,6 +60,7 @@ found="$({
   dates External "${EXTERNALS_DIR:-config/externals}" login review_due
   dates Member "${MEMBERS_DIR:-config/members}" login ends
   dates Repository "${REPOS_DIR:-config/repos}" name exception_ends
+  dates App "${APPS_DIR:-config/apps}" slug exception_ends
 } | sort -t$'\t' -k4,4n -k2,2)"
 expiry_error="$(awk -F'\t' '$1 == "ERROR" { print $2 }' <<<"$found")"
 ending="$(awk -F'\t' '$1 != "ERROR"' <<<"$found")"
@@ -114,6 +115,7 @@ sha="${GITHUB_SHA:-}"
         case "$kind" in
           External) means="review due" ;;
           Member) means="ends" ;;
+          App) means="App exception ends" ;;
           *) means="exception ends" ;;
         esac
         echo "| ${kind} | \`${name}\` | ${means} | ${date} | ${days} |"
@@ -126,6 +128,7 @@ sha="${GITHUB_SHA:-}"
       has_kind "$ended" External && echo "- An external's review is overdue. Nothing is removed automatically: the owner reviews the access and sets a new \`review_due\`, or removes the grants."
       has_kind "$ended" Member && echo "- A member is still in the organisation: offboard them, or move \`ends\` if the engagement goes on."
       has_kind "$ended" Repository && echo "- A repository exception: lower the team's access, or move \`exception_ends\`."
+      has_kind "$ended" App && echo "- An App exception: settle it (the reason is gone, or the App is removed), or move \`exception_ends\`."
       echo
       table "$ended"
       echo

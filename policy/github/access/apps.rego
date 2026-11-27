@@ -52,3 +52,16 @@ problem contains msg if {
 	level != "read"
 	msg := sprintf("app-on-all-repositories-only-reads: %s holds %s %s", [slug, permission, level])
 }
+
+# METADATA
+# title: An App's exception has an end date.
+# description: |
+#  An exception says why an App departs from the rules (an owner that is a personal account, say); without exception_ends nobody
+#  looks at it again, so the two go together.
+problem contains msg if {
+	some slug, app in apps
+	is_object(app)
+	not is_blank(object.get(app, "exception", null))
+	is_blank(object.get(app, "exception_ends", null))
+	msg := sprintf("app-exception-has-an-end: %s has an exception without exception_ends", [slug])
+}
