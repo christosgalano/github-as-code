@@ -10,10 +10,9 @@ visibility: private              # private or internal; public needs an exceptio
 # archived: true                 # archive in its own pull request that changes nothing else; remove dependabot and merge first
 access:                          # team slug: pull, triage, push, maintain, admin, or a role in config/org/repository-roles/
   <owner-team-slug>: push        # a role from config/org/repository-roles/ instead when the team needs more than push
-  # Ideas, if the organisation wants them on every repository:
-  #   <platform-team>: admin       # one team that administers every repository, so owner teams cannot turn off rulesets
-  #   <security-team>: pull        # read access for reviews and audits
-  # Keep admin to that one team; a policy rule in policy/github/access can enforce it once the team is chosen.
+  # New repositories need the platform team's admin grant. Add the line below with your platform team's slug.
+  # platform-admins: admin
+  # If the platform team is also the owner, use its admin grant as the single entry for that team.
 # users:                         # login: permission, for a person outside the organisation; a member reaches the repository through a team
 #   <external-login>: pull       # the login as its externals/<login>.yaml file spells it; at most push, maintain needs an exception there
 # exception: <why a rule does not apply, for example why a team holds admin>

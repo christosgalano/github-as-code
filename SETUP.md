@@ -1,7 +1,7 @@
 # Setting up this repository
 
-A one-time checklist to make this baseline an organisation's own. Work through it in order, then delete this file and
-its link in `README.md`. Nothing else in the repository refers to it.
+A one-time checklist for deploying this baseline in your organisation. Keep the guide for reference when upgrading the
+template or setting up another organisation.
 
 The checks (`checks.yml`) already pass with no setup. The pipeline (`terraform.yml`) stays off until step 7.
 
@@ -30,8 +30,9 @@ identities in AWS or Azure. **Plan**: read the requirements at the top of
 
 ## 1. Get the repository
 
-- Create an empty private repository in the organisation, for example `github-as-code`, and push this one to it. Keep it
-  private: `config/` names every member and external collaborator.
+- Clone the template and push a copy to a new, empty **private** repository in your organisation. Keep upstream as a
+  separate remote if you want to review future updates. Use a public fork for upstream contributions and keep the live
+  `config/`, including member and collaborator records, in your private copy.
 - Run `task check`: it passes before any change.
 
 ## 2. Name the organisation
@@ -41,7 +42,7 @@ identities in AWS or Azure. **Plan**: read the requirements at the top of
 - Pick the team that runs this repository; the docs call it "the platform team". If it does not exist, an Owner creates it
   (the organisation's **Teams**, **New team**) and adds its people. Give it **Write** on this repository (the repository's
   **Settings**, **Collaborators and teams**). In `.github/CODEOWNERS`, replace `@acme/platform-admins` with
-  `@<org>/<its slug>`.
+  `@<org>/<its slug>` on the commented example line and uncomment it.
 
 ## 3. Decide the conventions
 
@@ -51,12 +52,15 @@ Each item below is a starting point with ideas in a comment next to it. Change w
 | --- | --- | --- |
 | Team roles and repository workloads | `policy/data/naming.yaml` | the last word of a team slug and of a repository name; `[]` switches the check off |
 | Name patterns and length | `policy/github/{repository,team}/*.rego` (`name_pattern`, `slug_pattern`, `max_name_length`) | if names are not `<product>-<workload>` and `<domain>-<role>` |
-| What every repository grants | `config/templates/repo.yaml` | a platform team as `admin`, a security team as `pull`, or only the owner team |
+| Platform team for repository administration | `config/templates/repo.yaml`, `policy/github/access/inputs.rego`, `terraform/repos/locals.tf` | The default slug is `platform-admins`. If you choose another slug, set the same value in both `admin_team` definitions and use it in new repository files. |
 | New repository settings | `terraform/repos/variables.tf` (`defaults`) | merge methods, forking, topics, secret scanning; a repository file overrides one under `settings:` with a reason. `default_branch` must match the organisation's **Settings**, **Repository**, **Repository default branch** |
 | Template repository (optional) | `config/template-repository.yaml`, from `config/templates/template-repository.yaml` | whether new repositories are created from a template repository (code, CODEOWNERS, workflows) or empty with an initial commit. Without the file there is none, and nothing else changes ([roots](docs/design/roots.md#repositories)) |
 | Organisation Owners | `policy/data/owners.yaml` | the logins that may be Owners (add them with their member files) |
 | Review dates | `policy/data/limits.yaml` | how far ahead an external's `review_due` may be (`max_review_months`), and the days before an end date that the policy warns (`warn_days`) |
 | Control repository | `policy/data/limits.yaml` | `control_repository`, the repository this configuration lives in (it must have a file in `config/repos/` with `actions: true`), and `control_checks`, the status checks a ruleset must require on it (`checks`) |
+
+Optionally set role ceilings and reserve the manager suffix in `policy/data/naming.yaml`. Keep the named maintainer exceptions empty
+unless an Owner approves an exception for a particular team. [Team roles](docs/design/permissions-model/teams.md#optional-role-ceilings).
 
 Update `docs/design/conventions/naming.md` to match the policy if the naming changes.
 
@@ -101,6 +105,7 @@ Follow [pipeline setup](docs/operations/pipeline.md), up to turning it on:
   ones for pull requests, the others from `main` only, with the platform team as required reviewers;
 - the repository variables: `GH_ORGANIZATION` and the cloud ones, and `TF_BACKEND` last;
 - the branch ruleset of this repository, requiring `checks` (the `control_checks` of step 3).
+  [Manage this protection in configuration after adoption](docs/operations/required-checks.md#protect-the-control-repository).
 
 Leave `TF_BACKEND` unset for now.
 
@@ -152,5 +157,5 @@ A new, empty organisation skips this step.
 
 ## 8. Clean up
 
-- Delete this file and its link in `README.md`.
+- Remove temporary import blocks after adoption. Keep a record of any changes you made to the starter defaults.
 - From now on, every change is a pull request. [`docs/operations/`](docs/operations/README.md) has the everyday flows.

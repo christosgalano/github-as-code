@@ -19,6 +19,7 @@ organisation is set up this way: [`../design/`](../design/README.md).
 | [Archive a repository](archive-a-repository.md) | a repository is no longer used |
 | [Release from state](release-from-state.md) | hand environments to a team, or clean the state of a repository that is gone |
 | [Actions](actions.md) | allow or stop an action; let a repository run Actions |
+| [Required checks](required-checks.md) | add repository-specific CI checks, adopt a ruleset, or protect this repository |
 | [Dependabot](dependabot.md) | alerts and security updates per repository; the pins Dependabot keeps current |
 | [Ignores, legacy names and exceptions](ignore-and-exceptions.md) | the policy blocks something that has to stay: how the lists work and when to add |
 
@@ -28,7 +29,7 @@ organisation is set up this way: [`../design/`](../design/README.md).
 | --- | --- |
 | [Review and approve a change](review-and-approve.md) | what to read in a plan, and the approvals after a merge |
 | [Checks and what to do when one fails](checks.md) | a policy rule, a change check or a plan gate refuses something |
-| [The daily check](daily-check.md) | triage the issue that lists failing policy and dates that are near or past |
+| [The daily check](daily-check.md) | triage the issue that lists failing policy, review dates and live drift |
 | [Mirror the organisation into `config/`](sync-from-live.md) | write back what GitHub's pages changed |
 | [State and saved plans](state.md) | where they live, a stuck lock, a damaged state |
 | [Pipeline setup](pipeline.md) | set up once (state store, cloud sign-in, the two GitHub Apps, environments, variables), rotate, respond to a leaked key (an Owner and the platform team) |

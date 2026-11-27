@@ -74,3 +74,11 @@ A product team is how a narrow audience gets access without a direct grant. It f
 - In the plan, the change gives exactly what was asked: one team gaining A, or one repository gaining one team. A team that
   appears on other repositories, or a permission higher than asked, means the wrong case.
 - A reviewer from the platform team checks the case against the reach list, not only the diff.
+
+## What to include when requesting access
+
+Provide your GitHub login, each repository's link, the work you need to do and when you expect to finish. If you already know the
+team that owns the repository, include the team's confirmation. Include the deadline and reason for urgency when applicable.
+
+For someone outside the organisation, include their company, GitHub login, the internal person who will review their access and the
+review date. The platform team uses those details to choose the lowest grant that covers the work.

@@ -117,7 +117,10 @@ environment, which GitHub does not accept):
 | `ruleset-bypass-team-is-known` | a ruleset's `bypass` names a team with no file | correct the slug |
 | `ruleset-bypass-is-not-an-app` | a ruleset lists an App or integration as a bypass actor | remove it: no App bypasses |
 | `control-repository-runs-actions` | the repository named by `control_repository` in `limits.yaml` has no file or no `actions: true` | restore it |
-| `control-repository-has-required-checks` *(warns)* | no active ruleset that covers the default branch (`~DEFAULT_BRANCH`, `~ALL` or a pattern matching `main`, not excluded again) requires status checks on the control repository, or it does not require every context in `limits.control_checks` (`checks`) | add the ruleset, requiring the checks by the names the workflow reports |
+| `control-repository-has-required-checks` | the active organisation rulesets on the default branch lack some named App-bound contexts, or permit bypass outside organisation Owners. Warns until `limits.enforce_control_checks` is enabled. | follow [protect the control repository](required-checks.md#protect-the-control-repository) |
+| `merge-check-is-not-the-organisations` | a repository and an organisation ruleset require the same check on an overlapping branch | keep the check in the organisation ruleset |
+| `team-grant-within-role`, `team-environment-writer-is-a-lead` | a grant exceeds a configured team-role ceiling or environment permission | use a team whose role fits the grant |
+| `app-exception-has-an-end`, `app-exception-end-is-a-date` | an App exception lacks a valid review date | set `exception_ends` to a real calendar date |
 | `app-has-an-owner-team`, `app-has-a-reason`, `app-names-known-repositories`, `app-on-all-repositories-only-reads` | an App record has no owner team or reason, names an unknown repository, or holds write on all repositories | complete the record, or select repositories |
 
 ## Change checks
@@ -170,3 +173,7 @@ a root before it may already have applied. The reviewer is told why.
 | Creating a repository whose file has an `id` | it exists but is not in state: it needs an import | add the import ([adopt the organisation](adopt-the-organisation.md)) |
 | A repository imported in the plan while its grants are created | the grant list is authoritative: created over an unimported list, it replaces every grant without showing what it removes. A repository already in state whose earlier apply stopped before its grants gets them created; that passes | import the grants too ([adopt the organisation](adopt-the-organisation.md)) |
 | A release that deletes one of the environment's branch policies | the team would take over an environment that deploys from any branch | move each branch policy to the released address too ([release from state](release-from-state.md)) |
+
+A repository's `merge:` block requires GitHub Actions to be enabled, unique contexts, and an existing repository when adopting by ID.
+The `repos` plan gate also refuses changes to an archived repository's ruleset. Follow the [required checks runbook](required-checks.md)
+when changing a context or interpreting a takeover warning.

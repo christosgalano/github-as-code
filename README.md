@@ -1,10 +1,13 @@
 # github-as-code
 
-A baseline for managing a GitHub organisation (here called `acme`) as code: people, teams, repository access, environments, new
-repositories, and the organisation's settings, custom properties, rulesets, custom repository roles and Actions policy are
-files in this repository. The checks, the policy, the workflows and their actions are all here and need no other repository.
+Manage a GitHub organisation through reviewed YAML changes. The baseline covers members, teams, repository access and
+settings, environments, rulesets, custom properties, and Actions policy. It includes the Terraform, policy and workflows
+needed to run it in your own organisation with AWS or Azure.
 
-To adopt it, follow [`SETUP.md`](SETUP.md) once, then delete it.
+- **Adopt it.** Try the static checks in a fork or local clone. Create a private copy for your organisation's live
+  configuration, then follow the [setup guide](SETUP.md).
+- **Contribute upstream.** Open a pull request from a fork with a fix, feature or documentation update.
+  The checks work with sample data and no organisation credentials. See [contributing](CONTRIBUTING.md).
 
 ## How it works
 
@@ -23,50 +26,50 @@ To adopt it, follow [`SETUP.md`](SETUP.md) once, then delete it.
 
 ## How a change flows
 
-A pull request edits `config/`. `checks` validates it, and the plans of `identity` and `repos` run with a GitHub App that can only
-read. A reviewer reads the files and the plan. After the merge each of three roots, `identity`, `repos` and `org`, plans in turn,
-saves the plan, waits for a platform team approval, and an elevated App applies that saved plan. Neither App bypasses a ruleset.
-Every `-` and `~` line in a plan matters, because team members and repository collaborators are authoritative. The detail:
-[pipeline](docs/design/pipeline.md).
+A pull request edits `config/`. The `checks` job validates it. In a configured private copy, pull requests from branches
+in that repository preview affected `identity` and `repos` roots with a read-only GitHub App. After merge, affected roots
+run in order. Each apply uses the saved plan after its approval. Review every removal or permission change because these
+files are authoritative for team membership and repository collaborators. [Pipeline design](docs/design/pipeline.md).
 
-## Make a change
+## Change your organisation
 
 1. Copy the template for the kind of thing from [`config/templates/`](config/templates/) into `config/`, named after it, and fill it in.
-2. Run the [local checks](docs/operations/checks.md#run-checks-locally) (`task check` runs them all). Fix the file, not the policy.
+2. Run the [local checks](docs/operations/checks.md#run-checks-locally) with `task check`.
 3. Open a pull request. A platform team member other than you reviews it; the approvals after the merge are in
    [review and approve](docs/operations/review-and-approve.md).
 
 Each kind of change step by step: [`docs/operations/`](docs/operations/README.md).
 
-## Layout
+## Repository layout
 
 ```text
-config/         the YAML people edit: the only place to edit data (shapes: config/README.md)
-  members/ teams/ repos/ externals/ apps/ ignored-teams/   one file per person, team, repository, outside collaborator,
-                  installed GitHub App (a record only) and team whose grants come from elsewhere
-  org/            organization.yaml (membership mode), settings.yaml, actions.yaml, properties/, rulesets/ and
-                  repository-roles/ (the baseline ships the first five; roles are optional)
-  template-repository.yaml   the template new repositories are created from (optional)
-  templates/      a starting file for each kind (org/templates/ for the organisation files); nothing reads them
-schemas/        a JSON Schema for each kind of file in config/: the reference for their shape
-terraform/      the roots that read config/: identity, repos, org (docs/design/roots.md)
-policy/         Rego rules and their tests, and their data (data/: naming word lists, limits, Owners, known debt)
-examples/       valid, invalid and legacy files the policy is tested against
-docs/           operations/ (how to make each change, set up and run the pipeline), design/ (the permissions model, roots,
-                pipeline, lifecycles and naming)
-scripts/        what the checks and the pipeline call, and the adoption tools (export-org.sh, sync-from-live.py, gen-imports.sh)
-.github/
-  workflows/      checks.yml (static checks, every pull request), terraform.yml (plans and applies) and daily-check.yml (the daily check)
-  actions/        the composite actions the workflows use: setup, plan, apply, report, cloud sign-in, App token, linters
-  scripts/        helpers of checks.yml
-.pre-commit-config.yaml   yamllint and the schema check for each kind of file, on every commit
+config/
+├── members/          Organisation members and memberships
+├── teams/            Teams and organisation roles
+├── repos/            Repositories, access and settings
+├── externals/        External collaborator records
+├── apps/             GitHub App records
+├── ignored-teams/    Teams with separately managed grants
+├── org/              Organisation settings and rulesets
+└── templates/        Starter YAML files
+
+terraform/
+├── identity/         Members, teams and role assignments
+├── repos/            Repositories and their resources
+├── org/              Organisation-wide resources
+└── modules/config/   Shared YAML loader
+
+policy/               Rego rules, tests and policy settings
+schemas/              JSON Schemas for configuration
+scripts/              Adoption and validation tools
+examples/             Sample configuration and test cases
+docs/                 Design and runbooks
+.github/              Workflows, actions and CI helpers
 ```
 
-`terraform/` holds the three roots, `identity`, `repos` and `org`, and `modules/config`, which reads `config/` for the first two.
-`members/`, `teams/`, `repos/`, `externals/`, `apps/` and `ignored-teams/` start empty: each is filled one file at a time, by pull
-request, starting from `config/templates/`; `config/org/` holds the baseline organisation properties and rulesets. Made-up entries
-for the tests are in `terraform/tests/fixtures/` and `examples/`. The repository root also holds the hook and lint configuration:
-`.pre-commit-config.yaml`, `.yamllint.yaml`, `.tflint.hcl`, `trivy.yaml` and `.regal/`, all run by the checks.
+The starter configuration has empty member, team, repository, collaborator and App directories. Use the templates to add
+entries or export an existing organisation as part of adoption. The tests use fictional data from `terraform/tests/fixtures/`
+and `examples/`. [Configuration reference](config/README.md).
 
 ## The files mirror the organisation
 
@@ -80,9 +83,9 @@ it and fails on anything new, and those lists only shrink.
 
 | Workflow | Runs | Needs |
 | --- | --- | --- |
-| [`checks.yml`](.github/workflows/checks.yml) | every pull request and push to `main`: Terraform fmt, validate, tflint and tests; Trivy; OPA fmt, regal, tests and conftest over `config/`; pre-commit; script tests; shellcheck; actionlint. One gate job, `checks`, to require in the branch ruleset. | nothing: no cloud, no organisation access |
-| [`terraform.yml`](.github/workflows/terraform.yml) | plans on a pull request; on `main` plans each root in turn, stores the plan, and applies behind an approval | a state store, identities and two GitHub Apps ([setup](docs/operations/pipeline.md)); skipped until `TF_BACKEND` is set |
-| [`daily-check.yml`](.github/workflows/daily-check.yml) | every day: the policy over `config/` and the review and end dates; keeps one issue up to date ([daily check](docs/operations/daily-check.md)) | nothing: read-only, no cloud, no organisation access |
+| [`checks.yml`](.github/workflows/checks.yml) | Validates every pull request, including forks, and pushes to `main` | GitHub Actions |
+| [`terraform.yml`](.github/workflows/terraform.yml) | Previews affected roots and applies approved plans on `main` | [State, cloud identities and two GitHub Apps](docs/operations/pipeline.md) |
+| [`daily-check.yml`](.github/workflows/daily-check.yml) | Reports policy, review dates and optional [live drift](docs/operations/daily-check.md) | GitHub Actions |
 
 The state lives in a store the organisation already has: an S3 bucket (AWS) or an Azure Storage blob container. Both are
 reached with GitHub's OIDC token, so no cloud secret is stored. Each root declares no backend in code: the workflow writes it
@@ -100,4 +103,4 @@ identities, in the cloud and on GitHub. Another backend is one case in three scr
 | [`docs/design/conventions/naming.md`](docs/design/conventions/naming.md) | naming |
 | [`policy/`](policy/README.md), [`scripts/`](scripts/README.md), [`terraform/org/`](terraform/org/README.md) | each part |
 
-Local checks: `task check` (see `Taskfile.yml`).
+Run `task check` locally. [Tool requirements](CONTRIBUTING.md#run-the-checks).

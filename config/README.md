@@ -60,3 +60,7 @@ this in code: a reviewer does, in the pull request. The one exception is
   repository ([lifecycle](../docs/design/lifecycles/repository.md)).
 
 The step-by-step flows are in [`docs/operations/`](../docs/operations/README.md).
+
+A repository's optional `merge:` block describes its required CI checks. Use an organisation ruleset for shared policy, and an App
+record's `exception_ends` for its owning team's review date. [Required checks](../docs/operations/required-checks.md) ·
+[Review dates](../docs/design/permissions-model/dates.md).
