@@ -28,7 +28,7 @@ case "$*" in
       if [ "$1" = "--jq" ]; then filter="$2"; fi
       shift
     done
-    printf '%s\n' "${STUB_RUNS}" | jq -R -s '{workflow_runs: [split("\n")[] | select(length > 0) | split(" ") | {id: (.[0] | tonumber), event: (.[1] // "push")}]}' | jq -r "${filter}"
+    printf '%s\n' "${STUB_RUNS}" | jq -R -s '{workflow_runs: [split("\n")[] | select(length > 0) | split(" ") | {id: (.[0] | tonumber), event: (.[1] // "push"), display_title: (.[2:] | join(" "))}]}' | jq -r "${filter}"
     ;;
 esac
 STUB
@@ -55,6 +55,12 @@ if newest dispatch STUB_RUNS="$(runs_of "250 workflow_dispatch" 200 100)" STUB_J
 # the same listing; they must not stop a deploy (seen on GitHub on 2026-11-13: both applies of a run were refused).
 if newest prrun STUB_RUNS="$(runs_of "250 pull_request" 200 "150 pull_request_target" 100)" STUB_JOBS_250=3; then pass "a newer pull request run does not stop this one"; else fail "a newer pull request run does not stop this one" "$(cat "${WORK}/prrun.console")"; fi
 assert_contains "pull request runs: this is still the newest run that can apply" "$(cat "${WORK}/prrun.console")" "newest run of deploy.yml on main"
+if newest drift READ_ONLY_RUN_NAME="Terraform drift (read-only)" \
+  STUB_RUNS="$(runs_of "260 schedule" "250 workflow_dispatch Terraform drift (read-only)" 200)" STUB_JOBS_250=3 STUB_JOBS_260=3; then
+  pass "a later nightly or manual drift run does not supersede a deployment"
+else
+  fail "a later nightly or manual drift run does not supersede a deployment" "$(cat "${WORK}/drift.console")"
+fi
 # An apply inside a pull request run is refused: that run is not in the listing.
 if newest inpr STUB_RUNS="$(runs_of "200 pull_request" 100)"; then fail "an apply in a pull request run is refused"; else pass "an apply in a pull request run is refused"; fi
 # And by its event alone, before any API call: a pull request or merge queue run never applies.

@@ -68,8 +68,10 @@ export SYNCED_IDENTITY="" SYNCED_REPOS="$base5" SYNCED_ORG="00000000000000000000
 check "no known commit, or an unknown one, plans the root" "identity=true repos=true org=true" "$(run push)"
 
 check "a pull request without its base is refused" "" "$(run pull_request 2>/dev/null || true)"
+check "the nightly drift check plans identity and repos, never org" "identity=true repos=true org=false" "$(run schedule)"
 check "an unknown event is refused" "" "$(run release 2>/dev/null || true)"
 
+check "manual drift leaves org alone" "identity=true repos=true org=false" "$(DRIFT_ONLY=true run workflow_dispatch)"
 
 if [ "$status" -eq 0 ]; then echo "changed-roots: a root plans when a file it reads changed"; fi
 exit "$status"

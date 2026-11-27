@@ -15,7 +15,7 @@ plan_job="plan (${root})"
 apply_job="apply (${root})"
 
 runs="$(gh api "repos/${repo}/actions/workflows/terraform.yml/runs?branch=main&status=completed&per_page=${max_runs}" \
-  --jq '.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch") | "\(.id) \(.head_sha)"')"
+  --jq '.workflow_runs[] | select(.event == "push" or (.event == "workflow_dispatch" and .display_title != "Terraform drift (read-only)")) | "\(.id) \(.head_sha)"')"
 
 while read -r id sha; do
   [ -n "${id}" ] || continue

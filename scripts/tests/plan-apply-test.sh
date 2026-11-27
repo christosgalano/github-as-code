@@ -23,8 +23,8 @@ check() { # description, jq filter that must be true
   fi
 }
 
-check "deployments on main serialize, with separate preview queues" '
-  .concurrency.group | contains("github.event.pull_request.number") and contains("refs/heads/main")'
+check "deployments on main serialize, with separate queues for previews and drift" '
+  .concurrency.group | contains("github.event.pull_request.number") and contains("drift-{0}") and contains("refs/heads/main")'
 check "only pull requests are cancelled" '.concurrency["cancel-in-progress"] | test("github.event_name == .pull_request.")'
 check "no job has a concurrency group of its own" '[.jobs[] | has("concurrency")] | any | not'
 
@@ -50,7 +50,7 @@ check "org cannot continue when a selected repos plan skipped" '
   .jobs["plan-org"].if | test("needs.changes.outputs.repos == .false. && needs.plan-repos.result == .skipped.")'
 check "org applies the plan plan-org saved" '.jobs["apply-org"].needs == "plan-org"'
 check "the org job names that synced-commit.sh reads" '.jobs["plan-org"].name == "plan (org)" and .jobs["apply-org"].name == "apply (org)"'
-check "org plans only on main" '.jobs["plan-org"].if | test("workflow_dispatch") and test("github.ref == .refs/heads/main.")'
+check "org plans only on main" '.jobs["plan-org"].if | test("inputs.drift != true") and test("github.ref == .refs/heads/main.")'
 
 # Each job runs in the environment its identities and App are scoped to: the cloud trust and the App secret name it.
 check "each job runs in its own environment" '
@@ -66,14 +66,21 @@ check "every job that signs in to the cloud gets its GitHub App token in the sam
     $login != null and $token != null and $login < $token] | all'
 
 # The plans of a pull request hold no permission input: the read-only App then gives a read-only token.
-check "preview jobs ask for no expanded App permission" '
-  [.jobs["plan-identity", "plan-repos"].steps[] | select((.uses // "") | test("/github-app-token$")) | .with | keys - ["client-id", "private-key", "owner"]] | all(length == 0)'
+check "preview and drift jobs ask for no expanded App permission" '
+  [.jobs["plan-identity", "plan-repos", "drift"].steps[] | select((.uses // "") | test("/github-app-token$")) | .with | keys - ["client-id", "private-key", "owner"]] | all(length == 0)'
 
 # A token with a permission input is the elevated App: it is requested only by jobs that run on a push to main, or that need such a job.
 check "a token with permissions never reaches a pull request" '
-  .jobs as $jobs | def onpush: (.if // "") | test("workflow_dispatch") and test("refs/heads/main"); def needs_list: (.needs // []) | if type == "string" then [.] else . end;
+  .jobs as $jobs | def onpush: (.if // "") | test("inputs.drift != true") and test("refs/heads/main"); def needs_list: (.needs // []) | if type == "string" then [.] else . end;
   [$jobs[] | select(any(.steps[]; ((.uses // "") | test("/github-app-token$")) and ((.with | keys) - ["client-id", "private-key", "owner"] | length > 0))) |
     onpush or (needs_list | length > 0 and all(. as $n | $jobs[$n] | onpush))] | all'
+
+check "drift requires a read-only plan, keeps no saved plan and cannot reach apply" '
+  (.jobs.drift.needs | sort == ["plan-identity", "plan-repos"]) and
+  (.env.ON_MAIN | test("inputs.drift != true") and test("refs/heads/main")) and
+  (all(.jobs["plan-identity", "plan-repos"].steps[] | select((.uses // "") | test("/terraform-plan$"));
+       .with.save | contains("env.ON_MAIN"))) and
+  ([.jobs.drift.steps[].uses // ""] | all(test("/cloud-login$|/terraform-apply$") | not))'
 
 check "the owner pull requests run only for created repositories, after the apply" '
   .jobs["apply-repos"].steps | (map(.uses // "" | test("/terraform-apply$")) | index(true)) as $apply |

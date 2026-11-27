@@ -9,7 +9,7 @@ committed or opened as a pull request, and no secret is read. Why it is shaped t
 
 - **The policy** over all of `config/` ([checks](checks.md)).
 - **Dates**: each `review_due`, `ends` and `exception_ends` within the warning window (`warn_days` in `policy/data/limits.yaml`) or
-  past, including App exceptions. The report lists dates with days left and puts overdue items first. They stay listed every day until settled
+  past, including App exceptions. The report lists dates with days left and puts overdue items first. They stay listed until settled
   ([dates](../design/permissions-model/dates.md)).
 
 ## The issue
@@ -17,8 +17,8 @@ committed or opened as a pull request, and no secret is read. Why it is shaped t
 | The run finds | The issue |
 | --- | --- |
 | The policy fails | "Daily check: the policy fails", with each failing rule. The run is red |
-| A date due or past | "Daily check: access reviews or end dates are due", the passed dates first. The run is green |
-| Neither | An open issue is closed with a comment |
+| A date is due, or live drift needs review | The issue shows the dates and drift findings. The daily check stays green. |
+| Policy, dates and drift are clear | An open issue closes with a comment. |
 
 There is never more than one open. Do not edit its body (the next run rewrites it) or remove its label (the check finds it by it; the
 first run creates the label).
@@ -38,9 +38,20 @@ access, so access that must stop on a day is removed on that day
 
 ## How it runs
 
-- Jobs. `check` has `contents: read` only and holds no App token. Only the `issue` job has `issues: write`, with the workflow's own
-  token, and runs `scripts/daily-issue.sh`.
+- The `check` job reads the files and workflow artifacts with the workflow's token. The `issue` job has `issues: write` and calls
+  `scripts/daily-issue.sh`.
 - A scheduled workflow runs the default branch: a change to it takes effect once merged. A schedule is paused by GitHub after sixty
   days without repository activity; **Run workflow** starts it again. With issues disabled, the report goes to the job summary only,
   with a warning.
 - Tests: `scripts/tests/daily-check-test.sh`, against a stub `gh`.
+
+## Live drift
+
+Set the repository variable `TF_DRIFT_ENABLED=true` once the plan environments work. The Terraform workflow runs drift at
+04:47 UTC and the daily check reads the latest report from the same branch at 05:17 UTC. Use **Run workflow** on `terraform` and
+choose **Run a read-only drift check** to run it immediately.
+
+The first run establishes a branch rules baseline. Later runs compare the rules actually applied to each repository's default
+branch and show any proposed changes from the read-only plans. If the report shows drift, inspect the linked run and its plan.
+Use the audit log to determine whether to restore the live setting or record an intentional change in a pull request. An
+incomplete or missing report stays visible in the issue until a successful report is available.

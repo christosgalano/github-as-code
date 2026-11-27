@@ -52,10 +52,10 @@ jobs 2 "success" "cancelled"
 jobs 1 "failure" ""
 check "a cancelled apply or a failed plan never counts" "" "$(run)"
 
-printf '5 eee workflow_dispatch\n4 ddd pull_request\n' >"$tmp/runs"
+printf '7 ggg workflow_dispatch Terraform drift (read-only)\n6 fff schedule\n5 eee workflow_dispatch\n4 ddd pull_request\n' >"$tmp/runs"
 jobs 5 "success" "success"
 jobs 4 "success" "success"
-check "a deployment started by hand counts" "eee" "$(run)"
+check "a deployment started by hand counts, excluding scheduled and manual drift" "eee" "$(run)"
 printf '4 ddd pull_request\n' >"$tmp/runs"
 check "a pull request run never counts" "" "$(run)"
 

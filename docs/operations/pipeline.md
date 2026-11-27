@@ -4,6 +4,8 @@ How to turn on [`terraform.yml`](../../.github/workflows/terraform.yml), keep it
 repository variables `TF_BACKEND` and `GH_ORGANIZATION` are set, every job of it is skipped and only
 [`checks.yml`](../../.github/workflows/checks.yml) runs, which needs nothing. How a run works: [pipeline](../design/pipeline.md).
 Why the pipeline holds what it holds: [Apps, tokens and deploy keys](../design/permissions-model/apps-and-tokens.md).
+Open configuration pull requests from branches in your private deployment repository to get a live plan. Fork pull requests
+run the static checks.
 
 ```mermaid
 flowchart LR
@@ -38,7 +40,7 @@ flowchart LR
 The roots run in the order `identity`, `repos`, `org`, each planned, then applied. The `org` plan is not read-only (GitHub has no
 read level for organisation rulesets), so it waits for the `org-plan` approval and runs on `main` only, and only when a file that
 can change it changed since the last `org` apply or plan the pipeline recorded
-(`scripts/org-synced-commit.sh`). The same variable names are set in every environment, so a job's rights come from the
+(`scripts/changed-roots.sh` and `scripts/synced-commit.sh`). The same variable names are set in every environment, so a job's rights come from the
 environment it runs in, not from the workflow file. Everything the two plan environments hold is reachable by anyone who can
 push a branch here (a pull request can change the workflow), so they hold read-only identities only. The other four deploy from
 `main` only, so code under review never reaches them.

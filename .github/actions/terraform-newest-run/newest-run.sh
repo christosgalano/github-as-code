@@ -40,7 +40,12 @@ if ! [[ "${file}" =~ ^[A-Za-z0-9._-]+\.ya?ml$ ]]; then
 fi
 
 runs="repos/${GITHUB_REPOSITORY}/actions/workflows/${file}/runs"
-if ! ids="$(gh api -X GET "${runs}" -f branch="${BRANCH}" -F per_page=100 --jq '.workflow_runs[] | select(.event != "pull_request" and .event != "pull_request_target") | .id' 2>/dev/null)"; then
+select_runs='.workflow_runs[] | select(.event != "pull_request" and .event != "pull_request_target" and .event != "merge_group")'
+if [ -n "${READ_ONLY_RUN_NAME:-}" ]; then
+  title="$(jq -cn --arg title "$READ_ONLY_RUN_NAME" '$title')"
+  select_runs+=" | select(.event != \"schedule\" and .display_title != $title)"
+fi
+if ! ids="$(gh api -X GET "${runs}" -f branch="${BRANCH}" -F per_page=100 --jq "$select_runs | .id" 2>/dev/null)"; then
   echo "::error::terraform-newest-run: could not list the runs of ${file}; not applying (the job needs actions: read)" >&2
   exit 1
 fi

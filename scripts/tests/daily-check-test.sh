@@ -134,6 +134,31 @@ code=0
 EXPIRY_WARN_DAYS=soon "$root/scripts/daily-check.sh" "$report" >/dev/null 2>&1 || code=$?
 check "a window that is not a number is refused" "2" "$code"
 
+
+# The nightly drift report, when the caller passes one (DRIFT_REPORT); without the variable there is no drift section at all.
+drift_check() { # drift report file (may be missing)
+  DRIFT_REPORT="$1" CHECK_CONFIG="$tmp/pass-policy" EXTERNALS_DIR="$tmp/none" MEMBERS_DIR="$tmp/none" REPOS_DIR="$tmp/none" APPS_DIR="$tmp/none" TODAY=2026-11-17 \
+    EXPIRY_WARN_DAYS=14 "$root/scripts/daily-check.sh" "$report"
+}
+check "without DRIFT_REPORT, no drift section" "pass" "$(run_check "$tmp/pass-policy" "$tmp/none")"
+hasnt "and no drift heading" "$report" "### Drift"
+# shellcheck disable=SC2016 # Markdown backticks, not commands
+printf '<!-- drift: none -->\n### Drift\n\n#### Plans (read-only)\n\n- `identity`: no change.\n' >"$tmp/drift-none.md"
+check "no drift passes" "pass" "$(drift_check "$tmp/drift-none.md")"
+has "and the drift section is in the report" "$report" "- \`identity\`: no change."
+hasnt "without its marker" "$report" "<!-- drift: none -->"
+# shellcheck disable=SC2016 # Markdown backticks, not commands
+printf '<!-- drift: found -->\n### Drift\n\n- `repos`: **the plan has changes**\n' >"$tmp/drift-found.md"
+check "drift found is a warning" "warn" "$(drift_check "$tmp/drift-found.md")"
+has "with the finding" "$report" "the plan has changes"
+printf '<!-- drift: incomplete -->\n### Drift\n' >"$tmp/drift-incomplete.md"
+check "a drift check that could not tell is a warning" "warn" "$(drift_check "$tmp/drift-incomplete.md")"
+check "no report from the drift check is a warning" "warn" "$(drift_check "$tmp/no-such-report.md")"
+has "saying it did not report" "$report" "The nightly drift check did not report in the last 20 hours."
+printf 'no marker\n' >"$tmp/drift-odd.md"
+check "a report without its marker is a warning" "warn" "$(drift_check "$tmp/drift-odd.md")"
+check "a failing policy still fails, whatever the drift" "fail" "$(DRIFT_REPORT="$tmp/drift-none.md" run_check "$tmp/fail-policy" "$tmp/none")"
+
 # --- daily-issue.sh ---------------------------------------------------------------------------------------------------------
 
 # The stub: `api` answers HAS_ISSUES, `issue list` answers OPEN, and every other call is recorded in $LOG.
@@ -161,7 +186,7 @@ has "the label is made first" "$tmp/log" "label create daily-check"
 has "the report is the job summary" "$tmp/summary" "the report"
 
 issue warn true 7
-has "an open issue is updated, with the title for the state" "$tmp/log" "issue edit 7 --repo example-org/example-repo --title Daily check: access reviews or end dates are due --body the report"
+has "an open issue is updated, with the title for the state" "$tmp/log" "issue edit 7 --repo example-org/example-repo --title Daily check: review dates, end dates or drift need a look --body the report"
 hasnt "and no second one is opened" "$tmp/log" "issue create"
 
 issue pass true 7

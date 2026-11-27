@@ -26,6 +26,7 @@ jobs:
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
+      actions: read
       contents: read
     outputs:
       status: ${{ steps.report.outputs.status }}
@@ -41,9 +42,25 @@ jobs:
           VERSION: ${{ env.CONFTEST_VERSION }}
         run: .github/actions/conftest/install.sh
 
+      - name: Download the latest drift report
+        if: >-
+          (vars.TF_BACKEND == 's3' || vars.TF_BACKEND == 'azurerm') && vars.GH_ORGANIZATION != '' && vars.TF_DRIFT_ENABLED == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! run="$(scripts/latest-artifact.sh "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" drift-report "$RUNNER_TEMP/drift" 20)"; then
+            echo "::warning::The drift report could not be downloaded."
+          fi
+          echo "Drift report: ${run:-none in the last 20 hours}"
+
       - name: Policy over every file, and the end dates
         id: report
+        env:
+          EXPECT_DRIFT: >-
+            ${{ (vars.TF_BACKEND == 's3' || vars.TF_BACKEND == 'azurerm') && vars.GH_ORGANIZATION != ''
+            && vars.TF_DRIFT_ENABLED == 'true' }}
         run: |
+          if [ "$EXPECT_DRIFT" = true ]; then export DRIFT_REPORT="$RUNNER_TEMP/drift/drift-report.md"; fi
           status="$(scripts/daily-check.sh "$RUNNER_TEMP/report.md")"
           echo "status=${status}" >> "$GITHUB_OUTPUT"
           delimiter="report-$(openssl rand -hex 8)"

@@ -14,18 +14,16 @@ flowchart LR
   M --> I["identity<br/>plan, gate, approve, apply"] --> R["repos<br/>plan, gate, approve, apply"] --> O["org<br/>approve plan, plan, gate,<br/>approve apply, apply"]
 ```
 
-- On a pull request, `checks` run without secrets, and the read-only App plans `identity` and `repos`. The plan is a preview and
-  nothing is saved. `org` is not planned there: GitHub has no read level for rulesets, so its plan needs organisation administration
-  write and runs on `main` only, behind an approval.
-- On `main` each root plans and saves its plan, and its plan gate runs over the plan's JSON before the approval. A person approves,
-  the newest-run check passes, and the apply consumes that saved plan.
-- A root plans only after the root before it has applied, so it never plans against a state that is about to change. `identity` and
-  `repos` plan on every run, because a change in one changes what the next sees (a deleted team changes grants). `org` plans when its
-  files changed since the last commit it was applied on (`scripts/org-synced-commit.sh`), since its plan needs an approval; a run
-  that was cancelled or rejected is caught up by the next one. A plan with no changes asks for no approval.
-- A run on `main` can also be started by hand (**Run workflow**), for what no file change starts, such as the teams of a member who has
-  just accepted their invitation. It runs and applies exactly like a push, and `org` counts it when it looks for its last apply. A run
-  started by hand on another branch queues on its own, never in front of a run on `main`, and applies nothing.
+- Every pull request reports `checks` without secrets. A pull request from a branch in the configured deployment repository
+  also previews affected `identity` and `repos` roots with the read-only App. In a run that saves a plan, the plan gate checks
+  its JSON before the apply approval.
+- A push to `main` selects each root against the latest main commit where that root finished a clean plan or applied successfully.
+  Without a usable baseline, the root plans. A change to `identity` also plans `repos`. Each selected root waits for prior roots to
+  finish, including their applies. A clean plan means there is no apply to approve.
+- `org` plans only on `main`. Listing its rulesets needs organisation administration write, so the plan itself waits for approval.
+- To reconcile a change that started outside the files, such as a member accepting an invitation, dispatch a standard run on
+  `main`. It refreshes `identity` and `repos` and selects `org` against its last successful baseline. A standard run on another branch
+  produces a preview. Select the drift input to make a read-only run on any branch, including `main`.
 - One overview job reports every root the run planned, from the status records the plans upload (`terraform-overview`); it applies
   nothing.
 - Until the repository variables `TF_BACKEND` and `GH_ORGANIZATION` are set, every job of the workflow is skipped and only the checks
@@ -60,9 +58,9 @@ What an approval means:
   approval ([state and saved plans](../operations/state.md#saved-plans)).
 - **Newest-run check.** Before the privileged sign-in, `terraform-newest-run` refuses a re-run of an old run when a newer run exists,
   and fails closed when it cannot read the run list. A re-run therefore never restores older intent.
-- **One run at a time.** The workflow-level concurrency group `main` does not cancel (`cancel-in-progress: false`), so a run waits for
-  the one before it and two applies never race for a lock. This group carries the safety, so `scripts/tests/plan-apply-test.sh`
-  asserts that it stays workflow-level and non-cancelling and that no job overrides it.
+- **One deployment at a time.** Main deployment runs serialize in the workflow-level `main` group. Each pull request can cancel its
+  superseded previews. Drift runs have their own queue and cannot supersede a deployment. `scripts/tests/plan-apply-test.sh` exercises
+  the queue and privilege conditions.
 - **State moved.** Terraform refuses a saved plan made against a state that has since changed; the answer is a new plan and a new
   approval.
 - **What is not promised.** An approved plan is not "current `main` at the moment of approval". A run waiting for approval can apply
@@ -75,7 +73,8 @@ What an approval means:
 ## What runs
 
 `checks.yml` runs on every pull request and every push to `main`, without secrets. Its one required status check is `checks`, which
-passes only when every job under it passed or was legitimately skipped.
+passes when the mandatory jobs pass and each selected expensive job passes. Terraform, Trivy and action tests run when files they
+exercise change. A manual run or unknown comparison base selects every job.
 
 | On a pull request | From |
 | --- | --- |
@@ -90,13 +89,13 @@ passes only when every job under it passed or was legitimately skipped.
 | Trivy over `terraform/` (HIGH and CRITICAL fail) | `terraform-trivy` |
 | `tests/actions/run.sh`: the actions' scripts against real Terraform and stub `aws` and `az` commands, with no cloud account | `tests/actions/` |
 | shellcheck over the scripts, actionlint over the workflows | `.github/scripts/actionlint.sh` and the shell scripts |
-| The plan of `identity` and `repos` as a comment | `terraform-plan`, as the read-only App |
+| The plans of affected `identity` and `repos` roots as comments | `terraform-plan`, as the read-only App |
 | What a plan must know from GitHub: the active members for `identity` (`TF_VAR_active_members`), the live environments and their branch policies for `repos`; each script fails closed | `scripts/active-members.sh`, `scripts/existing-envs.sh` |
 
 Each plan job also runs its root's **plan gate** (`policy/github/plan/<root>/`) with conftest, inside `terraform-plan` as its
 `plan-check-command`: for `identity` and `repos` on a pull request as a preview, and for all three on `main` before an approval is
 asked. A refused plan is never saved and the run's overview reports it as "Policy failed", so nothing is offered for approval. A
-refusal stops that root and every root after it; a root before it may already have applied, and the next run plans it again. The rules, the change checks and the gate, with what to do
+refusal stops that root and every root after it; a root before it may already have applied. The next run catches up from each root's own successful baseline. The rules, the change checks and the gate, with what to do
 for each: [checks](../operations/checks.md).
 
 A new repository is created by `repos` from the template repository when the organisation has one; the apply then opens the owner
@@ -117,3 +116,10 @@ permission ([the daily check](../operations/daily-check.md)).
 
 Rulesets and organisation settings are not readable with the read-only App, so `org` drift appears only when `org` inputs change and
 `org-plan` runs.
+
+### Live drift
+
+A drift run takes unlocked, read-only plans of `identity` and `repos`. It compares the active ruleset rules on the default branch
+of each visible, unarchived repository with the previous snapshot on that branch. The report is available in the run summary
+and as an artifact. Enable the night schedule with `TF_DRIFT_ENABLED=true` to include the report in the
+[daily check](../operations/daily-check.md#live-drift).

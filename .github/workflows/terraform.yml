@@ -1,14 +1,25 @@
 # Plans and applies identity, repos and org in order. The credentials and state backend are configured per organisation
 # (docs/operations/pipeline.md). The independent checks.yml workflow supplies the required pull request check.
 # Pull requests preview affected roots. A push to main catches up roots that changed since their last successful apply or
-# clean plan. A manual run refreshes identity and repos.
+# clean plan. A standard manual run refreshes identity and repos. Nightly and manual drift runs only read live state.
 # Each environment has its own cloud identity and GitHub App under the same variable names (docs/operations/pipeline.md).
 name: terraform
+run-name: >-
+  ${{ (github.event_name == 'schedule' || inputs.drift == true) && 'Terraform drift (read-only)'
+  || format('Terraform on {0}', github.ref_name) }}
+
 # On main, only a change to what the pipeline reads. By hand (Run workflow) on main, for what no file change starts: a new
 # member's teams once they accept their invitation.
 on:
   workflow_dispatch:
+    inputs:
+      drift:
+        description: Run a read-only drift check
+        type: boolean
+        default: false
   pull_request:
+  schedule:
+    - cron: '47 4 * * *'
   push:
     branches: [main]
     paths:
@@ -21,11 +32,12 @@ on:
       - .github/workflows/terraform.yml
       - .terraform-version
 
-# Cancel superseded pull request previews.
+# Previews can be superseded. Read-only drift has its own group and cannot replace a pending deployment.
 # Deployments on main are serialized and can only be superseded by another deployment.
 concurrency:
   group: >-
     terraform-${{ github.event_name == 'pull_request' && github.event.pull_request.number
+    || (github.event_name == 'schedule' || inputs.drift == true) && format('drift-{0}', github.ref)
     || github.ref == 'refs/heads/main' && 'main' || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -47,9 +59,9 @@ env:
   TF_STATE_STORAGE_ACCOUNT: ${{ vars.TF_STATE_STORAGE_ACCOUNT }}
   TF_STATE_CONTAINER: ${{ vars.TF_STATE_CONTAINER }}
   TF_STATE_RESOURCE_GROUP: ${{ vars.TF_STATE_RESOURCE_GROUP }}
-  # Only a push or a manual run of main can save plans and apply.
+  # Only a push or a standard manual run of main can save plans and apply.
   ON_MAIN: >-
-    ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.drift != true))
     && github.ref == 'refs/heads/main' }}
 
 jobs:
@@ -57,7 +69,8 @@ jobs:
     name: select roots
     if: >-
       (vars.TF_BACKEND == 's3' || vars.TF_BACKEND == 'azurerm') && vars.GH_ORGANIZATION != '' &&
-      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) &&
+      (github.event_name != 'schedule' || vars.TF_DRIFT_ENABLED == 'true')
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
@@ -79,6 +92,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PR_BASE: ${{ github.event.pull_request.base.sha }}
+          DRIFT_ONLY: ${{ github.event_name == 'schedule' || inputs.drift == true }}
         run: scripts/changed-roots.sh "$GITHUB_REPOSITORY" "$GITHUB_EVENT_NAME" "$PR_BASE" >> "$GITHUB_OUTPUT"
 
       - name: Install conftest
@@ -102,7 +116,7 @@ jobs:
     environment: identity-plan
     env:
       GITHUB_LEGACY_CLIENT: >-
-        ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch'
+        ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.drift != true
         && github.ref == 'refs/heads/main')) && 'true' || 'false' }}
     permissions:
       actions: read
@@ -175,7 +189,7 @@ jobs:
     needs: plan-identity
     if: >-
       !cancelled() && needs.plan-identity.result == 'success' && needs.plan-identity.outputs.has-changes == 'true' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.drift != true)) && github.ref == 'refs/heads/main'
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     environment: identity-apply
@@ -193,6 +207,8 @@ jobs:
       # Before the cloud sign-in: a re-run of an old run, or a run a newer one replaces, applies nothing.
       - name: Refuse if a newer run started
         uses: ./.github/actions/terraform-newest-run
+        with:
+          read-only-run-name: Terraform drift (read-only)
 
       # Before any credential or init: no provider but integrations/github.
       - name: Only the GitHub provider
@@ -245,7 +261,7 @@ jobs:
     environment: repos-plan
     env:
       GITHUB_LEGACY_CLIENT: >-
-        ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch'
+        ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.drift != true
         && github.ref == 'refs/heads/main')) && 'true' || 'false' }}
     permissions:
       actions: read
@@ -342,7 +358,7 @@ jobs:
     needs: plan-repos
     if: >-
       !cancelled() && needs.plan-repos.result == 'success' && needs.plan-repos.outputs.has-changes == 'true' &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.drift != true)) && github.ref == 'refs/heads/main'
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     environment: repos-apply
@@ -360,6 +376,8 @@ jobs:
       # Before the cloud sign-in: a re-run of an old run, or a run a newer one replaces, applies nothing.
       - name: Refuse if a newer run started
         uses: ./.github/actions/terraform-newest-run
+        with:
+          read-only-run-name: Terraform drift (read-only)
 
       # Before any credential or init: no provider but integrations/github.
       - name: Only the GitHub provider
@@ -429,7 +447,7 @@ jobs:
     needs: [changes, plan-identity, plan-repos, apply-repos]
     if: >-
       !cancelled() &&
-      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.drift != true)) &&
       github.ref == 'refs/heads/main' &&
       needs.changes.result == 'success' && needs.changes.outputs.org == 'true' &&
       (needs.plan-identity.result == 'success' ||
@@ -520,6 +538,8 @@ jobs:
       # Before the cloud sign-in: a re-run of an old run, or a run a newer one replaces, applies nothing.
       - name: Refuse if a newer run started
         uses: ./.github/actions/terraform-newest-run
+        with:
+          read-only-run-name: Terraform drift (read-only)
 
       # Before any credential or init: no provider but integrations/github.
       - name: Only the GitHub provider
@@ -604,3 +624,91 @@ jobs:
         with:
           units: ${{ steps.roots.outputs.units }}
           plan-result: ${{ steps.roots.outputs.result }}
+
+  # The drift check: at night (schedule), or by hand with the drift input (on a branch it saves and applies nothing). The plans of
+  # identity and repos above ran read-only and saved nothing; this job adds the branch rules every repository has today
+  # (scripts/effective-rules.sh, with the read-only App), compares them with the last night's (scripts/rules-diff.py) and keeps both
+  # as artifacts. The daily check puts its report in the daily-check issue. It never fails on drift: a red run means the check
+  # itself could not run.
+  drift:
+    if: >-
+      !cancelled() && (github.event_name == 'schedule' || inputs.drift == true) &&
+      (vars.TF_BACKEND == 's3' || vars.TF_BACKEND == 'azurerm') && vars.GH_ORGANIZATION != '' &&
+      (github.event_name != 'schedule' || vars.TF_DRIFT_ENABLED == 'true')
+    name: drift
+    needs: [plan-identity, plan-repos]
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 20
+    environment: repos-plan
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Get the read-only App token
+        uses: ./.github/actions/github-app-token
+        with:
+          client-id: ${{ vars.GH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          owner: ${{ env.ORGANIZATION }}
+
+      # An assignment, not a pipe into a file: the script's failure must fail the step, never leave a short list behind.
+      - name: Branch rules today
+        id: rules
+        continue-on-error: true
+        run: |
+          rules="$(scripts/effective-rules.sh "$TF_VAR_organization")"
+          printf '%s\n' "$rules" >"$RUNNER_TEMP/effective-rules.json"
+      # The rules of the newest earlier run on this branch that kept them (on main the night before; on a branch the last run by hand
+      # with the drift input), within 35 days. None: nothing to compare with yet.
+      - name: Branch rules of the run before
+        id: previous
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXCLUDE_RUN: ${{ github.run_id }}
+        run: |
+          previous="$(scripts/latest-artifact.sh "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" effective-rules "$RUNNER_TEMP/previous" 840)"
+          echo "Compared with run ${previous:-none}."
+      - name: Drift report
+        if: "!cancelled()"
+        env:
+          IDENTITY: ${{ needs.plan-identity.result }}
+          IDENTITY_CHANGES: ${{ needs.plan-identity.outputs.has-changes }}
+          REPOS: ${{ needs.plan-repos.result }}
+          REPOS_CHANGES: ${{ needs.plan-repos.outputs.has-changes }}
+          PREVIOUS_FAILED: ${{ steps.previous.outcome == 'failure' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          scripts/drift-report.sh "$RUNNER_TEMP/previous/effective-rules.json" "$RUNNER_TEMP/effective-rules.json" \
+            >"$RUNNER_TEMP/drift-report.md"
+          cat "$RUNNER_TEMP/drift-report.md" >>"$GITHUB_STEP_SUMMARY"
+      - name: Upload effective branch rules
+        if: steps.rules.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: effective-rules
+          path: ${{ runner.temp }}/effective-rules.json
+          retention-days: 35
+          if-no-files-found: error
+          overwrite: true
+      - name: Upload the drift report
+        if: "!cancelled()"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: drift-report
+          path: ${{ runner.temp }}/drift-report.md
+          retention-days: 35
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Fail if the drift check was incomplete
+        if: "!cancelled()"
+        run: |
+          if grep -qxF '<!-- drift: incomplete -->' "$RUNNER_TEMP/drift-report.md"; then
+            echo "::error::The drift check was incomplete. See the run summary."
+            exit 1
+          fi

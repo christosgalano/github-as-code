@@ -15,7 +15,7 @@ repo="${GITHUB_REPOSITORY:?GITHUB_REPOSITORY must be owner/name}"
 label=daily-check
 case "$status" in
   fail) title="Daily check: the policy fails" ;;
-  warn) title="Daily check: access reviews or end dates are due" ;;
+  warn) title="Daily check: review dates, end dates or drift need a look" ;;
   pass) title="" ;;
   *) echo "STATUS must be fail, warn or pass, not ${status}" >&2; exit 2 ;;
 esac

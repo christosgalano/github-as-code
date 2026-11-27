@@ -8,6 +8,7 @@
 #                      such commit, or one that is not an ancestor of HEAD, plans it.
 #   workflow_dispatch  identity and repos always (a run by hand is how a new member's teams arrive once they accept their
 #                      invitation, with no file change); org as on a push.
+#   schedule           identity and repos always, org never: the nightly drift check plans read-only and saves nothing.
 #
 # repos also plans when identity does: a change to teams changes what repos sees. A change to the pipeline (this workflow, the
 # policy, the schemas, the scripts, the shared module, the Terraform version) plans identity and repos. org keeps its own
@@ -48,11 +49,16 @@ case "${event}" in
     org=false
     ;;
   push | workflow_dispatch)
+    if [ "${DRIFT_ONLY:-false}" = true ]; then
+      printf 'identity=true\nrepos=true\norg=false\n'
+      exit 0
+    fi
     identity="$(changed "$("${synced}" "${repo}" identity)" "${identity_re}")"
     repos="$(changed "$("${synced}" "${repo}" repos)" "${repos_re}")"
     org="$(changed "$("${synced}" "${repo}" org)" "${org_re}")"
     if [ "${event}" = workflow_dispatch ]; then identity=true; repos=true; fi
     ;;
+  schedule) identity=true; repos=true; org=false ;;
   *) echo "changed-roots.sh: unknown event ${event}" >&2; exit 2 ;;
 esac
 

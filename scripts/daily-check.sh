@@ -3,11 +3,12 @@
 # so a date passing is caught without a pull request: an external's `review_due`, a member's `ends`, a repository exception's
 # `exception_ends` (and an App's), each within EXPIRY_WARN_DAYS days or already past. A `review_due` is a reminder only: it never removes a
 # grant. Writes a Markdown report to the file it is given and prints
-# the result on stdout: fail (the policy fails, or a check could not run), warn (the policy passes, a date is near or past) or
-# pass. It reads files only and always exits 0 once it has a result; the caller decides.
+# the result on stdout: fail (the policy fails, or a check could not run), warn (the policy passes; a date is near or past, or the
+# nightly drift check found drift, could not tell, or did not report) or pass. It reads files only and always exits 0 once it has a result; the caller decides.
 #
 # Usage: scripts/daily-check.sh <report-file>
 # Environment: EXPIRY_WARN_DAYS (default: limits.warn_days in policy/data/limits.yaml, the number the policy warns at), GITHUB_REPOSITORY and GITHUB_SHA (only for the report's links),
+#   DRIFT_REPORT (optional: the nightly drift report, scripts/drift-report.sh; set but missing means the drift check did not report),
 #   CHECK_CONFIG (the policy script, default scripts/check-config.sh), EXTERNALS_DIR, MEMBERS_DIR, REPOS_DIR and APPS_DIR
 #   (default config/externals, config/members, config/repos), TODAY (YYYY-MM-DD, default today in UTC).
 # Needs: conftest, jq.
@@ -68,10 +69,20 @@ ending="$(awk -F'\t' '$1 != "ERROR"' <<<"$found")"
 ended="$(awk -F'\t' '$4 <= 0' <<<"$ending")"
 soon="$(awk -F'\t' '$4 > 0' <<<"$ending")"
 
+# The nightly drift check (terraform.yml, job drift), when the caller gives its report: none, found, incomplete, or missing.
+drift=""
+if [ -n "${DRIFT_REPORT+set}" ]; then
+  drift=missing
+  if [ -s "$DRIFT_REPORT" ]; then
+    drift="$(head -n 1 "$DRIFT_REPORT" | sed -nE 's/^<!-- drift: (none|found|incomplete) -->$/\1/p')"
+    [ -n "$drift" ] || drift=incomplete
+  fi
+fi
+
 status=pass
 if [ "$code" -ne 0 ] || [ "$count" -gt 0 ] || [ -n "$expiry_error" ]; then
   status=fail
-elif [ -n "$ending" ]; then
+elif [ -n "$ending" ] || { [ -n "$drift" ] && [ "$drift" != none ]; }; then
   status=warn
 fi
 
@@ -137,6 +148,16 @@ sha="${GITHUB_SHA:-}"
       echo "**Due or ending within ${warn_days} days.** The owner sets the new date in a pull request, or lets it pass: a review that is due only reminds, and the access stays until someone changes the files."
       echo
       table "$soon"
+    fi
+  fi
+  if [ -n "$drift" ]; then
+    echo
+    if [ "$drift" = missing ]; then
+      echo "### Drift"
+      echo
+      echo "The nightly drift check did not report in the last 20 hours. Look at the last scheduled run of \`terraform\`, or run it by hand with the drift input."
+    else
+      tail -n +2 "$DRIFT_REPORT"
     fi
   fi
   echo
