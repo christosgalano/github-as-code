@@ -1,37 +1,14 @@
-# Plans and applies the organisation from config/ with three Terraform roots, in order: identity (members, teams, organisation
-# roles), repos (repositories and what is attached to each), org (organisation-wide settings, rulesets, properties). Off until the
-# repository variables TF_BACKEND (s3 or azurerm) and GH_ORGANIZATION are set: until then every job is skipped. The checks are in
-# checks.yml. Setup (state store, identities, environments, the two GitHub Apps): docs/operations/pipeline.md. The design:
-# docs/design/pipeline.md.
-#
-#   pull request  identity and repos are planned with the read-only App, in identity-plan and repos-plan (no approval). The plans
-#                 are a preview: nothing is saved. Each passes its plan gate (policy/github/plan/<root>).
-#   main          identity, repos and org in that order, each planned after the root before it applied. identity and repos plan
-#                 read-only and save the plan next to the state; each plan passes its root's plan gate first. Each apply waits for
-#                 the approval of its environment, refuses a re-run that a newer run replaces (terraform-newest-run), and applies
-#                 exactly the saved plan with the elevated App. A root whose plan has no changes asks for no approval.
-#                 org cannot plan read-only (listing rulesets needs organisation administration write), so its plan waits for an
-#                 approval too (org-plan), and org-apply applies that plan. org runs when its files changed since the last commit
-#                 org was applied on (scripts/org-synced-commit.sh, which reads the job names `plan (org)` and `apply (org)`), so a
-#                 run that was cancelled or rejected is caught up by the next one.
-#
+# Plans and applies identity, repos and org in order. The credentials and state backend are configured per organisation
+# (docs/operations/pipeline.md). The independent checks.yml workflow supplies the required pull request check.
+# Pull requests preview affected roots. A push to main catches up roots that changed since their last successful apply or
+# clean plan. A manual run refreshes identity and repos.
 # Each environment has its own cloud identity and GitHub App under the same variable names (docs/operations/pipeline.md).
 name: terraform
-
 # On main, only a change to what the pipeline reads. By hand (Run workflow) on main, for what no file change starts: a new
 # member's teams once they accept their invitation.
 on:
   workflow_dispatch:
   pull_request:
-    paths:
-      - config/**
-      - terraform/**
-      - policy/**
-      - schemas/**
-      - scripts/**
-      - .github/actions/**
-      - .github/workflows/terraform.yml
-      - .terraform-version
   push:
     branches: [main]
     paths:
@@ -44,15 +21,13 @@ on:
       - .github/workflows/terraform.yml
       - .terraform-version
 
-# One run per pull request; one run on main at a time, never cancelled midway: a newer run waits, then plans from the state this
-# one leaves. A run started by hand on another branch queues on its own ref, so it never waits in front of a run on main. This
-# group, at the workflow level and with no job overriding it, is what keeps two applies apart; scripts/tests/plan-apply-test.sh
-# asserts it.
+# Cancel superseded pull request previews.
+# Deployments on main are serialized and can only be superseded by another deployment.
 concurrency:
   group: >-
     terraform-${{ github.event_name == 'pull_request' && github.event.pull_request.number
     || github.ref == 'refs/heads/main' && 'main' || github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -72,26 +47,26 @@ env:
   TF_STATE_STORAGE_ACCOUNT: ${{ vars.TF_STATE_STORAGE_ACCOUNT }}
   TF_STATE_CONTAINER: ${{ vars.TF_STATE_CONTAINER }}
   TF_STATE_RESOURCE_GROUP: ${{ vars.TF_STATE_RESOURCE_GROUP }}
-  # true on a push to main or a manual run of main: the only runs that save plans and apply.
-  ON_MAIN: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+  # Only a push or a manual run of main can save plans and apply.
+  ON_MAIN: >-
+    ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    && github.ref == 'refs/heads/main' }}
 
 jobs:
-  # identity: members, Owners, teams and team members, organisation roles. Pull requests and main, with the read-only token; on
-  # main the plan is saved for the apply.
-  plan-identity:
-    name: plan (identity)
-    if: vars.TF_BACKEND != '' && vars.GH_ORGANIZATION != ''
+  changes:
+    name: select roots
+    if: >-
+      (vars.TF_BACKEND == 's3' || vars.TF_BACKEND == 'azurerm') && vars.GH_ORGANIZATION != '' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: 30
-    environment: identity-plan
+    timeout-minutes: 10
     permissions:
       actions: read
       contents: read
-      id-token: write
-      pull-requests: write
     outputs:
-      has-changes: ${{ steps.plan.outputs.has_changes }}
-      org: ${{ steps.org.outputs.changed }}
+      identity: ${{ steps.roots.outputs.identity }}
+      repos: ${{ steps.roots.outputs.repos }}
+      org: ${{ steps.roots.outputs.org }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -99,27 +74,52 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
+      - name: Find roots since their baseline
+        id: roots
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: scripts/changed-roots.sh "$GITHUB_REPOSITORY" "$GITHUB_EVENT_NAME" "$PR_BASE" >> "$GITHUB_OUTPUT"
+
+      - name: Install conftest
+        if: steps.roots.outputs.identity == 'true' || steps.roots.outputs.repos == 'true' || steps.roots.outputs.org == 'true'
+        env:
+          VERSION: ${{ env.CONFTEST_VERSION }}
+        run: .github/actions/conftest/install.sh
+
+      - name: Check configuration before planning
+        if: steps.roots.outputs.identity == 'true' || steps.roots.outputs.repos == 'true' || steps.roots.outputs.org == 'true'
+        run: scripts/check-config.sh
+
+  # identity: members, Owners, teams and team members, organisation roles. Pull requests and main, with the read-only token; on
+  # main the plan is saved for the apply.
+  plan-identity:
+    name: plan (identity)
+    needs: changes
+    if: needs.changes.outputs.identity == 'true'
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    environment: identity-plan
+    env:
+      GITHUB_LEGACY_CLIENT: >-
+        ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch'
+        && github.ref == 'refs/heads/main')) && 'true' || 'false' }}
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      pull-requests: write
+    outputs:
+      has-changes: ${{ steps.plan.outputs.has_changes }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
       # Before any credential or init: no provider but integrations/github.
       - name: Only the GitHub provider
         run: scripts/check-providers.sh terraform/identity
-
-      # On main, whether org has anything to do: its files changed since the last commit org was applied on (or found to
-      # match). A change to the workflow, the policy or the schemas, or no such commit, plans org. A new repository file changes
-      # config/repos/, so org plans after a repository is created (Actions selection, rulesets that target it).
-      - name: Has org changed
-        id: org
-        if: github.event_name != 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          base="$(scripts/org-synced-commit.sh "$GITHUB_REPOSITORY")"
-          if [ -z "$base" ] || ! git merge-base --is-ancestor "$base" "$GITHUB_SHA" 2>/dev/null; then
-            echo "org: no commit known to be applied; planning it"; echo "changed=true" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          changed="$(git diff --no-renames --name-only "$base" "$GITHUB_SHA")"
-          echo "org was last applied on $base; changed since:"; echo "$changed"
-          org='^(config/org/|config/repos/|terraform/org/|terraform/modules/|\.github/workflows/|policy/|schemas/|\.terraform-version)'
-          if grep -qE "$org" <<<"$changed"; then echo "changed=true"; else echo "changed=false"; fi >> "$GITHUB_OUTPUT"
 
       - name: Sign in to the cloud (OIDC)
         uses: ./.github/actions/cloud-login
@@ -175,7 +175,7 @@ jobs:
     needs: plan-identity
     if: >-
       !cancelled() && needs.plan-identity.result == 'success' && needs.plan-identity.outputs.has-changes == 'true' &&
-      github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     environment: identity-apply
@@ -234,13 +234,19 @@ jobs:
   # apply), so it sees the teams identity made. Its plan gate runs on every plan with changes, before any approval.
   plan-repos:
     name: plan (repos)
-    needs: [plan-identity, apply-identity]
+    needs: [changes, plan-identity, apply-identity]
     if: >-
-      !cancelled() && needs.plan-identity.result == 'success' &&
+      !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.repos == 'true' &&
+      (needs.plan-identity.result == 'success' ||
+        (needs.changes.outputs.identity == 'false' && needs.plan-identity.result == 'skipped')) &&
       (needs.apply-identity.result == 'success' || needs.apply-identity.result == 'skipped')
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     environment: repos-plan
+    env:
+      GITHUB_LEGACY_CLIENT: >-
+        ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch'
+        && github.ref == 'refs/heads/main')) && 'true' || 'false' }}
     permissions:
       actions: read
       contents: read
@@ -336,7 +342,7 @@ jobs:
     needs: plan-repos
     if: >-
       !cancelled() && needs.plan-repos.result == 'success' && needs.plan-repos.outputs.has-changes == 'true' &&
-      github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     environment: repos-apply
@@ -417,13 +423,19 @@ jobs:
 
   # org needs organisation administration write even to read its rulesets, so its plan waits for an approval too, and org-apply
   # applies exactly the plan that org-plan saved. It plans after repos applied (or had nothing to apply): a new repository must
-  # exist before the Actions selection names it. The job names are read by scripts/org-synced-commit.sh.
+  # exist before the Actions selection names it. The job names are read by scripts/synced-commit.sh.
   plan-org:
     name: plan (org)
-    needs: [plan-identity, plan-repos, apply-repos]
+    needs: [changes, plan-identity, plan-repos, apply-repos]
     if: >-
-      !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' &&
-      needs.plan-identity.outputs.org == 'true' && needs.plan-repos.result == 'success' &&
+      !cancelled() &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      github.ref == 'refs/heads/main' &&
+      needs.changes.result == 'success' && needs.changes.outputs.org == 'true' &&
+      (needs.plan-identity.result == 'success' ||
+        (needs.changes.outputs.identity == 'false' && needs.plan-identity.result == 'skipped')) &&
+      (needs.plan-repos.result == 'success' ||
+        (needs.changes.outputs.repos == 'false' && needs.plan-repos.result == 'skipped')) &&
       (needs.apply-repos.result == 'success' || needs.apply-repos.result == 'skipped')
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
@@ -552,8 +564,10 @@ jobs:
   # request, one sticky comment. It applies nothing.
   overview:
     name: overview
-    needs: [plan-identity, plan-repos, plan-org]
-    if: ${{ always() && needs.plan-identity.result != 'skipped' }}
+    needs: [changes, plan-identity, plan-repos, plan-org]
+    if: >-
+      !cancelled() && needs.changes.result == 'success' &&
+      (needs.changes.outputs.identity == 'true' || needs.changes.outputs.repos == 'true' || needs.changes.outputs.org == 'true')
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
@@ -574,7 +588,8 @@ jobs:
           REPOS: ${{ needs.plan-repos.result }}
           ORG: ${{ needs.plan-org.result }}
         run: |
-          units='[{"name": "identity", "apply_environment": "identity-apply"}]'
+          units='[]'
+          [ "$IDENTITY" = skipped ] || units="$(jq -c '. + [{"name": "identity", "apply_environment": "identity-apply"}]' <<<"$units")"
           [ "$REPOS" = skipped ] || units="$(jq -c '. + [{"name": "repos", "apply_environment": "repos-apply"}]' <<<"$units")"
           [ "$ORG" = skipped ] || units="$(jq -c '. + [{"name": "org", "apply_environment": "org-apply"}]' <<<"$units")"
           result=success
