@@ -272,7 +272,7 @@ org_unit() {
   for prop in $(names org/properties); do
     get "orgs/${org}/properties/schema/${prop}" '.property_name'
     case "$ST" in
-      ok) printf 'import {\n  to = github_organization_custom_properties.this["%s"]\n  id = "%s"\n}\n\n' "$prop" "$prop" >>"$work/org.tf" ;;
+      ok) add github_organization_custom_properties "$prop" "$prop" ;;
       error) unreadable "organisation property ${prop}" ;;
     esac
   done
@@ -285,7 +285,7 @@ org_unit() {
       name="$(awk '/^name:/ { sub(/^name:[[:space:]]*/, ""); gsub(/"/, ""); print; exit }' "${config}/org/rulesets/${file}.yaml")"
       id="$(awk -F'\t' -v n="$name" '$2 == n { print $1; exit }' <<<"$live")"
       if [ -n "$id" ]; then
-        printf 'import {\n  to = github_organization_ruleset.this["%s"]\n  id = "%s"\n}\n\n' "$file" "$id" >>"$work/org.tf"
+        add github_organization_ruleset "$file" "$id"
       else
         echo "# no live ruleset named \"${name}\": ${file} will be created" >&2
       fi
@@ -299,7 +299,7 @@ org_unit() {
   if [ -f "${config}/org/settings.yaml" ]; then
     get "orgs/${org}" '.id'
     if [ "$ST" = ok ]; then
-      printf 'import {\n  to = github_organization_settings.this[0]\n  id = "%s"\n}\n\n' "$GOT" >>"$work/org.tf"
+      add github_organization_settings 0 "$GOT"
     else
       unreadable "the organisation ${org}"
     fi
@@ -313,7 +313,7 @@ org_unit() {
       for file in $(names org/repository-roles); do
         id="$(awk -F'\t' -v n="$(lc "$file")" 'tolower($2) == n { print $1; exit }' <<<"$live")"
         if [ -n "$id" ]; then
-          printf 'import {\n  to = github_organization_repository_role.this["%s"]\n  id = "%s"\n}\n\n' "$file" "$id" >>"$work/org.tf"
+          add github_organization_repository_role "$file" "$id"
         else
           echo "# no live repository role named \"${file}\": it will be created" >&2
         fi
@@ -329,7 +329,7 @@ org_unit() {
   if [ -f "${config}/org/actions.yaml" ]; then
     get "orgs/${org}/actions/permissions" '.enabled_repositories'
     if [ "$ST" = ok ]; then
-      printf 'import {\n  to = github_actions_organization_permissions.this[0]\n  id = "%s"\n}\n\n' "$org" >>"$work/org.tf"
+      add github_actions_organization_permissions 0 "$org"
     else
       ERR="${ERR:-HTTP 404, needs organisation admin}"
       unreadable "the Actions permissions of ${org}"
@@ -337,7 +337,7 @@ org_unit() {
     if grep -qE '^workflow:' "${config}/org/actions.yaml"; then
       get "orgs/${org}/actions/permissions/workflow" '.default_workflow_permissions'
       if [ "$ST" = ok ]; then
-        printf 'import {\n  to = github_actions_organization_workflow_permissions.this[0]\n  id = "%s"\n}\n\n' "$org" >>"$work/org.tf"
+        add github_actions_organization_workflow_permissions 0 "$org"
       else
         ERR="${ERR:-HTTP 404, needs organisation admin}"
         unreadable "the Actions workflow permissions of ${org}"
@@ -361,7 +361,14 @@ emit_map() { # type: the entries sorted by key, `=` aligned the way terraform fm
 }
 
 emit_import() { # type, resource address, condition on k
-  printf '\nimport {\n  for_each = { for k, id in local.adopt.%s : k => id if %s }\n  to       = %s.this[each.key]\n  id       = each.value\n}\n' "$1" "$3" "$2"
+  # A resource with count (the organisation's settings and Actions policy) is keyed "0" in the map and imported at index 0:
+  # an import address takes no function call, so the index is written out.
+  local index="each.key"
+  case "$1" in
+    github_organization_settings | github_actions_organization_permissions | github_actions_organization_workflow_permissions)
+      index="0" ;;
+  esac
+  printf '\nimport {\n  for_each = { for k, id in local.adopt.%s : k => id if %s }\n  to       = %s.this[%s]\n  id       = each.value\n}\n' "$1" "$3" "$2" "$index"
 }
 
 emit_root() { # type, condition on k ... (pairs)
@@ -406,14 +413,13 @@ case "$unit" in
     ;;
   org)
     org_unit
-    printf '# Adoption (docs/operations/adopt-the-organisation.md): what already exists in the organisation, imported instead of created.\n'
-    printf '# Made by scripts/gen-imports.sh from the live organisation. Remove this file in the pull request after the first apply.\n'
-    if [ -s "$work/unreadable" ]; then
-      printf '#\n# The inventory is incomplete: these could not be read, so they have no block.\n'
-      cat "$work/unreadable"
-    fi
-    printf '\n'
-    if [ -s "$work/org.tf" ]; then cat "$work/org.tf"; fi
+    emit_root \
+      github_organization_custom_properties "contains(keys(${cfg}.properties), k)" \
+      github_organization_ruleset "contains(keys(${cfg}.rulesets), k)" \
+      github_organization_repository_role "contains(keys(${cfg}.roles), k)" \
+      github_organization_settings "${cfg}.settings != null" \
+      github_actions_organization_permissions "${cfg}.actions != null" \
+      github_actions_organization_workflow_permissions "try(${cfg}.actions.workflow, null) != null"
     ;;
   *)
     echo "unknown root: ${unit} (identity, repos or org)" >&2

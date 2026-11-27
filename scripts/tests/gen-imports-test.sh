@@ -109,6 +109,9 @@ has() { # name, text, output
 hasnt() {
   if grep -qF -- "$2" <<<"$(tr -s " " <<<"$3")"; then echo "gen-imports test failed: $1 (unexpected: $2)"; status=1; fi
 }
+adopted() { # resource type, generated output
+  awk -v type="$1" '$1 == type && $2 == "=" { copying = 1 } copying { print } copying && /}/ { exit }' <<<"$2"
+}
 exits() { # name, wanted
   if [ "$code" != "$2" ]; then echo "gen-imports test failed: $1 (wanted exit $2, got $code): $(tail -3 "$tmp/stderr")"; status=1; fi
 }
@@ -170,33 +173,38 @@ has "the config reference can be changed" 'contains(keys(local.repos), k)' "$out
 # ---- org
 run org
 exits "a complete org read exits 0" 0
-has "an existing organisation property is imported" 'github_organization_custom_properties.this["secret_scanning"]' "$out"
+has "an existing organisation property is imported" '"secret_scanning" = "secret_scanning"' "$(adopted github_organization_custom_properties "$out")"
+has "only where the configuration defines it" 'if contains(keys(local.properties), k)' "$out"
 hasnt "a missing organisation property is created" 'brand-new-prop' "$out"
-has "a ruleset is imported by its live id" 'github_organization_ruleset.this["secret-scan"]' "$out"
-has "with the id" 'id = "555"' "$out"
+has "a ruleset is imported by its live id" '"secret-scan" = "555"' "$(adopted github_organization_ruleset "$out")"
 hasnt "a ruleset with no live twin is created" 'strict' "$out"
-hasnt "without a settings file the settings are not imported" 'github_organization_settings' "$out"
+has "without a settings file the settings are not imported" 'github_organization_settings = {}' "$out"
 printf 'billing_email: billing@example.com\n' >"$tmp/config/org/settings.yaml"
 run org
-has "with a settings file the settings are imported" 'github_organization_settings.this[0]' "$out"
-has "by the organisation's id" 'id = "4242"' "$out"
+has "with a settings file the settings are imported, by the organisation's id" '"0" = "4242"' "$(adopted github_organization_settings "$out")"
+has "at index 0 of a counted resource" 'to = github_organization_settings.this[0]' "$out"
 rm "$tmp/config/org/settings.yaml"
-has "a custom repository role is imported, keyed by its file name" 'github_organization_repository_role.this["maintain-deployments"]' "$out"
-has "by the live role's id, its name matched case-insensitively" 'id = "31"' "$out"
+has "a custom repository role is imported by the live role's id, keyed by its file name, its name matched case-insensitively" \
+  '"maintain-deployments" = "31"' "$(adopted github_organization_repository_role "$out")"
 hasnt "a role with no live twin is created" 'brand-new-role' "$out"
-hasnt "without actions.yaml the Actions policy is not imported" 'github_actions_organization_permissions' "$out"
-hasnt "nor its workflow permissions" 'github_actions_organization_workflow_permissions' "$out"
+has "without actions.yaml the Actions policy is not imported" 'github_actions_organization_permissions = {}' "$out"
+has "nor its workflow permissions" 'github_actions_organization_workflow_permissions = {}' "$out"
 printf 'enabled_repositories: selected\nallowed_actions: all\n' >"$tmp/config/org/actions.yaml"
 run org
 exits "an Actions read exits 0" 0
-has "with actions.yaml the Actions policy is imported" 'github_actions_organization_permissions.this[0]' "$out"
-has "by the organisation's name" 'id = "example-org"' "$out"
-hasnt "without a workflow section the workflow permissions are not imported" 'github_actions_organization_workflow_permissions' "$out"
+has "with actions.yaml the Actions policy is imported, by the organisation's name" '"0" = "example-org"' \
+  "$(adopted github_actions_organization_permissions "$out")"
+has "without a workflow section the workflow permissions are not imported" 'github_actions_organization_workflow_permissions = {}' "$out"
 printf 'workflow:\n  default_workflow_permissions: read\n' >>"$tmp/config/org/actions.yaml"
 run org
-has "with a workflow section the workflow permissions are imported" 'github_actions_organization_workflow_permissions.this[0]' "$out"
-has "the workflow block has the organisation's name too" 'id = "example-org"' \
-  "$(grep -A1 -F 'github_actions_organization_workflow_permissions.this[0]' <<<"$out")"
+has "with a workflow section the workflow permissions are imported, by the organisation's name too" '"0" = "example-org"' \
+  "$(adopted github_actions_organization_workflow_permissions "$out")"
+has "only when actions.yaml has a workflow section" 'if try(local.actions.workflow, null) != null' "$out"
+
+if command -v terraform >/dev/null 2>&1; then
+  printf '%s\n' "$out" >"$tmp/fmt/imports.tf"
+  if ! terraform fmt -check "$tmp/fmt/imports.tf" >/dev/null 2>&1; then echo "gen-imports test failed: org output is not terraform fmt clean"; status=1; fi
+fi
 
 # ---- identity, with the identity provider owning membership
 printf 'organization:\n  membership: identity-provider\n' >"$tmp/config/org/organization.yaml"
@@ -251,18 +259,18 @@ has "properties are still read" 'secret_scanning' "$out"
 STUB_NO_REPO_ROLES=1 run org
 exits "a failed listing of the custom repository roles flags the run" 3
 has "naming the list" '# UNREADABLE custom repository roles (the list)' "$out"
-hasnt "and gives no role a block" 'github_organization_repository_role' "$out"
+has "and emits no role IDs" 'github_organization_repository_role = {}' "$out"
 has "the Actions policy is still read" 'github_actions_organization_permissions.this[0]' "$out"
 
 STUB_NO_ACTIONS=1 run org
 exits "an unreadable Actions policy flags the run" 3
 has "naming it" '# UNREADABLE the Actions permissions of example-org' "$out"
-hasnt "with no block for it" 'github_actions_organization_permissions.this' "$out"
+has "with no import IDs for it" 'github_actions_organization_permissions = {}' "$out"
 
 STUB_NO_WORKFLOW=1 run org
 exits "unreadable workflow permissions flag the run" 3
 has "naming them" '# UNREADABLE the Actions workflow permissions of example-org' "$out"
-hasnt "with no block for them" 'github_actions_organization_workflow_permissions.this' "$out"
+has "with no import IDs for them" 'github_actions_organization_workflow_permissions = {}' "$out"
 rm "$tmp/config/org/actions.yaml"
 
 STUB_NO_ROLES=1 run identity
