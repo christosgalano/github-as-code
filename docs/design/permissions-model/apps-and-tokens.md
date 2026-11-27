@@ -66,7 +66,10 @@ what the App holds, so a plan, which uses the read-only App, asks for none.
 | plan of `identity` and `repos` | read-only | `identity-plan`, `repos-plan` (pull requests and `main`) | everything the read-only App holds |
 | `identity` apply | elevated | `identity-apply` | `members: write`, `organization_custom_org_roles: read` |
 | `repos` apply | elevated | `repos-apply` | `administration: write`, `contents: write`, `pull_requests: write`, `actions: read`, `members: read`, `pages: read`, `repository_custom_properties: write` |
-| `org` plan, then apply | elevated | `org-plan`, then `org-apply` | `organization_administration: write`, `organization_custom_properties: admin`, `organization_custom_roles: write`, `members: read` |
+| `org` plan, then apply | elevated | `org-plan`, then `org-apply` | `organization_administration: write`, `organization_custom_properties: admin`, `organization_custom_roles: write`, `actions: read`, `members: read` |
+
+The `org` plan and apply request repository Actions read so their tokens can look up repository IDs for Actions selection and required
+workflow sources.
 
 The `org` plan is not read-only, because reading rulesets needs organisation administration write, so it runs on `main` only, after
 an approval ([pipeline](../pipeline.md#one-run)). The environments and who approves them are there too.

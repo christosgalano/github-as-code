@@ -462,6 +462,7 @@ jobs:
           organization-administration: write
           organization-custom-properties: admin
           organization-custom-roles: write
+          actions: read
           members: read
 
       - name: Set up Terraform (org)
@@ -531,6 +532,7 @@ jobs:
           organization-administration: write
           organization-custom-properties: admin
           organization-custom-roles: write
+          actions: read
           members: read
 
       - name: Set up Terraform (org)

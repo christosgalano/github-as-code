@@ -32,7 +32,7 @@ flowchart LR
 | `apply (identity)` | `identity-apply` | apply: reads and writes the state, reads `plans/` | elevated App: members write, organisation custom roles read |
 | `plan (repos)` on a pull request and on `main` | `repos-plan` | plan | read-only App, all it holds |
 | `apply (repos)` | `repos-apply` | apply | elevated App: administration, contents, pull requests and repository custom properties write; actions, members and pages read |
-| `plan (org)`, `main` only, when organisation files changed | `org-plan` | apply (it saves the plan under `plans/`) | elevated App: organisation administration and custom roles write, organisation custom properties admin, members read |
+| `plan (org)`, `main` only, when organisation files changed | `org-plan` | apply (it saves the plan under `plans/`) | elevated App: organisation administration and custom roles write, organisation custom properties admin, actions and members read |
 | `apply (org)` | `org-apply` | apply | the same token as `plan (org)` |
 
 The roots run in the order `identity`, `repos`, `org`, each planned, then applied. The `org` plan is not read-only (GitHub has no
@@ -154,7 +154,7 @@ Terraform acts on the organisation as a GitHub App, never as a person. Make two:
 | Repository permissions: **Administration** | Read-only | Read and write | create repositories; their settings and default branch; team and collaborator grants; environments, their reviewers and deployment branches |
 | Repository permissions: **Contents** | No access | Read and write | read the template repository; the owner branch and CODEOWNERS commit |
 | Repository permissions: **Pull requests** | No access | Read and write | the owner pull request |
-| Repository permissions: **Actions** | Read-only | Read-only | read an environment, its deployment branch policies and protection rules |
+| Repository permissions: **Actions** | Read-only | Read-only | read environment policies and let the org-scoped token look up repositories |
 | Repository permissions: **Custom properties** | Read-only | Read and write | a repository's property values |
 | Repository permissions: **Pages** | Read-only | Read-only | the provider reads a repository's Pages settings on every refresh |
 | Repository permissions: **Metadata** | Read-only | Read-only | set by GitHub, cannot be removed |
