@@ -40,3 +40,8 @@ problem contains msg if {
 	not control_repository
 	msg := "limits-are-set: limits.control_repository is missing or blank; set it in policy/data/limits.yaml and run conftest with --data policy/data"
 }
+
+problem contains "limits-are-set: set limits.control_checks before enforcing required checks on the control repository" if {
+	enforce_control_checks
+	count(control_checks) == 0
+}

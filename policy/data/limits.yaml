@@ -15,5 +15,7 @@ limits:
   control_repository: github-as-code
   # The status checks a ruleset must require on the control repository, by the context names its workflow reports. `checks` is
   # the job of .github/workflows/checks.yml that runs the schemas, the policy, the change checks and the tests.
+  # Turn on after a managed organisation ruleset supplies all control checks during adoption.
+  enforce_control_checks: false
   control_checks:
     - checks

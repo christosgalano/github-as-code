@@ -50,6 +50,17 @@ locals {
     # GitHub refuses security updates on a repository without alerts, in the middle of an apply.
     "dependabot-updates-need-alerts" = [for key in module.config.dependabot_security_updates : key if !contains(module.config.dependabot_alerts, key)]
 
+    # The schema and policy check the same values before a plan.
+    "merge-check-app-is-known" = flatten([
+      for key, merge in module.config.repo_merge : [
+        for check in merge.checks : "${key} requires ${check.context} from ${check.app}"
+        if !contains(keys(local.check_apps), check.app)
+      ]
+    ])
+    "merge-checks-are-unique" = [
+      for key, merge in module.config.repo_merge : key if length(distinct([for check in merge.checks : check.context])) != length(merge.checks)
+    ]
+
     # A file without an id is created. The rules below hold for it.
     "settings-are-known" = flatten([
       for name, r in local.repos : [for key in keys(r.settings) : "${name} sets ${key}" if !contains(local.known_settings, key)]

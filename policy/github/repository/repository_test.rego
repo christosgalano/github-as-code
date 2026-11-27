@@ -233,3 +233,32 @@ test_a_new_repository_cannot_start_archived if {
 	some d in denials
 	startswith(d, "repository-new-is-not-archived")
 }
+
+merge_block := {"required_checks": [{"context": "Integration tests", "app": "github-actions"}]}
+
+test_a_merge_block_on_a_repository_with_actions_passes if {
+	count(repository.deny) == 0 with input as object.union(valid, {"actions": true, "merge": merge_block})
+}
+
+test_a_merge_block_without_actions_is_denied if {
+	denials := repository.deny with input as object.union(valid, {"merge": merge_block})
+	denials == {`merge-checks-can-run: repository "shop-frontend" requires "Integration tests" from GitHub Actions without actions: true; it would never report and nothing could merge`}
+}
+
+test_a_context_named_twice_is_denied if {
+	twice := {"required_checks": [{"context": "Build", "app": "github-actions"}, {"context": "Build", "app": "github-actions"}]}
+	denials := repository.deny with input as object.union(valid, {"actions": true, "merge": twice})
+	denials == {`merge-checks-are-unique: repository "shop-frontend" requires "Build" more than once`}
+}
+
+test_an_archived_repository_with_a_merge_block_is_denied if {
+	denials := repository.deny with input as object.union(valid, {"archived": true, "id": 1001, "actions": true, "merge": merge_block})
+	denials == {`archived-repository-has-no-merge: repository "shop-frontend": archived, so GitHub refuses its rulesets; remove the merge block`}
+}
+
+test_adopting_a_ruleset_needs_an_existing_repository if {
+	adopt := object.union(merge_block, {"ruleset_id": 91001})
+	denials := repository.deny with input as object.union(valid, {"actions": true, "merge": adopt})
+	denials == {`merge-adopts-on-an-existing-repository: repository "shop-frontend" has no id, so it would be created, and there is no ruleset to adopt; remove merge.ruleset_id`}
+	count(repository.deny) == 0 with input as object.union(valid, {"id": 1001, "actions": true, "merge": adopt})
+}

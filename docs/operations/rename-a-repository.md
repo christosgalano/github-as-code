@@ -19,9 +19,10 @@ to the same id and the sub-resources update in place.
 2. An Owner renames it in the repository's Settings. Check: `gh api repos/acme/<new> --jq .id` equals the `id` in the file.
 3. A pull request, with the change record naming the Owner's rename:
    - renames `config/repos/<old>.yaml` to `<new>.yaml` and sets `name:`, keeping the `id`;
-   - adds the `moved` block for the repository's resources in `terraform/repos/`, so the state follows the file;
+   - adds `moved` blocks for the repository's resources in `terraform/repos/`, including `github_repository_ruleset.merge` when
+     the file has `merge:`;
    - changes every other file that names the repository (`app` records, rulesets that list it by name).
-4. Read the plan: the repository and its collaborators, environments, property values and Dependabot show as moved or updated in place,
+4. Read the plan: the repository and its collaborators, environments, property values, Dependabot and CI ruleset show as moved or updated in place,
    with no replace and no destroy. Merge, then approve the apply ([the same path](README.md#the-same-path)).
 5. Fix the references from step 1 in their own repositories. Remove the old name from `policy/data/legacy.yaml` if it was listed.
 

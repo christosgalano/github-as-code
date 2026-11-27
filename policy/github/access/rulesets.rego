@@ -48,13 +48,13 @@ problem contains msg if {
 # METADATA
 # title: The control repository has required checks.
 # description: |
-#  Advisory until the ruleset exists. Some active branch ruleset reaches the control repository and requires status checks,
-#  so a change to the configuration cannot merge before its checks pass. Becomes a denial once that ruleset is in config/.
-warn contains msg if {
+#  An active branch ruleset must reach the control repository and require status checks from a named App. An organisation
+#  can enforce this after configuring its control repository and organisation ruleset.
+control_check_problem contains msg if {
 	control_repository
 	control_repository in object.keys(repos)
 	count(control_required_contexts) == 0
-	msg := sprintf("control-repository-has-required-checks: no active ruleset requires status checks on %s; add one", [control_repository])
+	msg := sprintf("control-repository-has-required-checks: no active ruleset requires App-bound status checks on %s with only Owners able to bypass; add one", [control_repository])
 }
 
 # METADATA
@@ -62,7 +62,7 @@ warn contains msg if {
 # description: |
 #  A ruleset requires checks there, but not every context in limits.control_checks: a renamed job would pass the first rule while
 #  nothing that runs is required.
-warn contains msg if {
+control_check_problem contains msg if {
 	control_repository
 	control_repository in object.keys(repos)
 	count(control_required_contexts) > 0
@@ -71,7 +71,22 @@ warn contains msg if {
 	msg := sprintf("control-repository-has-required-checks: the rulesets on %s do not require %s; require them by these context names", [control_repository, concat(", ", sort(missing))])
 }
 
-# The status check contexts that the active branch rulesets reaching the control repository require.
+enforce_control_checks if data.limits.enforce_control_checks == true
+
+warn contains msg if {
+	not enforce_control_checks
+	some msg in control_check_problem
+}
+
+deny contains msg if {
+	enforce_control_checks
+	some msg in control_check_problem
+}
+
+deny contains msg if some msg in duplicate_merge_checks
+
+# The checks count when they require a specific App and only organisation Owners can bypass.
+
 control_required_contexts contains check.context if {
 	some ruleset in rulesets
 	is_object(ruleset)
@@ -79,7 +94,61 @@ control_required_contexts contains check.context if {
 	object.get(ruleset, "target", "branch") == "branch"
 	ruleset_reaches(ruleset, control_repository)
 	covers_default_branch(ruleset)
-	some check in object.get(object.get(object.get(ruleset, "rules", {}), "required_status_checks", {}), "checks", [])
+	every actor in object.get(ruleset, "bypass", []) {
+		actor.actor_type == "OrganizationAdmin"
+	}
+	some check in ruleset_checks(ruleset)
+	is_number(check.integration_id)
+	check.integration_id > 0
+}
+
+ruleset_checks(ruleset) := object.get(object.get(object.get(ruleset, "rules", {}), "required_status_checks", {}), "checks", [])
+
+# METADATA
+# title: A repository check belongs in one ruleset at the same scope.
+# description: Require a context once where the organisation and repository rulesets cover the same branch.
+duplicate_merge_checks contains msg if {
+	some name, repo in repos
+	is_object(repo)
+	merge := object.get(repo, "merge", {})
+	some check in object.get(merge, "required_checks", [])
+	some ruleset_name, ruleset in rulesets
+	is_object(ruleset)
+	ruleset.enforcement == "active"
+	object.get(ruleset, "target", "branch") == "branch"
+	ruleset_reaches(ruleset, name)
+	branches_overlap(merge, ruleset)
+	some org_check in ruleset_checks(ruleset)
+	org_check.context == check.context
+	msg := sprintf("merge-check-is-not-the-organisations: %s requires %q, which org/rulesets/%s.yaml already requires there; remove it from merge", [name, check.context, ruleset_name])
+}
+
+branches_overlap(merge, ruleset) if {
+	merge_branches := object.get(merge, "branches", ["~DEFAULT_BRANCH"])
+	org_branches := object.get(ruleset, "branches", ["~DEFAULT_BRANCH"])
+	some branch in array.concat(merge_branches, org_branches)
+	ref := default_ref(branch)
+	matches_ref(merge_branches, ref)
+	matches_ref(org_branches, ref)
+	not matches_ref(object.get(ruleset, "branches_exclude", []), ref)
+}
+
+default_ref("~DEFAULT_BRANCH") := "refs/heads/main"
+
+default_ref(branch) := branch if branch != "~DEFAULT_BRANCH"
+
+matches_ref(patterns, _) if "~ALL" in patterns
+
+matches_ref(patterns, ref) if {
+	some branch in patterns
+	pattern := default_ref(branch)
+	pattern != "~ALL"
+	pattern == ref
+}
+
+matches_ref(patterns, ref) if {
+	some branch in patterns
+	glob.match(default_ref(branch), ["/"], ref)
 }
 
 # Whether a ruleset's `repositories` selector reaches a repository: all of them (less the excluded), a name or glob in names,

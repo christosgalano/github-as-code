@@ -240,3 +240,68 @@ test_creating_the_grants_of_a_new_repository_passes if {
 		sub("github_repository_collaborators", "app-two", ["create"]),
 	]}
 }
+
+ruleset(actions, importing, before_rules, after_rules) := ruleset_on(actions, importing, before_rules, after_rules, ["~DEFAULT_BRANCH"], ["~DEFAULT_BRANCH"])
+
+ruleset_on(actions, importing, before_rules, after_rules, before_refs, after_refs) := {
+	"address": `github_repository_ruleset.merge["acme-api"]`,
+	"mode": "managed",
+	"type": "github_repository_ruleset",
+	"index": "acme-api",
+	"change": object.union(
+		{
+			"actions": actions,
+			"before": {"rules": [before_rules], "conditions": [{"ref_name": [{"include": before_refs, "exclude": []}]}]},
+			"after": {"rules": [after_rules], "conditions": [{"ref_name": [{"include": after_refs, "exclude": []}]}]},
+		},
+		{k: v | some k, v in {"importing": importing}; v != null},
+	),
+}
+
+takeover := {"id": "acme-api:91001"}
+
+bypass_unread := `plan: github_repository_ruleset.merge["acme-api"] takes over a ruleset whose bypass list this plan cannot read; compare it live before approving`
+
+checks_only := {"deletion": false, "non_fast_forward": false, "pull_request": [], "required_status_checks": [{"strict_required_status_checks_policy": false, "required_check": [{"context": "Terragrunt checks"}]}]}
+
+protect_main := object.union(checks_only, {"deletion": true, "non_fast_forward": true, "pull_request": [{"required_approving_review_count": 1}]})
+
+test_taking_over_a_ruleset_that_loses_rules_warns if {
+	warnings := plan.warn with input as {"resource_changes": [ruleset(["update"], takeover, protect_main, checks_only)]}
+	warnings == {
+		`plan: github_repository_ruleset.merge["acme-api"] takes over a ruleset and drops deletion, non_fast_forward, pull_request from it; the organisation's rulesets must already give them there`,
+		bypass_unread,
+	}
+	count(plan.deny) == 0 with input as {"resource_changes": [ruleset(["update"], takeover, protect_main, checks_only)]}
+}
+
+test_taking_over_a_ruleset_with_only_checks_warns_only_about_bypass if {
+	plan.warn == {bypass_unread} with input as {"resource_changes": [ruleset(["update"], takeover, checks_only, checks_only)]}
+}
+
+test_taking_over_a_ruleset_that_requires_less_warns if {
+	before := {"required_status_checks": [{
+		"strict_required_status_checks_policy": true,
+		"required_check": [{"context": "Terragrunt checks"}, {"context": "Lint"}],
+	}]}
+	warnings := plan.warn with input as {"resource_changes": [ruleset_on(["update"], takeover, before, checks_only, ["refs/heads/main", "refs/heads/release/**"], ["~DEFAULT_BRANCH"])]}
+	warnings == {
+		`plan: github_repository_ruleset.merge["acme-api"] takes over a ruleset and no longer requires "Lint"`,
+		`plan: github_repository_ruleset.merge["acme-api"] takes over a ruleset and no longer requires branches to be up to date`,
+		`plan: github_repository_ruleset.merge["acme-api"] takes over a ruleset and no longer names branch "refs/heads/main"; check it is the same branch, or the rule is lost there`,
+		`plan: github_repository_ruleset.merge["acme-api"] takes over a ruleset and no longer names branch "refs/heads/release/**"; check it is the same branch, or the rule is lost there`,
+		bypass_unread,
+	}
+}
+
+test_an_ordinary_ruleset_update_does_not_warn if {
+	count(plan.warn) == 0 with input as {"resource_changes": [ruleset(["update"], null, protect_main, checks_only)]}
+}
+
+test_a_ruleset_on_an_archived_repository_is_refused if {
+	denials := plan.deny with input as {"resource_changes": [
+		repo("acme-api", ["no-op"], {"name": "acme-api", "archived": true}, {"name": "acme-api", "archived": true}),
+		ruleset(["create"], null, {}, checks_only),
+	]}
+	denials == {`plan: github_repository_ruleset.merge["acme-api"] would change, and repository "acme-api" is archived`}
+}

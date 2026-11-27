@@ -50,11 +50,11 @@ test_an_empty_actions_file_is_not_a_problem_for_this_rule if {
 	count({m | some m in access.deny; startswith(m, "control-repository-runs-actions")}) == 0 with input as array.concat(base, [file("org/actions.yaml", null)]) with time.now_ns as now with data.limits as limits
 }
 
-required_checks := {"required_status_checks": {"checks": [{"context": "check"}]}}
+required_checks := {"required_status_checks": {"checks": [{"context": "check", "integration_id": 15368}]}}
 
 ruleset_for(repositories, rules, extra) := file("org/rulesets/checks.yaml", object.union({"name": "Checks", "enforcement": "active", "target": "branch", "repositories": repositories, "rules": rules}, extra))
 
-required_checks_warning := "control-repository-has-required-checks: no active ruleset requires status checks on github-as-code; add one"
+required_checks_warning := "control-repository-has-required-checks: no active ruleset requires App-bound status checks on github-as-code with only Owners able to bypass; add one"
 
 test_the_control_repository_warns_without_a_ruleset_with_required_checks if {
 	warnings := access.warn with input as base with time.now_ns as now with data.limits as limits
@@ -81,7 +81,7 @@ test_the_required_checks_must_be_the_workflow_s_context_names if {
 	other := array.concat(base, [ruleset_for({"all": true}, required_checks, {})])
 	"control-repository-has-required-checks: the rulesets on github-as-code do not require checks; require them by these context names" in access.warn with input as other with time.now_ns as now with data.limits as named
 
-	right := {"required_status_checks": {"checks": [{"context": "checks"}, {"context": "gitleaks"}]}}
+	right := {"required_status_checks": {"checks": [{"context": "checks", "integration_id": 15368}, {"context": "gitleaks", "integration_id": 15368}]}}
 	warnings := access.warn with input as array.concat(base, [ruleset_for({"all": true}, right, {})]) with time.now_ns as now with data.limits as named
 	count({w | some w in warnings; startswith(w, "control-repository-has-required-checks")}) == 0
 }
@@ -126,4 +126,36 @@ test_a_ruleset_that_does_not_cover_main_leaves_the_warning if {
 test_a_ruleset_on_main_by_pattern_counts if {
 	warnings := access.warn with input as array.concat(base, [ruleset_for({"all": true}, required_checks, {"branches": ["refs/heads/main"]})]) with time.now_ns as now with data.limits as limits
 	not required_checks_warning in warnings
+}
+
+test_enforcing_control_checks_requires_the_named_app_and_an_owner_only_bypass if {
+	strict_limits := object.union(limits, {"control_checks": ["check"], "enforce_control_checks": true})
+	every invalid in [
+		ruleset_for({"all": true}, {"required_status_checks": {"checks": [{"context": "check"}]}}, {}),
+		ruleset_for({"all": true}, required_checks, {"bypass": [{"team": "acme-web-developers"}]}),
+		ruleset_for({"all": true}, required_checks, {"bypass": [{"actor_type": "RepositoryRole", "actor_id": 5}]}),
+	] {
+		access.deny == {required_checks_warning} with input as array.concat(base, [invalid]) with data.limits as strict_limits with time.now_ns as now
+	}
+	good := ruleset_for({"all": true}, required_checks, {"bypass": [{"actor_type": "OrganizationAdmin"}]})
+	count(access.deny) == 0 with input as array.concat(base, [good]) with data.limits as strict_limits with time.now_ns as now
+}
+
+test_a_repository_check_already_required_by_the_org_on_that_branch_is_denied if {
+	repo := file("repos/acme-api.yaml", {
+		"name": "acme-api", "team": "acme-web-developers", "access": {"acme-web-developers": "push"}, "actions": true,
+		"merge": {"required_checks": [{"context": "check", "app": "github-actions"}]},
+	})
+	org := ruleset_for({"names": ["acme-api"]}, required_checks, {})
+	denials := access.deny with input as array.concat(base, [repo, org]) with data.limits as limits with time.now_ns as now
+	denials == {`merge-check-is-not-the-organisations: acme-api requires "check", which org/rulesets/checks.yaml already requires there; remove it from merge`}
+}
+
+test_the_same_check_can_be_required_on_distinct_branches if {
+	repo := file("repos/acme-api.yaml", {
+		"name": "acme-api", "team": "acme-web-developers", "access": {"acme-web-developers": "push"}, "actions": true,
+		"merge": {"required_checks": [{"context": "check", "app": "github-actions"}]},
+	})
+	org := ruleset_for({"names": ["acme-api"]}, required_checks, {"branches": ["refs/heads/release/**"]})
+	count(access.deny) == 0 with input as array.concat(base, [repo, org]) with data.limits as limits with time.now_ns as now
 }

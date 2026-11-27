@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Runs the cross-file access policy over the fixtures the Terraform tests share (terraform/tests/fixtures), changing nothing.
-#   - base, plus-additions, ignored-team, environments, org-roles, dependabot and external-review-overdue (it only warns) must pass
+#   - base, plus-additions, ignored-team, environments, org-roles, dependabot, merge and external-review-overdue (it only warns) must pass
 #   - every fixture in expected.txt must fail on its rule, and on no other rule
 # The policy judges review dates against today and refuses a date more than a year ahead, so a fixed valid date would go stale. A
 # fixture writes 2099-12-31 for "a valid date"; each run checks a copy with that replaced by a date 90 days from today.
 # The policy also needs the control repository (limits.control_repository in policy/data/limits.yaml) to exist and run Actions.
 # A fixture that has no file for it gets a copy with one, with its own owner team and member; a fixture that has one (the
-# control repository's own case) is left as it is.
+# control repository's own case) keeps that file. Fixtures also receive a ruleset with the configured control checks.
 # Usage: scripts/check-fixtures.sh
 set -euo pipefail
 
@@ -14,12 +14,20 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 fixtures="terraform/tests/fixtures"
 status=0
 valid_date="$(date -u -v+90d +%F 2>/dev/null || date -u -d '+90 days' +%F)"
-control="$(awk '/^ *control_repository:/ {print $2}' policy/data/limits.yaml)"
+limits="$(conftest parse policy/data/limits.yaml)"
+control="$(jq -r '.limits.control_repository // empty' <<<"$limits")"
 [ -n "$control" ] || { echo "limits.control_repository is not set in policy/data/limits.yaml" >&2; exit 2; }
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 add_control_repository() { # fixture copy
+  local ruleset="$1/org/rulesets/zz-control-required-checks.yaml"
+  mkdir -p "$1/org/rulesets"
+  jq --arg repository "$control" '.limits | {
+    name: "Fixture control checks", enforcement: "active", target: "branch",
+    repositories: {names: [$repository]},
+    rules: {required_status_checks: {checks: [(.control_checks // [])[] | {context: ., integration_id: 15368}]}}
+  }' <<<"$limits" > "$ruleset"
   [ ! -f "$1/repos/${control}.yaml" ] || return 0
   mkdir -p "$1/repos" "$1/teams" "$1/members"
   printf 'name: %s\nteam: zz-control\nvisibility: private\nactions: true\naccess:\n  zz-control: push\n' "$control" >"$1/repos/${control}.yaml"
@@ -43,7 +51,7 @@ run() {
   printf '%s\n' "$json"
 }
 
-for dir in base plus-additions ignored-team environments org-roles dependabot external-review-overdue; do
+for dir in base plus-additions ignored-team environments org-roles dependabot merge external-review-overdue; do
   failures="$(run "${fixtures}/${dir}" | jq -r '.[].failures // [] | .[].msg')"
   if [ -n "$failures" ]; then
     echo "expected ${dir} to pass, but:"; echo "  ${failures//$'\n'/$'\n'  }"; status=1

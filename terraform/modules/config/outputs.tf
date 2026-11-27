@@ -24,7 +24,7 @@ output "ignored_teams" {
 }
 
 output "repos" {
-  description = "Repository files by lowercased name: name as the file spells it, id (or null), archived, description, visibility, owner team, actions, settings overrides, team grants (access), user grants (users), properties, environments and dependabot."
+  description = "Repository files by lowercased name: name as the file spells it, id (or null), archived, description, visibility, owner team, actions, settings overrides, team grants (access), user grants (users), properties, environments, dependabot and merge."
   value       = local.repos
 }
 
@@ -36,6 +36,11 @@ output "dependabot_alerts" {
 output "dependabot_security_updates" {
   description = "Keys of the repositories whose file opts in to Dependabot security updates."
   value       = local.dependabot_security_updates
+}
+
+output "repo_merge" {
+  description = "The `merge:` blocks keyed by the repository's lowercased key: repository, checks (context and app), up_to_date, branches (default [~DEFAULT_BRANCH]) and ruleset_id (or null)."
+  value       = local.repo_merge
 }
 
 output "property_defs" {

@@ -33,3 +33,9 @@ half of releasing environments from state ([release from state](../../docs/opera
 
 `terraform -chdir=terraform/repos test` runs against a mocked provider, with fixtures in `tests/fixtures/` and the shared ones in
 `../tests/fixtures/`.
+
+## Repository CI rulesets
+
+A repository file's optional `merge` block manages one branch ruleset. `merge.ruleset_id` imports an existing ruleset by
+`<repository>:<ruleset-id>`. Follow the [required checks runbook](../../docs/operations/required-checks.md) for scope, review,
+adoption and retirement.

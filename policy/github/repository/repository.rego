@@ -170,6 +170,52 @@ deny contains msg if {
 }
 
 # METADATA
+# title: A repository's required checks come from a workflow that can run.
+# description: |
+#  A check in `merge:` reported by GitHub Actions needs the repository to run Actions. Without them the check never reports, and
+#  the ruleset blocks every pull request.
+deny contains msg if {
+	object.get(input, "actions", false) != true
+	some check in object.get(object.get(input, "merge", {}), "required_checks", [])
+	check.app == "github-actions"
+	msg := sprintf(
+		"merge-checks-can-run: repository %q requires %q from GitHub Actions without actions: true; it would never report and nothing could merge",
+		[input.name, check.context],
+	)
+}
+
+# METADATA
+# title: A required check is named once.
+# description: GitHub refuses a ruleset that requires the same context twice, in the middle of an apply.
+deny contains msg if {
+	checks := object.get(object.get(input, "merge", {}), "required_checks", [])
+	contexts := [check.context | some check in checks]
+	some context in {c | some c in contexts}
+	count([c | some c in contexts; c == context]) > 1
+	msg := sprintf("merge-checks-are-unique: repository %q requires %q more than once", [input.name, context])
+}
+
+# METADATA
+# title: An archived repository has no required checks.
+# description: Nothing merges into an archived repository, and GitHub refuses to change its rulesets. Remove the merge block.
+deny contains msg if {
+	input.archived == true
+	object.get(input, "merge", null) != null
+	msg := sprintf("archived-repository-has-no-merge: repository %q: archived, so GitHub refuses its rulesets; remove the merge block", [input.name])
+}
+
+# METADATA
+# title: Only an existing repository adopts a ruleset.
+# description: |
+#  `merge.ruleset_id` takes over a ruleset that already exists in GitHub. A file without an id creates its repository, which has
+#  no ruleset to take over.
+deny contains msg if {
+	object.get(object.get(input, "merge", {}), "ruleset_id", null) != null
+	not input.id
+	msg := sprintf("merge-adopts-on-an-existing-repository: repository %q has no id, so it would be created, and there is no ruleset to adopt; remove merge.ruleset_id", [input.name])
+}
+
+# METADATA
 # title: A legacy name is exempt from the naming rules.
 # description: Advisory. Rename the repository when you can, then remove it from the legacy list.
 warn contains msg if {

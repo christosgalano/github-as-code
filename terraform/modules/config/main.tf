@@ -62,6 +62,7 @@ locals {
       properties   = try(r.properties, {})
       environments = try(r.environments, {})
       dependabot   = try(r.dependabot, {})
+      merge        = try(r.merge, null)
     }
   }
 
@@ -72,6 +73,17 @@ locals {
   # The repositories that opt in to each Dependabot feature with `dependabot:`. One that does not is left alone, so what it has stays.
   dependabot_alerts           = toset([for key, r in local.repos : key if try(r.dependabot.alerts, false) == true])
   dependabot_security_updates = toset([for key, r in local.repos : key if try(r.dependabot.security_updates, false) == true])
+
+  # The repositories whose file has `merge:`, with its defaults filled in: one repository ruleset each.
+  repo_merge = {
+    for key, r in local.repos : key => {
+      repository = r.name
+      checks     = [for c in try(r.merge.required_checks, []) : { context = c.context, app = try(c.app, "") }]
+      up_to_date = try(r.merge.up_to_date, false)
+      branches   = try(r.merge.branches, ["~DEFAULT_BRANCH"])
+      ruleset_id = try(r.merge.ruleset_id, null)
+    } if r.merge != null
+  }
 
   # Inversion: the members each team's files name, by login.
   team_members = {

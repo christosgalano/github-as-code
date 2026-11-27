@@ -42,7 +42,7 @@ right is not touched; one that changes keeps its leading comments.
 | --- | --- | --- |
 | Member | `id`, role, organisation roles, teams | `email`, `type`, `company`, `ends` |
 | Team | name, description, notifications, organisation roles | |
-| Repository | `id`, description, visibility, `archived` (written only when true), team grants, `users:` (direct grants, with pending invitations), property values, `actions` | `team` (the owner), `exception`, `exception_ends`, `environments`, `dependabot`, `settings` |
+| Repository | `id`, description, visibility, `archived` (written only when true), team grants, `users:` (direct grants, with pending invitations), property values, `actions` | `team` (the owner), `exception`, `exception_ends`, `environments`, `dependabot`, `merge`, `settings` |
 | External | `id`; a file for each outside collaborator or invitee | `company`, `reason`, `owner`, `review_due` (an old `expires` becomes `review_due`) |
 | Organisation | properties, rulesets, settings, the Actions policy; Owners added to `policy/data/owners.yaml` | `repository-roles/`; `actions.yaml` until GitHub runs an allowlist |
 

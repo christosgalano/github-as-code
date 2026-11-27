@@ -117,7 +117,8 @@ A repository is created with the template's `main`, and a file cannot choose ano
 
 ### Classic branch protection
 
-Repository-level classic protection is not adopted. The baseline is the organisation's rulesets, and extras already live are left alone.
+Classic branch protection remains managed in GitHub. To take over an existing repository ruleset for CI checks, supply its ID in a
+[`merge:` block](required-checks.md#take-over-an-existing-ruleset). Other rulesets keep their existing management.
 
 ### Repository secrets, hooks, keys
 

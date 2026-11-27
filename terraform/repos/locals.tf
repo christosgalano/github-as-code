@@ -38,8 +38,16 @@ locals {
     for key, b in module.config.environment_branches : key => local.live_deployment_policies[lower(key)] if contains(keys(local.live_deployment_policies), lower(key))
   }
 
+  # The repository rulesets a merge block takes over, by the id the provider's importer reads: <repository>:<ruleset id>.
+  import_ruleset_ids = { for key, m in module.config.repo_merge : key => "${m.repository}:${m.ruleset_id}" if m.ruleset_id != null }
+
   # The teams that review deployments, looked up once each for their id.
   reviewer_teams = toset(flatten([for _, e in module.config.repo_environments : e.reviewers]))
+
+  # The Apps a required check may name in `merge:`, by the GitHub App id that reports it. github-actions is GitHub's own App.
+  check_apps = {
+    github-actions = 15368
+  }
 
   property_defs  = module.config.property_defs
   property_types = { for name, d in local.property_defs : name => d.type }

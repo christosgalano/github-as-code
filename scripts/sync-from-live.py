@@ -8,7 +8,7 @@ Upsert: what GitHub knows is overwritten from GitHub; what only people know is k
   members      id, role, org_roles, teams from GitHub;                    email, type, company, ends kept
   teams        name, description, notifications, org_roles from GitHub
   repos        id, visibility, archived, description, access, users       team (the owner), exception, exception_ends, environments,
-               (direct grants), properties, actions from GitHub;          dependabot, settings kept
+               (direct grants), properties, actions from GitHub;          dependabot, merge, settings kept
   externals    id from GitHub (a file is created for each outside         company, reason, owner, review_due kept
                collaborator or invitee; with --prune deleted when no
                repository grants them)
@@ -50,7 +50,7 @@ KINDS = {
     "members": ("member", ["login", "id", "role", "org_roles", "email", "type", "company", "ends", "teams"]),
     "teams": ("team", ["slug", "name", "description", "notifications", "org_roles"]),
     "repos": ("repo", ["name", "id", "description", "team", "visibility", "archived", "exception", "exception_ends", "access", "users",
-                       "properties", "actions", "dependabot", "environments", "settings"]),
+                       "properties", "actions", "dependabot", "environments", "merge", "settings"]),
     "externals": ("external", ["login", "id", "company", "reason", "owner", "review_due"]),
     "org/properties": ("org-property", ["type", "required", "default", "allowed_values", "description", "editable_by"]),
     "org/rulesets": ("org-ruleset", ["name", "enforcement", "target", "branches", "branches_exclude", "repositories", "bypass",

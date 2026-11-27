@@ -20,10 +20,9 @@ A repository is no longer used. What archiving means, and why access goes first:
 
    Then the DNS records and cloud resources it deployed to (the deploy workflow names them, or its secrets do). A target that still
    answers means it is in use: stop and ask the owner team.
-3. **A first pull request removes the access that is not a team grant**: the `users:` lines in the repository's file, the `dependabot:`
-   lines (an archived repository takes none: `archived-repository-has-no-dependabot`), and the matching entries in
-   `policy/data/ignores.yaml`. Its change record names the owner team's confirmation and what step 2 found. Merge and approve the
-   `repos` apply ([review and approve](review-and-approve.md)).
+3. **A first pull request prepares the repository for archive.** Remove `users:`, `dependabot:`, any `merge:` block and the matching
+   entries in `policy/data/ignores.yaml`. Record the owner team's confirmation and the findings from step 2. Merge and approve the
+   `repos` apply before archiving ([review and approve](review-and-approve.md)).
 4. **A second pull request sets `archived: true`** and changes nothing else (`archive-only`; the repos plan gate refuses an archiving
    plan that does more). Merge and approve. The repository is read-only in GitHub, and its file stays.
 5. **Remove what served it**, each in its own repository: deploy credentials, DNS records, cloud resources, webhooks and App

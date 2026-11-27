@@ -247,3 +247,55 @@ import {
   to = github_repository_environment_deployment_policy.this[each.key]
   id = each.value
 }
+
+# What must pass before a change merges, beyond the organisation's rulesets: the status checks of the repository's own CI, from its
+# file's `merge:`. One repository ruleset per file. It can only add: GitHub applies every org and repository ruleset to a branch and
+# the strictest wins, so nothing here loosens the baseline. Owners bypass on a pull request only, to merge a fix when the CI itself
+# is broken; no team is given a bypass. A check names the App that must report it, so a status of the same name from any
+# other source does not pass.
+resource "github_repository_ruleset" "merge" {
+  for_each = module.config.repo_merge
+
+  name        = "${each.value.repository}: required checks"
+  repository  = github_repository.this[each.key].name
+  target      = "branch"
+  enforcement = "active"
+
+  conditions {
+    ref_name {
+      include = each.value.branches
+      exclude = []
+    }
+  }
+
+  bypass_actors {
+    actor_type  = "OrganizationAdmin"
+    bypass_mode = "pull_request"
+  }
+
+  rules {
+    required_status_checks {
+      strict_required_status_checks_policy = each.value.up_to_date
+      do_not_enforce_on_create             = true
+
+      dynamic "required_check" {
+        for_each = each.value.checks
+
+        content {
+          context        = required_check.value.context
+          integration_id = lookup(local.check_apps, required_check.value.app, null)
+        }
+      }
+    }
+  }
+}
+
+# A ruleset a team already made is taken over with `merge.ruleset_id`: the plan shows its import and every change to it (name, rules,
+# bypass), never a second ruleset beside it. The id is <repository>:<ruleset id>, as the provider's importer reads it. An import block
+# for an object already in state does nothing.
+import {
+  for_each = local.import_ruleset_ids
+
+  to = github_repository_ruleset.merge[each.key]
+  id = each.value
+}

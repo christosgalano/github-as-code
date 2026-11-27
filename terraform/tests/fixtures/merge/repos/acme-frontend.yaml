@@ -1,0 +1,19 @@
+name: acme-frontend
+id: 2001
+team: acme-web-developers
+visibility: private
+access:
+  acme-web-developers: push
+  acme-web-leads: maintain
+  acme-web-qa: pull
+users:
+  example-vendor-1: push
+properties:
+  secret_scanning: true
+actions: true
+merge:
+  required_checks:
+    - context: Build
+      app: github-actions
+    - context: Unit tests
+      app: github-actions

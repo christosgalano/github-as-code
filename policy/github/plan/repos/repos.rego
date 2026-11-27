@@ -18,6 +18,7 @@ types_of_one_repository := {
 	"github_repository_dependabot_security_updates",
 	"github_repository_environment",
 	"github_repository_environment_deployment_policy",
+	"github_repository_ruleset",
 }
 
 # The resources the provider replaces when the repository's name changes to one that does not resolve to the same id at plan time.
@@ -205,4 +206,84 @@ deny contains msg if {
 	not "delete" in c.rc.change.actions
 	c.repo in imported_repos
 	msg := sprintf("plan: repository %q is imported but its grants are created; import them too, so the plan shows what changes", [c.repo])
+}
+
+# METADATA
+# title: A ruleset taken over keeps what it gave, or the organisation gives it.
+# description: |
+#  A merge block with ruleset_id imports a ruleset a team made and reduces it to required checks. Every other rule it had (a pull
+#  request, no deletion, no force push) disappears from it. That is meant only where an organisation ruleset already gives the same
+#  rule on the same branches: check the repository's effective rules before approving (docs/operations/required-checks.md).
+warn contains msg if {
+	some c in takeovers
+	dropped := [name |
+		some name, value in object.get(c.rc.change.before, "rules", [{}])[0]
+		rule_is_set(value)
+		not rule_is_set(object.get(object.get(c.rc.change.after, "rules", [{}])[0], name, null))
+	]
+	count(dropped) > 0
+	msg := sprintf(
+		"plan: %s takes over a ruleset and drops %s from it; the organisation's rulesets must already give them there",
+		[c.rc.address, concat(", ", sort(dropped))],
+	)
+}
+
+# METADATA
+# title: A ruleset taken over requires no less.
+# description: |
+#  The import reduces the ruleset to the merge block. A required context the block does not list, strict mode turned off, or a branch
+#  pattern the block does not keep is a narrower rule. The pattern may be the same branch under another name (refs/heads/main and
+#  ~DEFAULT_BRANCH), so it warns and the reviewer checks.
+warn contains msg if {
+	some c in takeovers
+	some context in (required_contexts(c.rc.change.before) - required_contexts(c.rc.change.after))
+	msg := sprintf("plan: %s takes over a ruleset and no longer requires %q", [c.rc.address, context])
+}
+
+warn contains msg if {
+	some c in takeovers
+	strict(c.rc.change.before) == true
+	strict(c.rc.change.after) != true
+	msg := sprintf("plan: %s takes over a ruleset and no longer requires branches to be up to date", [c.rc.address])
+}
+
+warn contains msg if {
+	some c in takeovers
+	some pattern in (ref_patterns(c.rc.change.before, "include") - ref_patterns(c.rc.change.after, "include"))
+	msg := sprintf("plan: %s takes over a ruleset and no longer names branch %q; check it is the same branch, or the rule is lost there", [c.rc.address, pattern])
+}
+
+# METADATA
+# title: A ruleset taken over shows who loses its bypass.
+# description: |
+#  GitHub returns a ruleset's bypass actors only to a caller that can edit it, so the read-only App's plan does not show the bypass
+#  the apply replaces. Read it live with an Owner's account before approving (docs/operations/required-checks.md).
+warn contains msg if {
+	some c in takeovers
+	msg := sprintf("plan: %s takes over a ruleset whose bypass list this plan cannot read; compare it live before approving", [c.rc.address])
+}
+
+takeovers contains c if {
+	some c in changes
+	c.rc.type == "github_repository_ruleset"
+	object.get(c.rc.change, "importing", null) != null
+}
+
+required_contexts(state) := {check.context |
+	some checks in object.get(object.get(state, "rules", [{}])[0], "required_status_checks", [])
+	some check in object.get(checks, "required_check", [])
+}
+
+strict(state) := object.get(object.get(object.get(state, "rules", [{}])[0], "required_status_checks", [{}])[0], "strict_required_status_checks_policy", false)
+
+ref_patterns(state, kind) := {pattern |
+	some ref in object.get(object.get(state, "conditions", [{}])[0], "ref_name", [])
+	some pattern in object.get(ref, kind, [])
+}
+
+rule_is_set(true)
+
+rule_is_set(value) if {
+	is_array(value)
+	count(value) > 0
 }

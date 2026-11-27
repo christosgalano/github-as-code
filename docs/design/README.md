@@ -34,6 +34,7 @@ flowchart LR
 | Folder | Page | Says |
 | --- | --- | --- |
 | | [Roots](roots.md) | The three Terraform roots, what each owns, and how they depend on each other |
+| | [Ruleset scope](rulesets.md) | Organisation, group and repository rules, and required CI checks |
 | | [Pipeline](pipeline.md) | Plan on the pull request, saved plans, the approvals and the order of the applies |
 | `permissions-model/` | [Permissions model](permissions-model/README.md) | The rules: baseline, Owners, members, teams, repository access, externals, dates, offboarding, Apps and tokens |
 | `lifecycles/` | [User](lifecycles/user.md) | A member from the request to the day they leave, and what Terraform and GitHub do at each step |

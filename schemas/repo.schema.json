@@ -134,6 +134,60 @@
         }
       }
     },
+    "merge": {
+      "type": "object",
+      "description": "What must pass before a change merges into this repository, beyond the organisation's rulesets: the status checks only this repository's CI reports. terraform/repos writes it as one repository ruleset, '<repository>: required checks', with Owners bypassing on a pull request only. It can only add to the organisation's rules: GitHub applies every ruleset and the strictest wins. Absent, the repository has no ruleset from this file.",
+      "additionalProperties": false,
+      "required": [
+        "required_checks"
+      ],
+      "properties": {
+        "required_checks": {
+          "type": "array",
+          "description": "The checks that must pass, by the context name the check reports (a GitHub Actions job's name, or '<workflow job> / <called job>' for a reusable workflow). Every one must come from a job that reports on every pull request: a check that never reports blocks every merge.",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "context",
+              "app"
+            ],
+            "properties": {
+              "context": {
+                "type": "string",
+                "minLength": 1
+              },
+              "app": {
+                "enum": [
+                  "github-actions"
+                ],
+                "description": "The App that must report the check. Without it a check of the same name from any source would pass."
+              }
+            }
+          }
+        },
+        "up_to_date": {
+          "type": "boolean",
+          "description": "The branch must be up to date with its base before it merges (strict). Absent means false."
+        },
+        "branches": {
+          "type": "array",
+          "description": "The branches the checks apply to, as ruleset patterns (~DEFAULT_BRANCH, ~ALL, refs/heads/<pattern>). Absent means [~DEFAULT_BRANCH].",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^(~DEFAULT_BRANCH|~ALL|refs/heads/.+)$"
+          }
+        },
+        "ruleset_id": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "An existing repository ruleset this block takes over, by its GitHub id: the plan imports it and then changes it to match the block (its name, rules and bypass). Only for adopting a ruleset a team made in GitHub; remove the field once the apply that adopted it ran."
+        }
+      }
+    },
     "actions": {
       "type": "boolean",
       "description": "May run GitHub Actions, when the organisation enables them on selected repositories (org/actions.yaml)."

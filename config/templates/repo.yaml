@@ -7,7 +7,7 @@ name: <product>-<workload>
 description: <what the repository is for>
 team: <owner-team-slug>          # the owner team; it must also be in access
 visibility: private              # private or internal; public needs an exception with a reason
-# archived: true                 # archive in its own pull request that changes nothing else; remove dependabot first
+# archived: true                 # archive in its own pull request that changes nothing else; remove dependabot and merge first
 access:                          # team slug: pull, triage, push, maintain, admin, or a role in config/org/repository-roles/
   <owner-team-slug>: push        # a role from config/org/repository-roles/ instead when the team needs more than push
   # Ideas, if the organisation wants them on every repository:
@@ -37,3 +37,12 @@ dependabot:                      # remove a line and the feature goes off at the
 #   prod:
 #     reviewers: [<approver-team-slug>]
 #     branches: [main]
+
+# Repository-specific checks. Put shared checks in organisation rulesets. See docs/operations/required-checks.md.
+# merge:
+#   required_checks:
+#     - context: Build
+#       app: github-actions
+#   up_to_date: false
+#   branches: [~DEFAULT_BRANCH]
+#   ruleset_id: 123456   # Only when taking over an existing ruleset.
