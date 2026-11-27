@@ -212,3 +212,11 @@ tokens.
 
 The roots are logical: every job that can reach the elevated App's key holds all of its capability, and narrowing a token does not narrow the
 key ([Apps](../design/permissions-model/apps-and-tokens.md#what-keeps-it-in-check)). Pull request jobs never see it.
+
+### Property default
+
+The pinned GitHub provider can return an empty default after reading a `true_false` organisation property. The org root sets
+defaults on creation and ignores default changes on existing properties to avoid recurring drift. To change a default or update a
+required property whose state shows an empty default, temporarily remove `ignore_changes = [default_value]` from the resource.
+Review the plan for every property it affects and restore the workaround in a follow-up. The org plan gate refuses an update to a
+required property with an empty default. [Provider issue #3580](https://github.com/integrations/terraform-provider-github/issues/3580).

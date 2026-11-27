@@ -79,3 +79,23 @@ deny contains msg if {
 	writes_base != "none"
 	msg := sprintf("plan: the organisation's base permission would become %q; it stays none, and access is granted to teams or people", [writes_base])
 }
+
+# METADATA
+# title: A required property is not updated with an empty default.
+# description: |
+#  terraform/org ignores a custom property's default_value: provider 6.13.0 reads a true_false default back empty
+#  (integrations/terraform-provider-github#3580), so every plan would set it again. An update of the property then sends the
+#  empty default the state holds, which GitHub refuses, or clears, for a required property. To change an existing property, lift
+#  that ignore_changes in the same pull request (docs/operations/known-limitations.md#property-default).
+deny contains msg if {
+	some rc in managed
+	rc.type == "github_organization_custom_properties"
+	"update" in rc.change.actions
+	after := object.get(rc.change, "after", {})
+	after.required == true
+	object.get(after, "default_value", "") in {"", null}
+	msg := sprintf(
+		"plan: %s would be updated with an empty default_value, which a required property cannot have; %s",
+		[rc.address, "lift ignore_changes = [default_value] in terraform/org/main.tf in this pull request (known-limitations, property default)"],
+	)
+}

@@ -77,3 +77,21 @@ test_widening_the_base_permission_is_refused if {
 test_a_settings_change_that_keeps_none_passes if {
 	count(plan.deny) == 0 with input as {"resource_changes": [setting({"default_repository_permission": "none", "billing_email": "x"})]}
 }
+
+property(actions, after) := object.union(change("github_organization_custom_properties", "secret_scanning", actions), {"change": {"actions": actions, "before": {}, "after": after}})
+
+test_a_required_property_updated_with_an_empty_default_is_refused if {
+	every after in [
+		{"required": true, "default_value": ""},
+		{"required": true, "default_value": null},
+		{"required": true},
+	] {
+		count(plan.deny) == 1 with input as {"resource_changes": [property(["update"], after)]}
+	}
+}
+
+test_a_property_update_with_its_default_passes if {
+	count(plan.deny) == 0 with input as {"resource_changes": [property(["update"], {"required": true, "default_value": "false"})]}
+	count(plan.deny) == 0 with input as {"resource_changes": [property(["update"], {"required": false, "default_value": ""})]}
+	count(plan.deny) == 0 with input as {"resource_changes": [property(["create"], {"required": true, "default_value": "false"})]}
+}

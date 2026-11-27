@@ -25,7 +25,9 @@ applying over an existing ruleset replaces them ([adopt the organisation](../../
 falls back to the provider's default rather than to what GitHub has: the schema requires `billing_email`, the default permission and every
 on/off setting. The settings, the custom properties and the Actions policy have `prevent_destroy`: deleting their file would reset the
 organisation to GitHub's defaults, or delete a property and every repository's value of it. To stop managing one, remove it from state
-with a `removed` block (`lifecycle { destroy = false }`) in the same pull request.
+with a `removed` block (`lifecycle { destroy = false }`) in the same pull request. Property defaults are set at creation and ignore
+later changes because of a provider read issue. See [property default](../../docs/operations/known-limitations.md#property-default)
+when updating one.
 
 ## Order with the other roots
 

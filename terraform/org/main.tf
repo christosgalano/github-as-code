@@ -12,6 +12,9 @@ resource "github_organization_custom_properties" "this" {
   # Deleting the file must not reset the organisation: stopping management is a removed block with destroy = false.
   lifecycle {
     prevent_destroy = true
+    # The provider drops true_false defaults when reading them back (integrations/terraform-provider-github#3580).
+    # Set defaults at creation. See known-limitations.md for changing one or updating a required property.
+    ignore_changes = [default_value]
   }
 }
 
