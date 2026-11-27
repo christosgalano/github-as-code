@@ -28,8 +28,42 @@ env:
   CHECK_JSONSCHEMA_VERSION: 0.39.0
 
 jobs:
+  scope:
+    name: select tests
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    outputs:
+      tf: ${{ steps.paths.outputs.tf }}
+      scan: ${{ steps.paths.outputs.scan }}
+      actions: ${{ steps.paths.outputs.actions }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Find changed test inputs
+        id: paths
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ -z "${BASE_SHA//0/}" ]] || ! git cat-file -e "$BASE_SHA^{commit}"; then
+            printf 'tf=true\nscan=true\nactions=true\n' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          files="$(git diff --no-renames --name-only "$BASE_SHA" HEAD)"
+          changed() { if grep -qE "$1" <<<"$files"; then echo true; else echo false; fi; }
+          {
+            echo "tf=$(changed '^(terraform/|config/org/|[.]terraform-version$|[.]tflint[.]hcl$|[.]github/)')"
+            echo "scan=$(changed '^(terraform/|[.]github/|trivy[.]yaml$)')"
+            echo "actions=$(changed '^([.]github/|tests/actions/|[.]terraform-version$)')"
+          } >> "$GITHUB_OUTPUT"
+
   terraform:
     name: terraform
+    needs: scope
+    if: needs.scope.outputs.tf == 'true'
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
@@ -52,6 +86,8 @@ jobs:
 
   trivy:
     name: trivy
+    needs: scope
+    if: needs.scope.outputs.scan == 'true'
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     steps:
@@ -108,6 +144,9 @@ jobs:
       - name: Check the examples
         run: scripts/check-examples.sh
 
+      - name: Check the Terraform fixtures against the proposed policy
+        run: scripts/check-fixtures.sh
+
       # What the pull request does to config/ and to the known debt, judged against the base branch's files. It comes before the
       # base branch's policy replaces policy/, so the head's policy data is the pull request's own.
       - name: Change checks, against the base branch
@@ -128,9 +167,6 @@ jobs:
 
       - name: Check config/ against the policy
         run: scripts/check-config.sh
-
-      - name: Check the Terraform fixtures against the policy
-        run: scripts/check-fixtures.sh
 
   files:
     name: files
@@ -180,6 +216,8 @@ jobs:
 
   actions:
     name: actions
+    needs: scope
+    if: needs.scope.outputs.actions == 'true'
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
@@ -206,7 +244,7 @@ jobs:
   checks:
     name: checks
     if: always()
-    needs: [terraform, trivy, policy, files, actions]
+    needs: [scope, terraform, trivy, policy, files, actions]
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     steps:
@@ -221,8 +259,9 @@ jobs:
         with:
           allow-skipped: 'false'
           results: |
-            terraform=${{ needs.terraform.result }}
-            trivy=${{ needs.trivy.result }}
+            scope=${{ needs.scope.result }}
+            terraform=${{ needs.scope.outputs.tf == 'false' && needs.terraform.result == 'skipped' && 'success' || needs.terraform.result }}
+            trivy=${{ needs.scope.outputs.scan == 'false' && needs.trivy.result == 'skipped' && 'success' || needs.trivy.result }}
             policy=${{ needs.policy.result }}
             files=${{ needs.files.result }}
-            actions=${{ needs.actions.result }}
+            actions=${{ needs.scope.outputs.actions == 'false' && needs.actions.result == 'skipped' && 'success' || needs.actions.result }}
