@@ -1,8 +1,7 @@
 # Review and approve a change
 
-A change is read twice: on the pull request (files and plan), and after the merge (the approval that lets the apply run). Both are
-platform team work. Team members, repository collaborators and environments are authoritative, so an apply also removes whatever the
-files do not list: every `-` and `~` line changes someone's access.
+The platform team reviews the files and preview on the pull request. In reviewed mode, the team also reviews the saved plan
+after the merge. Team member, collaborator and environment lists are authoritative. Read every removal or update in the plan.
 
 ## On the pull request
 
@@ -34,6 +33,9 @@ files do not list: every `-` and `~` line changes someone's access.
 4. **Approve the pull request** only when the record, the files and the plan agree.
 
 ## After the merge
+
+In on-merge mode, follow the run in Actions. The pipeline applies the saved plans as the jobs pass their policy gates and any
+configured environment rules. The steps below describe reviewed mode. [Deployment modes](pipeline.md#deployment-modes).
 
 Each root with something to do waits in its environment, in the order `identity`, `repos`, `org`. Open the run in the Actions tab and
 choose **Review deployments**. The plan you approve is the saved plan of that commit, and the apply consumes exactly it, so read it

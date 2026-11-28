@@ -8,6 +8,8 @@ do: [Apps, tokens and deploy keys](permissions-model/apps-and-tokens.md). How to
 
 ## One run
 
+The diagram shows the default reviewed mode. [Deployment modes](../operations/pipeline.md#deployment-modes).
+
 ```mermaid
 flowchart LR
   PR["Pull request<br/>checks, change checks,<br/>read-only plan"] --> M["Merge to main"]
@@ -20,7 +22,8 @@ flowchart LR
 - A push to `main` selects each root against the latest main commit where that root finished a clean plan or applied successfully.
   Without a usable baseline, the root plans. A change to `identity` also plans `repos`. Each selected root waits for prior roots to
   finish, including their applies. A clean plan means there is no apply to approve.
-- `org` plans only on `main`. Listing its rulesets needs organisation administration write, so the plan itself waits for approval.
+- `org` plans only on `main`. Listing its rulesets needs organisation administration write. In reviewed mode the plan itself
+  waits for approval.
 - To reconcile a change that started outside the files, such as a member accepting an invitation, dispatch a standard run on
   `main`. It refreshes `identity` and `repos` and selects `org` against its last successful baseline. A standard run on another branch
   produces a preview. Select the drift input to make a read-only run on any branch, including `main`.
@@ -41,8 +44,9 @@ Each root has its own state key (`identity.tfstate`, `repos.tfstate`, `org.tfsta
 | `org-plan` | plans `org` with the elevated App | `main` | the platform team |
 | `org-apply` | applies the plan `org-plan` saved | `main` | the platform team |
 
-The approver is not the author of the run, and an administrator cannot bypass it. The approver reads the plan of that commit; for the
-reading itself see [review and approve](../operations/review-and-approve.md).
+In reviewed mode, the workflow checks for required reviewers and **Prevent self-review** before planning a deployment and
+again before each privileged job signs in. During setup, turn off administrator bypass in the four privileged environments.
+The reviewer reads the saved plan for that commit. [Review and approve](../operations/review-and-approve.md).
 
 Each environment holds its own cloud identity and its own App credentials under the same names, so what a job can reach comes from
 the environment it runs in, not from the workflow file

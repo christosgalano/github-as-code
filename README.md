@@ -9,6 +9,10 @@ needed to run it in your own organisation with AWS or Azure.
 - **Contribute upstream.** Open a pull request from a fork with a fix, feature or documentation update.
   The checks work with sample data and no organisation credentials. See [contributing](CONTRIBUTING.md).
 
+Private deployments need GitHub Enterprise for required environment reviewers. On GitHub Team, set
+`TF_APPLY_MODE=on-merge` explicitly if you want the approved pull request to be the approval for applying.
+[Deployment modes](docs/operations/pipeline.md#deployment-modes).
+
 ## How it works
 
 - **One file per thing, named after it.** A person lists their teams; a repository lists every grant on it, teams and people; an
@@ -21,14 +25,14 @@ needed to run it in your own organisation with AWS or Azure.
   is an exception with an owner, a reason and a review date.
 - **A new repository is one file.** Merging it creates the repository with its settings, access, environments and the
   organisation's rulesets from the first minute. What goes in it (code, CODEOWNERS, workflows) is the owner team's first pull request.
-- **Plan on the pull request, apply a saved plan behind an approval.** Nothing changes the organisation except the pipeline,
-  and the pipeline applies only the exact plan that a person approved.
+- **Preview on the pull request, apply a saved plan.** The pipeline plans again on `main` after the merge. In the default
+  mode, a reviewer approves that saved plan before its apply.
 
 ## How a change flows
 
 A pull request edits `config/`. The `checks` job validates it. In a configured private copy, pull requests from branches
 in that repository preview affected `identity` and `repos` roots with a read-only GitHub App. After merge, affected roots
-run in order. Each apply uses the saved plan after its approval. Review every removal or permission change because these
+run in order. Each apply uses its saved plan. Review every removal or permission change because these
 files are authoritative for team membership and repository collaborators. [Pipeline design](docs/design/pipeline.md).
 
 ## Change your organisation
@@ -84,7 +88,7 @@ it and fails on anything new, and those lists only shrink.
 | Workflow | Runs | Needs |
 | --- | --- | --- |
 | [`checks.yml`](.github/workflows/checks.yml) | Validates every pull request, including forks, and pushes to `main` | GitHub Actions |
-| [`terraform.yml`](.github/workflows/terraform.yml) | Previews affected roots and applies approved plans on `main` | [State, cloud identities and two GitHub Apps](docs/operations/pipeline.md) |
+| [`terraform.yml`](.github/workflows/terraform.yml) | Previews affected roots and applies saved plans on `main` | [State, cloud identities and two GitHub Apps](docs/operations/pipeline.md) |
 | [`daily-check.yml`](.github/workflows/daily-check.yml) | Reports policy, review dates and optional [live drift](docs/operations/daily-check.md) | GitHub Actions |
 
 The state lives in a store the organisation already has: an S3 bucket (AWS) or an Azure Storage blob container. Both are

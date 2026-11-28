@@ -8,6 +8,7 @@ script is linked where there is one.
 | `existing-envs.sh` | Read-only; needs `conftest`, which decodes the repository files. Prints, as a JSON list, the environments the repository files declare that already exist on GitHub (`"<repo>/<env>"`), for the repos plan's `live_environments`; with `--policies`, a JSON object from `"<repo>/<env>/<pattern>"` to the provider's import id `<repo>:<env>:<policy id>` for the declared branch policies that exist live, for `live_deployment_policies`; any read error exits 2 and prints nothing |
 | `active-members.sh` | Read-only. Prints, as a JSON list on one line, the logins of the organisation's active members, lowercased and sorted (`GET orgs/<org>/members`; a pending invitee is not in it), for the identity plan's `active_members`; any read error, or an empty list, exits 2 and prints nothing |
 | `changed-roots.sh` | Selects roots against the pull request base or each root's last successful main commit |
+| `check-apply-mode.sh` | Reads required reviewer settings before a deployment and before each privileged job signs in |
 | `synced-commit.sh` | Finds the latest main deployment that successfully planned or applied a root |
 | `effective-rules.sh` and `rules-diff.py` | Snapshot active ruleset rules on default branches and compare snapshots |
 | `latest-artifact.sh` and `drift-report.sh` | Read an earlier run's artifact and report drift from plans and rule snapshots |

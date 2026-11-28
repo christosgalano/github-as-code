@@ -51,6 +51,7 @@ env:
   BACKEND: ${{ vars.TF_BACKEND }}
   CLOUD: ${{ vars.TF_BACKEND == 's3' && 'aws' || vars.TF_BACKEND == 'azurerm' && 'azure' || 'none' }}
   ORGANIZATION: ${{ vars.GH_ORGANIZATION }}
+  TF_APPLY_MODE: ${{ vars.TF_APPLY_MODE }}
   TF_VAR_organization: ${{ vars.GH_ORGANIZATION }}
   # Where the state lives: one store for every root, so repository variables (docs/operations/pipeline.md).
   TF_STATE_PREFIX: ${{ vars.TF_STATE_PREFIX }}
@@ -104,6 +105,14 @@ jobs:
       - name: Check configuration before planning
         if: steps.roots.outputs.identity == 'true' || steps.roots.outputs.repos == 'true' || steps.roots.outputs.org == 'true'
         run: scripts/check-config.sh
+
+      - name: Check deployment approval mode
+        if: >-
+          env.ON_MAIN == 'true' &&
+          (steps.roots.outputs.identity == 'true' || steps.roots.outputs.repos == 'true' || steps.roots.outputs.org == 'true')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/check-apply-mode.sh "$GITHUB_REPOSITORY"
 
   # identity: members, Owners, teams and team members, organisation roles. Pull requests and main, with the read-only token; on
   # main the plan is saved for the apply.
@@ -213,6 +222,11 @@ jobs:
       # Before any credential or init: no provider but integrations/github.
       - name: Only the GitHub provider
         run: scripts/check-providers.sh terraform/identity
+
+      - name: Recheck deployment approval mode
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/check-apply-mode.sh "$GITHUB_REPOSITORY" identity-apply
 
       - name: Sign in to the cloud (OIDC)
         uses: ./.github/actions/cloud-login
@@ -383,6 +397,11 @@ jobs:
       - name: Only the GitHub provider
         run: scripts/check-providers.sh terraform/repos
 
+      - name: Recheck deployment approval mode
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/check-apply-mode.sh "$GITHUB_REPOSITORY" repos-apply
+
       - name: Sign in to the cloud (OIDC)
         uses: ./.github/actions/cloud-login
         with:
@@ -459,6 +478,7 @@ jobs:
     timeout-minutes: 30
     environment: org-plan
     permissions:
+      actions: read
       contents: read
       id-token: write
     outputs:
@@ -472,6 +492,11 @@ jobs:
       # Before any credential or init: no provider but integrations/github.
       - name: Only the GitHub provider
         run: scripts/check-providers.sh terraform/org
+
+      - name: Recheck deployment approval mode
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/check-apply-mode.sh "$GITHUB_REPOSITORY" org-plan
 
       - name: Sign in to the cloud (OIDC)
         uses: ./.github/actions/cloud-login
@@ -544,6 +569,11 @@ jobs:
       # Before any credential or init: no provider but integrations/github.
       - name: Only the GitHub provider
         run: scripts/check-providers.sh terraform/org
+
+      - name: Recheck deployment approval mode
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/check-apply-mode.sh "$GITHUB_REPOSITORY" org-apply
 
       - name: Sign in to the cloud (OIDC)
         uses: ./.github/actions/cloud-login

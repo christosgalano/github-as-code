@@ -12,7 +12,7 @@ flowchart LR
   subgraph GH["GitHub: this repository"]
     PR["pull request"] --> P["environments identity-plan, repos-plan<br/>read-only App, no reviewers"]
     MAIN["push to main"] --> P
-    MAIN --> A["environments identity-apply, repos-apply<br/>org-plan, org-apply<br/>main only, platform team approves"]
+    MAIN --> A["environments identity-apply, repos-apply<br/>org-plan, org-apply<br/>main only, reviewed by default"]
   end
   subgraph STORE["state store: S3 bucket or Azure blob container"]
     S[("&lt;prefix&gt;/identity.tfstate<br/>repos.tfstate, org.tfstate")]
@@ -37,9 +37,9 @@ flowchart LR
 | `plan (org)`, `main` only, when organisation files changed | `org-plan` | apply (it saves the plan under `plans/`) | elevated App: organisation administration and custom roles write, organisation custom properties admin, actions and members read |
 | `apply (org)` | `org-apply` | apply | the same token as `plan (org)` |
 
-The roots run in the order `identity`, `repos`, `org`, each planned, then applied. The `org` plan is not read-only (GitHub has no
-read level for organisation rulesets), so it waits for the `org-plan` approval and runs on `main` only, and only when a file that
-can change it changed since the last `org` apply or plan the pipeline recorded
+The roots run in the order `identity`, `repos`, `org`. The `org` plan uses organisation administration write to read rulesets.
+In reviewed mode it waits for approval in `org-plan`. It runs on `main` when a file that affects it has changed since its
+last successful plan or apply
 (`scripts/changed-roots.sh` and `scripts/synced-commit.sh`). The same variable names are set in every environment, so a job's rights come from the
 environment it runs in, not from the workflow file. Everything the two plan environments hold is reachable by anyone who can
 push a branch here (a pull request can change the workflow), so they hold read-only identities only. The other four deploy from
@@ -50,10 +50,8 @@ push a branch here (a pull request can change the workflow), so they hold read-o
 You need:
 
 - **An organisation Owner** for the GitHub Apps, and an admin of this repository for its settings.
-- **A GitHub plan that has the controls this relies on.** On a private or internal repository, required reviewers on an
-  environment need GitHub Enterprise; on Free, Pro or Team they work only on a public repository. Organisation rulesets need
-  GitHub Team or Enterprise. Without required reviewers the apply environments have no approval of their own: the review of
-  the pull request is the only one, and a merge applies.
+- **GitHub Team or Enterprise** for organisation rulesets. Private or internal repositories need Enterprise for required
+  environment reviewers. Choose a [deployment mode](#deployment-modes) before enabling the pipeline.
 - **Someone who can create the state store and the cloud identities** in AWS or Azure.
 
 ### 1. The state store
@@ -186,7 +184,7 @@ get only the old ones.
 An environment is a named set of secrets and variables that a job receives only when the environment's rules allow it: from
 which branch, and after whose approval. In this repository's **Settings**, **Environments**, **New environment**, create:
 
-| Environment | Used by | Deployment branches | Reviewers |
+| Environment | Used by | Deployment branches | Reviewers in reviewed mode |
 | --- | --- | --- | --- |
 | `identity-plan` | the plan of `identity` | all | none |
 | `repos-plan` | the plan of `repos` | all | none |
@@ -195,9 +193,10 @@ which branch, and after whose approval. In this repository's **Settings**, **Env
 | `org-plan` | the plan of `org` | `main` only | the platform team |
 | `org-apply` | the apply of `org` | `main` only | the platform team |
 
-"`main` only" is **Deployment branches and tags**, **Selected branches and tags**, add the rule `main` (type Branch). The
-reviewers are **Required reviewers**, the platform team, with **Prevent self-review** ticked and **Allow administrators to
-bypass** off. An approval is asked once per environment, so a run that changes all three roots asks four times.
+For environments marked `main` only, choose **Deployment branches and tags**, **Selected branches and tags**, and add a rule
+for the `main` branch.
+In reviewed mode, select the platform team under **Required reviewers**, enable **Prevent self-review**, and turn off
+**Allow administrators to bypass**. A run that changes all three roots asks for four approvals.
 
 In each environment, under **Environment secrets** and **Environment variables**, set the same names, with the values of the
 identity that environment uses:
@@ -217,11 +216,23 @@ Then the repository variables, shared by every job, in **Settings**, **Secrets a
 | --- | --- |
 | `GH_ORGANIZATION` | the organisation's login |
 | `TF_BACKEND` | `s3` or `azurerm`; setting it, with `GH_ORGANIZATION`, turns the pipeline on |
+| `TF_APPLY_MODE` | `reviewed` by default. Set `on-merge` explicitly to use pull request review as the approval for applying. |
 | `TF_STATE_PREFIX` | (optional) a folder for the state files, for example `github-as-code` |
 | `TF_STATE_BUCKET`, `TF_STATE_REGION` | (S3) the bucket and its region |
 | `TF_STATE_STORAGE_ACCOUNT`, `TF_STATE_CONTAINER` | (Azure) the storage account and container |
 | `TF_STATE_RESOURCE_GROUP` | (Azure, optional) the storage account's resource group |
 | `RUNNER` | (optional) the runner label, for example one with a fixed egress IP the organisation's IP allow list admits; default `ubuntu-latest` |
+
+#### Deployment modes
+
+- **Reviewed.** Leave `TF_APPLY_MODE` unset or set it to `reviewed`. Before planning a deployment on `main`, the pipeline checks
+  that all four privileged environments have required reviewers and prevent self-review. Each privileged job checks its
+  environment again before signing in. A missing rule or an unreadable environment stops the run.
+- **On merge.** Set `TF_APPLY_MODE=on-merge` if you intend the merge to authorise the apply. Protect `main` before enabling
+  the pipeline. Require pull requests, review by code owners and the `checks` job. Keep the privileged environments restricted
+  to `main`. A standard manual run can also deploy the current `main`. GitHub still enforces the configured environment rules.
+
+Pull request previews and drift runs use the read-only App in either mode.
 
 ### 5. The rest of the repository
 
@@ -239,12 +250,14 @@ Then the repository variables, shared by every job, in **Settings**, **Secrets a
 After the adoption pull request is merged and applied, open a pull request that changes only a comment in a file under
 `config/` (a change elsewhere does not start the pipeline): `plan (identity)` and `plan (repos)` must say "No changes", and the
 organisation audit log must show only reads by the read-only App. Then merge a pull request that adds one team with one member
-and approve its apply.
+and verify the apply. In reviewed mode, confirm the job waits in **Review deployments** before approving it.
 
 ## Run it
 
-Nothing to do day to day: each change is a pull request ([operations](README.md)). The apply jobs wait on their environment for a
-reviewer who is not the author ([review and approve](review-and-approve.md)). An apply refuses to run when a newer run on `main`
+Each change starts with a pull request. In reviewed mode, an environment reviewer reads the saved plan before approving
+the apply. [Review and approve](review-and-approve.md).
+
+An apply refuses to run when a newer run on `main`
 has started (approve the newest one instead), and it applies only the plan its own run saved, made from the same commit,
 Terraform version and lock file. A run can also be started by hand on `main` (**Actions**, **Terraform**, **Run workflow**), for
 example to plan again after an expired approval. To see what the pipeline did, filter the organisation audit log by the Apps'

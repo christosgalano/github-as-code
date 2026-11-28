@@ -33,6 +33,23 @@ check "the workflow needs a supported backend and an organisation" '
 check "fork pull requests do not plan against the managed organisation" '
   .jobs.changes.if | contains("github.event.pull_request.head.repo.full_name == github.repository")'
 
+check "deployments check live reviewer settings before any plan" '
+  (.env.TF_APPLY_MODE | contains("vars.TF_APPLY_MODE")) and
+  (.jobs.changes.permissions.actions == "read") and
+  any(.jobs.changes.steps[]; (.run // "") | contains("scripts/check-apply-mode.sh")) and
+  all(.jobs.changes.steps[] | select((.run // "") | contains("scripts/check-apply-mode.sh")); .if | contains("env.ON_MAIN")) and
+  (.jobs["plan-identity"].needs == "changes") and
+  (.jobs["plan-repos"].needs | index("changes") != null) and
+  (.jobs["plan-org"].needs | index("changes") != null)'
+
+check "privileged jobs recheck their environment before cloud sign-in" '
+  [.jobs[] | select(.environment == "org-plan" or ((.environment // "") | endswith("-apply"))) |
+    .environment as $environment |
+    (.steps | map((.run // "") | contains("scripts/check-apply-mode.sh") and endswith(" " + $environment)) | index(true)) as $guard |
+    (.steps | map((.uses // "") | endswith("/cloud-login")) | index(true)) as $login |
+    .permissions.actions == "read" and $guard != null and $login != null and $guard < $login] |
+    length == 4 and all'
+
 # An apply job is one whose environment ends in -apply. In each, terraform-newest-run comes before the cloud sign-in.
 check "every apply job checks for a newer run before its cloud sign-in" '
   [.jobs[] | select((.environment // "") | endswith("-apply")) | .steps | map(.uses // "") |

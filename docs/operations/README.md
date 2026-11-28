@@ -43,8 +43,8 @@ organisation is set up this way: [`../design/`](../design/README.md).
 2. CI checks the files and the change, and plans `identity` and `repos` as an App that can only read. A change to `config/org/` shows
    the files and the policy result: `org` plans after the merge ([pipeline](../design/pipeline.md#one-run)).
 3. A reviewer reads the files, then the plan ([what to look for](review-and-approve.md#on-the-pull-request)).
-4. **Merge, then approve the apply.** Each root the change touches waits in its environment for a platform team approval, in the order
-   `identity`, `repos`, `org` ([review and approve](review-and-approve.md#after-the-merge)).
+4. **Merge and follow the run.** Affected roots run in the order `identity`, `repos`, `org`. In reviewed mode, approve each
+   saved plan in its environment. [Review and approve](review-and-approve.md#after-the-merge).
 
 Updating and removing are a person's edit. Automation only adds ([config](../../config/README.md#adding-and-changing)).
 

@@ -102,8 +102,10 @@ Follow [pipeline setup](docs/operations/pipeline.md), up to turning it on:
 - the two GitHub Apps: one read-only, used by the plans of `identity` and `repos` on pull requests, and an elevated one for the
   applies and the `org` plan (an Owner creates them);
 - the six environments, `identity-plan`, `repos-plan`, `identity-apply`, `repos-apply`, `org-plan` and `org-apply`: the plan
-  ones for pull requests, the others from `main` only, with the platform team as required reviewers;
-- the repository variables: `GH_ORGANIZATION` and the cloud ones, and `TF_BACKEND` last;
+  ones for pull requests and the others from `main` only;
+- the [deployment mode](docs/operations/pipeline.md#deployment-modes). The default requires environment reviewers. Choose
+  `TF_APPLY_MODE=on-merge` only if pull request review should authorise the apply;
+- the repository variables, with `TF_BACKEND` set last;
 - the branch ruleset of this repository, requiring `checks` (the `control_checks` of step 3).
   [Manage this protection in configuration after adoption](docs/operations/required-checks.md#protect-the-control-repository).
 
@@ -150,10 +152,8 @@ A new, empty organisation skips this step.
 - Push to the adoption pull request again so it plans (on a new organisation, open a pull request that changes
   `config/`). Every line of the `identity` and `repos` plans should read "will be imported" or be a change you meant; an
   adoption changes nothing in GitHub.
-- Merge it. Each root plans on `main` in turn, `identity`, `repos`, then `org`, and a platform team member approves each
-  `-apply` environment ([review and approve](docs/operations/review-and-approve.md)). `org` is not planned on a pull request: read
-  its plan in the run before approving `org-apply`. Then check the setup as the last step of
-  [pipeline setup](docs/operations/pipeline.md).
+- Merge it. The roots run on `main` in order, `identity`, `repos`, then `org`. In reviewed mode, approve `org-plan` before it
+  runs and review each saved plan before approving its apply. Finish the [pipeline verification](docs/operations/pipeline.md#6-prove-it).
 
 ## 8. Clean up
 

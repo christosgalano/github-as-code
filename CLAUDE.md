@@ -69,8 +69,9 @@ a local `terraform plan` lacks the state backend and the live inputs. After a ch
 - Never print, log, or commit a token, key, or secret. Do not open `.env*`, keys, or state files.
 - A `terraform plan` against the real organisation is read-only and only that: the token goes in the command's environment
   (`GITHUB_TOKEN="$(gh auth token)"`), never in a file. Compare a change with the pull request's CI plan, which has the live inputs.
-- Do not apply, destroy, import, or run state commands. The pipeline applies, and every change that adds, updates, or removes waits for
-  an approval on the root's `-apply` environment.
+- Do not apply, destroy, import, or run state commands. The pipeline applies changes. In reviewed mode, every write waits for
+  approval on the root's `-apply` environment.
+  See `docs/operations/pipeline.md#deployment-modes`.
 - A change to `policy/` or the Terraform needs a test: a Rego test next to the rule, a fixture and an entry in
   `terraform/tests/fixtures/expected.txt`, or a `terraform test` run.
 - Rego: a missing field is undefined, so `not f(input.x)` on a missing `x` is undefined, not true. Read it with
