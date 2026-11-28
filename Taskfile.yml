@@ -12,15 +12,13 @@ tasks:
   check:
     desc: Run every local check
     cmds:
-      - task: fmt
+      - pre-commit run --all-files
       - task: lint
       - task: test
       - task: examples
-      - task: entries
       - task: fixtures
       - task: scripts
       - task: terraform
-      - task: actions
       - task: action-tests
 
   fmt:
@@ -37,6 +35,7 @@ tasks:
     desc: Unit-test the policy
     cmds:
       - opa test policy
+      - conftest verify --policy policy
 
   examples:
     desc: Valid and legacy examples must pass the policy, invalid ones must each fail

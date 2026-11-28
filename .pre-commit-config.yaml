@@ -1,5 +1,4 @@
-# Runs on every commit that touches a matching file (pre-commit install), and on the pull request with
-# `pre-commit run --all-files`. One schema hook per kind of file: the path says which schema a file must match.
+# Install with `pre-commit install`. CI checks every file and evaluates config policy against the PR's base branch.
 repos:
   - repo: https://github.com/adrienverge/yamllint
     rev: cba56bcde1fdd01c1deb3f945e69764c291a6530  # frozen: v1.38.0
@@ -68,3 +67,25 @@ repos:
       - id: check-dependabot
         name: dependabot.yml shape
         # check-jsonschema's built-in schema for Dependabot v2
+
+  - repo: local
+    hooks:
+      - id: actionlint
+        name: GitHub Actions workflows
+        entry: actionlint
+        language: system
+        files: ^[.]github/(workflows/.*[.]ya?ml$|actionlint[.]ya?ml$|actions/[^/]+/action[.]ya?ml$)
+        pass_filenames: false
+      - id: rego-format
+        name: Rego format
+        entry: opa fmt --list --fail policy
+        language: system
+        files: ^policy/.*[.]rego$
+        pass_filenames: false
+      - id: config-policy
+        name: Configuration policy
+        entry: bash scripts/check-config.sh
+        language: system
+        # Deleting the last matching file can break references in other files.
+        always_run: true
+        pass_filenames: false

@@ -18,12 +18,13 @@ an organisation.
 ## Run the checks
 
 Install Task, Terraform (see `.terraform-version`), TFLint, OPA, Regal, Conftest, Python 3, `check-jsonschema`, `jq`,
-ShellCheck, Actionlint and pre-commit. The pinned CI versions are in [checks.yml](.github/workflows/checks.yml).
+ShellCheck, actionlint and pre-commit. CI pins its tools in
+[checks.yml](.github/workflows/checks.yml) and the [actionlint installer](.github/scripts/install-actionlint.sh).
 
 ```sh
+pre-commit install --install-hooks
 task check
-pre-commit run --all-files
 ```
 
-The Terraform suites use a mocked GitHub provider. The workflow action tests use stub cloud commands. See the
-[local checks runbook](docs/operations/checks.md#run-checks-locally) for individual checks.
+Run `pre-commit run --all-files` for the hooks alone. The full suite runs without an organisation, cloud account or deployment
+credentials. See the [local checks runbook](docs/operations/checks.md#run-checks-locally) for individual checks and the cases the mocks cover.

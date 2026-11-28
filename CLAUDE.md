@@ -42,8 +42,8 @@ README (`terraform/<root>/README.md`) only for what that root does.
 ## Commands
 
 ```sh
-pre-commit install                       # once: yamllint and the schema check run on every commit
-pre-commit run --all-files               # yamllint, and the shape (JSON Schema) of every config file
+pre-commit install --install-hooks       # once: enable and prepare the commit hooks
+pre-commit run --all-files               # YAML, JSON Schema, actionlint, Rego format and config policy
 scripts/check-config.sh                  # the policy over the real files in config/
 python3 scripts/check-change.py <base-config> config \
   --base-policy-data <base-policy-data> --head-policy-data policy/data   # the change checks against the base branch
@@ -57,7 +57,7 @@ python3 scripts/sync-from-live.py --check  # does config/ still match GitHub? re
 opa test policy                          # the policy tests
 regal lint policy                        # the Rego linter, with .regal/config.yaml
 terraform -chdir=terraform/<root> test   # the root's tests, against a mocked provider
-task check                               # all of the above, plus tflint and actionlint
+task check                               # the full local suite, without live credentials
 ```
 
 These are what CI runs ([local checks](docs/operations/checks.md#run-checks-locally)). The plan to review is the pull request's CI plan:

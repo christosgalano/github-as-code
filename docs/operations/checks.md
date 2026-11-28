@@ -11,11 +11,13 @@ the file, never the policy, and never add to `legacy.yaml` or `ignores.yaml` to 
 
 ## Run checks locally
 
-Run `pre-commit install` once to enable the commit hooks, and `task check` for everything below plus tflint and actionlint. The change
-checks need the pull request's base. The commands are what CI runs ([pipeline checks](../design/pipeline.md#what-runs)).
+Install the [tools for contributors](../../CONTRIBUTING.md#run-the-checks), run `pre-commit install --install-hooks` once per clone and
+use `task check` for the full local suite. The commit hooks check YAML, JSON Schema, workflows and Rego formatting. They run the policy
+over all of `config/` so a deletion can still surface a broken reference. CI evaluates the proposed config against the pull request's
+base policy and runs the change checks against the base config. [Pipeline checks](../design/pipeline.md#what-runs)
 
 ```sh
-pre-commit run --all-files                                # yamllint and the shape of every file
+pre-commit run --all-files                                # every hook, including actionlint and config policy
 scripts/check-config.sh                                   # the policy over config/
 git worktree add ../base origin/main                      # the base files
 python3 scripts/check-change.py ../base/config config \

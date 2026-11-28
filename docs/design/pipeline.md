@@ -82,7 +82,7 @@ exercise change. A manual run or unknown comparison base selects every job.
 
 | On a pull request | From |
 | --- | --- |
-| `pre-commit run --all-files`: yamllint and the shape of every file | `.pre-commit-config.yaml` |
+| `pre-commit run --all-files` checks YAML, JSON Schema, Rego formatting and workflows | `.pre-commit-config.yaml` |
 | The policy over every file and across files: `scripts/check-config.sh` | this repository |
 | The change checks: `scripts/check-change.py` compares the base branch's `config/` with the pull request's (skipped when the base branch has no `check-change.py`, which only the pull request that brought them in had) | `.github/scripts/change-checks.sh` |
 | The policy runs from the base branch's copy of `policy/`, so a pull request cannot loosen the rules it is judged by | `.github/scripts/base-policy.sh` |
@@ -92,7 +92,7 @@ exercise change. A manual run or unknown comparison base selects every job.
 | `terraform fmt`, `validate`, tflint and `terraform test`, per root | `terraform-lint-and-test` |
 | Trivy over `terraform/` (HIGH and CRITICAL fail) | `terraform-trivy` |
 | `tests/actions/run.sh`: the actions' scripts against real Terraform and stub `aws` and `az` commands, with no cloud account | `tests/actions/` |
-| shellcheck over the scripts, actionlint over the workflows | `.github/scripts/actionlint.sh` and the shell scripts |
+| ShellCheck over the scripts | `checks.yml` |
 | The plans of affected `identity` and `repos` roots as comments | `terraform-plan`, as the read-only App |
 | What a plan must know from GitHub: the active members for `identity` (`TF_VAR_active_members`), the live environments and their branch policies for `repos`; each script fails closed | `scripts/active-members.sh`, `scripts/existing-envs.sh` |
 

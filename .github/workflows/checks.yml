@@ -1,6 +1,6 @@
 # Static checks of every change: Terraform (fmt, validate, tflint, test) of the three roots, Trivy, the policy (OPA, regal,
-# conftest over config/, the change checks against the base branch), the shape of every file (pre-commit: yamllint and JSON
-# Schema), the scripts, the tests of the actions and the workflows themselves.
+# conftest over config/, the change checks against the base branch), pre-commit (YAML, JSON Schema, Rego format and actionlint),
+# the scripts and the tests of the actions.
 # Nothing here signs in to a cloud or to the organisation, so it runs on every pull request with a read-only token.
 # Require the `checks` job (the gate) in the branch ruleset: its name stays the same whatever runs behind it.
 name: checks
@@ -130,9 +130,6 @@ jobs:
       - name: Only the GitHub provider
         run: scripts/check-providers.sh
 
-      - name: Check the Rego format
-        run: opa fmt --list --fail policy
-
       - name: Lint the Rego
         run: regal lint --format github policy
 
@@ -192,13 +189,19 @@ jobs:
           path: ~/.cache/pre-commit
           key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
 
-      - name: Check every file (yamllint, JSON Schema)
-        run: pre-commit run --all-files --show-diff-on-failure --color always
-
       - name: Install OPA
         uses: open-policy-agent/setup-opa@b2b258e089860efaadaaf71bf6e3aecb4a3eeff1 # v2.4.0
         with:
           version: ${{ env.OPA_VERSION }}
+
+      - name: Install actionlint
+        run: .github/scripts/install-actionlint.sh
+
+      - name: Run pre-commit (YAML, JSON Schema, Rego format and actionlint)
+        env:
+          # The policy job checks config with the base branch's policy on pull requests.
+          SKIP: config-policy
+        run: pre-commit run --all-files --show-diff-on-failure --color always
 
       - name: Install conftest
         env:
@@ -210,9 +213,6 @@ jobs:
 
       - name: Lint the shell scripts (ShellCheck)
         run: shellcheck -x -S warning scripts/*.sh scripts/tests/*.sh .github/actions/*/*.sh .github/scripts/*.sh
-
-      - name: Lint the workflows (actionlint)
-        run: .github/scripts/actionlint.sh
 
   actions:
     name: actions

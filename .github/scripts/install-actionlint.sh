@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Download a pinned actionlint, check it against the release checksum, and lint every workflow.
+# Install the pinned actionlint for later steps of the GitHub Actions job.
 set -euo pipefail
 
+: "${RUNNER_TEMP:?}" "${GITHUB_PATH:?}"
 version=1.7.12
 case "$(uname -m)" in
   x86_64 | amd64)
@@ -23,5 +24,7 @@ trap 'rm -rf "$dir"' EXIT
 archive="actionlint_${version}_linux_${arch}.tar.gz"
 curl -fsSL --retry 3 -o "$dir/$archive" "https://github.com/rhysd/actionlint/releases/download/v${version}/${archive}"
 echo "$sha  $dir/$archive" | sha256sum --check --quiet
-tar -xzf "$dir/$archive" -C "$dir" actionlint
-"$dir/actionlint" -color
+install_dir="$RUNNER_TEMP/actionlint-bin"
+mkdir -p "$install_dir"
+tar -xzf "$dir/$archive" -C "$install_dir" actionlint
+echo "$install_dir" >> "$GITHUB_PATH"

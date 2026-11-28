@@ -33,9 +33,8 @@ Private deployments need GitHub Enterprise for required environment reviewers. O
 - **One file per thing, named after it.** A person lists their teams; a repository lists every grant on it, teams and people; an
   outside collaborator says who they are and who answers for them. Adding something is adding a file, so two people rarely edit
   the same one.
-- **Checked before planned.** A JSON Schema checks the shape of every file (a pre-commit hook, so a typo fails on commit), a
-  policy (Rego, run with `conftest`) checks names, ownership, review dates and the rules across files, and change checks compare
-  the pull request with its base.
+- **Checked before planned.** The commit hooks check the shape of each file and run the policy across `config/`. The policy
+  checks names, ownership, review dates and references between files. CI also compares the pull request with its base.
 - **Access goes through teams.** Organisation roles are declared in the team's file (`all_repo_admin` only per person); anything else
   is an exception with an owner, a reason and a review date.
 - **A new repository is one file.** Merging it creates the repository with its settings, access, environments and the
@@ -122,6 +121,6 @@ identities, in the cloud and on GitHub. Another backend is one case in three scr
 | [`docs/design/conventions/naming.md`](docs/design/conventions/naming.md) | naming |
 | [`policy/`](policy/README.md), [`scripts/`](scripts/README.md), [`terraform/org/`](terraform/org/README.md) | each part |
 
-Run `task check` locally. [Tool requirements](CONTRIBUTING.md#run-the-checks).
+Run `task check` locally with fictional data and no GitHub organisation or cloud account. [Tool requirements](CONTRIBUTING.md#run-the-checks).
 
 [MIT license](LICENSE) · [Report a vulnerability](SECURITY.md)
