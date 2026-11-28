@@ -108,3 +108,5 @@ identities, in the cloud and on GitHub. Another backend is one case in three scr
 | [`policy/`](policy/README.md), [`scripts/`](scripts/README.md), [`terraform/org/`](terraform/org/README.md) | each part |
 
 Run `task check` locally. [Tool requirements](CONTRIBUTING.md#run-the-checks).
+
+[MIT license](LICENSE)
