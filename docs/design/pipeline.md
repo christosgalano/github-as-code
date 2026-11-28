@@ -90,6 +90,7 @@ exercise change. A manual run or unknown comparison base selects every job.
 | `scripts/check-providers.sh`: no provider but `integrations/github`; each plan and apply job runs it again before `init` | this repository |
 | `scripts/tests/*.sh`, `plan-apply-test.sh` among them: the concurrency group, the newest-run check before each apply's sign-in, the root order | this repository |
 | `terraform fmt`, `validate`, tflint and `terraform test`, per root | `terraform-lint-and-test` |
+| The org plan with the pinned provider and a loopback GitHub API | `tests/github-api/plan.py` |
 | Trivy over `terraform/` (HIGH and CRITICAL fail) | `terraform-trivy` |
 | `tests/actions/run.sh`: the actions' scripts against real Terraform and stub `aws` and `az` commands, with no cloud account | `tests/actions/` |
 | ShellCheck over the scripts | `checks.yml` |

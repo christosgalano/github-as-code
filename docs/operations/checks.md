@@ -28,6 +28,7 @@ regal lint policy                                         # the Rego linter
 scripts/check-providers.sh                                # only the GitHub provider
 for t in scripts/tests/*.sh; do bash "$t"; done           # the script tests
 tests/actions/run.sh                                      # the tests of the actions, with stub aws and az
+task github-api                                           # the org plan with the pinned provider and a loopback API
 shellcheck -x -S warning scripts/*.sh scripts/tests/*.sh .github/actions/*/*.sh .github/scripts/*.sh
 ```
 
@@ -37,6 +38,11 @@ For Terraform changes, initialise the affected root locally and run its mocked t
 root=identity
 terraform -chdir="terraform/$root" init -backend=false && terraform -chdir="terraform/$root" test
 ```
+
+The Terraform mock suites cover all three roots. The loopback API test uses the pinned provider to resolve a repository ID for
+the organisation's Actions policy and verifies that the plan fails when GitHub returns a 403 or 404. It runs with fictional
+data and a temporary local working directory. Provider installation can require a registry connection. The action tests stub
+cloud commands. Live GitHub App permissions, cloud OIDC and environment approvals are verified in a configured deployment.
 
 ## Policy rules
 

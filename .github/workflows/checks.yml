@@ -1,6 +1,6 @@
 # Static checks of every change: Terraform (fmt, validate, tflint, test) of the three roots, Trivy, the policy (OPA, regal,
 # conftest over config/, the change checks against the base branch), pre-commit (YAML, JSON Schema, Rego format and actionlint),
-# the scripts and the tests of the actions.
+# the scripts, the tests of the actions and a read-only org plan against a stub GitHub API.
 # Nothing here signs in to a cloud or to the organisation, so it runs on every pull request with a read-only token.
 # Require the `checks` job (the gate) in the branch ruleset: its name stays the same whatever runs behind it.
 name: checks
@@ -55,7 +55,7 @@ jobs:
           files="$(git diff --no-renames --name-only "$BASE_SHA" HEAD)"
           changed() { if grep -qE "$1" <<<"$files"; then echo true; else echo false; fi; }
           {
-            echo "tf=$(changed '^(terraform/|config/org/|[.]terraform-version$|[.]tflint[.]hcl$|[.]github/)')"
+            echo "tf=$(changed '^(terraform/|tests/github-api/|config/org/|[.]terraform-version$|[.]tflint[.]hcl$|[.]github/)')"
             echo "scan=$(changed '^(terraform/|[.]github/|trivy[.]yaml$)')"
             echo "actions=$(changed '^([.]github/|tests/actions/|[.]terraform-version$)')"
           } >> "$GITHUB_OUTPUT"
@@ -83,6 +83,14 @@ jobs:
         with:
           directories: '["terraform/identity", "terraform/repos", "terraform/org"]'
           tflint-version: ${{ env.TFLINT_VERSION }}
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Plan the org root against a stub GitHub API
+        run: python3 tests/github-api/plan.py
 
   trivy:
     name: trivy

@@ -19,6 +19,7 @@ tasks:
       - task: fixtures
       - task: scripts
       - task: terraform
+      - task: github-api
       - task: action-tests
 
   fmt:
@@ -82,6 +83,11 @@ tasks:
     cmds:
       - actionlint
       - shellcheck -x -S warning .github/actions/*/*.sh .github/scripts/*.sh
+
+  github-api:
+    desc: Plan the org root against a loopback GitHub API with the pinned provider
+    cmds:
+      - python3 tests/github-api/plan.py
 
   action-tests:
     desc: Test the actions (real terraform, stub aws and az; no cloud, no credentials)

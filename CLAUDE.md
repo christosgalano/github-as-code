@@ -57,6 +57,7 @@ python3 scripts/sync-from-live.py --check  # does config/ still match GitHub? re
 opa test policy                          # the policy tests
 regal lint policy                        # the Rego linter, with .regal/config.yaml
 terraform -chdir=terraform/<root> test   # the root's tests, against a mocked provider
+task github-api                          # the org plan against a stub GitHub API
 task check                               # the full local suite, without live credentials
 ```
 
