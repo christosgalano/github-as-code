@@ -4,8 +4,23 @@ Manage a GitHub organisation through reviewed YAML changes. The baseline covers 
 settings, environments, rulesets, custom properties, and Actions policy. It includes the Terraform, policy and workflows
 needed to run it in your own organisation with AWS or Azure.
 
-- **Adopt it.** Try the static checks in a fork or local clone. Create a private copy for your organisation's live
-  configuration, then follow the [setup guide](SETUP.md).
+Here is a repository entry. Its owner team can push, and the repository runs GitHub Actions.
+
+```yaml
+name: acme-frontend
+description: Customer-facing web application for Acme
+team: acme-web-developers
+visibility: private
+actions: true
+properties:
+  secret_scanning: true
+access:
+  acme-web-developers: push
+```
+
+- **Try it locally.** Install Conftest, then run `scripts/check-examples.sh` in a clone. It checks fictional
+  [examples](examples/README.md) with the same Rego rules as CI.
+- **Adopt it.** Create a private copy for your organisation's live configuration, then follow the [setup guide](SETUP.md).
 - **Contribute upstream.** Open a pull request from a fork with a fix, feature or documentation update.
   The checks work with sample data and no organisation credentials. See [contributing](CONTRIBUTING.md).
 
