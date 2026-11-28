@@ -109,4 +109,4 @@ identities, in the cloud and on GitHub. Another backend is one case in three scr
 
 Run `task check` locally. [Tool requirements](CONTRIBUTING.md#run-the-checks).
 
-[MIT license](LICENSE)
+[MIT license](LICENSE) · [Report a vulnerability](SECURITY.md)
