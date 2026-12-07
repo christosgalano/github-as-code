@@ -24,6 +24,12 @@ naming:
   team_role_ceilings: {}
   restrict_environment_writers: false
 
+  # An environment whose name has one of these as a part (split on anything but a letter or a digit: prod, tg-apply-prod, prod:eu)
+  # is production, and allow_self_review on it warns. Ideas: add the organisation's own words (live, prd), or [] to drop the warning.
+  production_environments:
+    - prod
+    - production
+
   # The last part of a repository name (<product>-<workload>) should be one of these. Advisory: a name outside the list only
   # warns. Ideas: add the organisation's own kinds (mobile, data, ml, docs), or [] to drop the warning.
   repository_workloads:

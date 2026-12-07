@@ -1,7 +1,7 @@
 # Naming conventions
 
 The rules are written as policy in `policy/github/` and enforced by the pull request check, so this page and
-the policy must say the same thing. The word lists (team roles, repository workloads) are data in `policy/data/naming.yaml`:
+the policy must say the same thing. The word lists (team roles, repository workloads, production environments) are data in `policy/data/naming.yaml`:
 the ones here are a starting point, and an organisation edits them there. The patterns and the length limit are in the
 policy itself (`policy/github/repository/repository.rego`, `policy/github/team/team.rego`).
 
@@ -31,6 +31,13 @@ policy itself (`policy/github/repository/repository.rego`, `policy/github/team/t
 - A team is never created empty: some member file must name it (`team-has-members`), unless an identity provider group fills it.
 - A team is named for what its members do, not for a person. The domain is a group of products or one product (a product
   team, for an audience no domain team fits), never a single repository's full name.
+
+## Environments
+
+Named like the deployment targets, for example `dev`, `staging` and `prod`. A name with one of `production_environments` in
+`policy/data/naming.yaml` (`prod`, `production`) as a part, split on anything but a letter or a digit, is production: `prod`,
+`Production`, `tg-apply-prod` and `prod:eu` are, `preprod` is not. A production environment that sets `allow_self_review` warns
+([repository access](../permissions-model/repository-access.md#environments-secrets-and-webhooks)). An empty list drops the warning.
 
 ## Custom properties on every repository
 

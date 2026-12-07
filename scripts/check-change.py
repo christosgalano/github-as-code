@@ -55,14 +55,21 @@ def load(config):
     if not os.path.isdir(config):
         die(f"{config} is not a directory")
     paths, found = [], {kind: {} for kind in KINDS}
+    found["settings"] = {}
     for kind, sub in KINDS.items():
         d = os.path.join(config, sub)
         if os.path.isdir(d):
             paths += [os.path.join(d, f) for f in sorted(os.listdir(d)) if f.endswith(".yaml")]
+    settings = os.path.join(config, "org", "settings.yaml")
+    if os.path.isfile(settings):
+        paths.append(settings)
     if not paths:
         return found
     by_dir = {os.path.join(config, sub): kind for kind, sub in KINDS.items()}
     for entry in parse(paths, config):
+        if os.path.normpath(entry["path"]) == os.path.normpath(settings):
+            found["settings"] = entry["contents"] or {}
+            continue
         kind = by_dir[os.path.dirname(entry["path"])]
         found[kind][os.path.basename(entry["path"])[:-5]] = entry["contents"] or {}
     return found
@@ -185,6 +192,33 @@ def check(base, head, base_debt=None, head_debt=None):
                 "reviewer-team-before-use",
                 f"teams/{team}.yaml is added and already a reviewer of {', '.join(uses)}. Add the team in its own pull "
                 "request first, merge that, then name it as a reviewer.",
+            ))
+
+    # The repos root leaves out of a new repository the settings the organisation enforces (config/org/settings.yaml, read as
+    # terraform/repos/locals.tf reads it: sign-off is enforced unless the file says false, private forking forbidden unless it says
+    # true, and with no file both hold). But repos applies before org: relaxing one in the same pull request that creates a
+    # repository sends it while GitHub still enforces it, and the creation fails halfway with a 422. Only a new repository is sent
+    # them (a file with an id is adopted), and forking only a private or internal one.
+    def relaxes(settings, field, relaxed):
+        return (settings or {}).get(field) == relaxed
+
+    added = [
+        name for name in sorted(set(head["repos"]) - set(base["repos"]))
+        if head["repos"][name].get("id") is None
+    ]
+    for field, relaxed, applies in (
+        ("web_commit_signoff_required", False, lambda repo: True),
+        ("members_can_fork_private_repositories", True, lambda repo: repo.get("visibility", "private") != "public"),
+    ):
+        if not relaxes(head.get("settings"), field, relaxed) or relaxes(base.get("settings"), field, relaxed):
+            continue
+        hit = [name for name in added if applies(head["repos"][name])]
+        if hit:
+            findings.append((
+                "org-setting-before-new-repository",
+                f"org/settings.yaml relaxes {field} and repos/{', repos/'.join(hit)}.yaml "
+                f"{'is' if len(hit) == 1 else 'are'} added. The repos root applies before org, so change the setting in its own "
+                "pull request first, merge it and let org apply, then add the repository.",
             ))
 
     for name in sorted(head["repos"]):

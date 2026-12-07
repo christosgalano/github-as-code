@@ -69,7 +69,11 @@ environments:
 ```
 
 `repos` creates them with their reviewers and deployment branches, keeps them in state, and applies a change to the file. A reviewer is a
-team the repository grants; nobody approves their own deployment, and an admin does not skip the reviewers. Removing an environment from
+team the repository grants; nobody approves their own deployment, and an admin does not skip the reviewers. A non-production
+environment may set `allow_self_review: true`, so that the person who started a run can approve it when nobody else is online; the
+reviewers still apply and an admin still does not skip them. A production environment never sets it: a second person approves a
+production deployment (`environment-production-has-no-self-review` warns on a name with a production word,
+[naming](../conventions/naming.md#environments)). Removing an environment from
 the file deletes it, with its secrets, in the plan a person reads. The file grants no team `admin` except the platform team, no team or user a custom role that can edit environments,
 and no user `admin` (`environments-are-managed-in-one-place`), and each reviewer team is granted
 (`environment-reviewers-are-granted`). The owner team holds `push`, so it sets the repository's Actions secrets and variables itself.

@@ -260,9 +260,9 @@ ruleset_on(actions, importing, before_rules, after_rules, before_refs, after_ref
 
 takeover := {"id": "acme-api:91001"}
 
-bypass_unread := `plan: github_repository_ruleset.merge["acme-api"] takes over a ruleset whose bypass list this plan cannot read; compare it live before approving`
+bypass_unread := `plan: github_repository_ruleset.merge["acme-api"] takes over a ruleset and keeps its live bypass list; an Owner sets it to Owners on a pull request after the apply`
 
-checks_only := {"deletion": false, "non_fast_forward": false, "pull_request": [], "required_status_checks": [{"strict_required_status_checks_policy": false, "required_check": [{"context": "Terragrunt checks"}]}]}
+checks_only := {"deletion": false, "non_fast_forward": false, "pull_request": [], "required_status_checks": [{"strict_required_status_checks_policy": false, "required_check": [{"context": "ci"}]}]}
 
 protect_main := object.union(checks_only, {"deletion": true, "non_fast_forward": true, "pull_request": [{"required_approving_review_count": 1}]})
 
@@ -282,7 +282,7 @@ test_taking_over_a_ruleset_with_only_checks_warns_only_about_bypass if {
 test_taking_over_a_ruleset_that_requires_less_warns if {
 	before := {"required_status_checks": [{
 		"strict_required_status_checks_policy": true,
-		"required_check": [{"context": "Terragrunt checks"}, {"context": "Lint"}],
+		"required_check": [{"context": "ci"}, {"context": "Lint"}],
 	}]}
 	warnings := plan.warn with input as {"resource_changes": [ruleset_on(["update"], takeover, before, checks_only, ["refs/heads/main", "refs/heads/release/**"], ["~DEFAULT_BRANCH"])]}
 	warnings == {

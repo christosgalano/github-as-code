@@ -6,3 +6,7 @@ organization:
   # identity-provider: Enterprise Managed Users. The identity provider owns accounts and membership; terraform/identity leaves
   # them alone, and a team can name an idp_group whose members it takes (docs/design/permissions-model/members.md).
   membership: files
+  # true when the organisation has GitHub Secret Protection (or Advanced Security) for private and internal repositories: new ones
+  # are then created with secret scanning and push protection. false: GitHub refuses those on them without the licence, so only
+  # public repositories get them (they are free there) (docs/design/permissions-model/org-baseline.md).
+  secret_protection: false

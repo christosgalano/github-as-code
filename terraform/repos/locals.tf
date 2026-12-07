@@ -18,6 +18,16 @@ locals {
   known_settings = toset(keys(var.defaults))
   settings       = { for key, r in local.repos : key => merge(var.defaults, r.settings) }
 
+  # What the organisation enforces on every repository (config/org/settings.yaml). GitHub refuses a write of a repository setting
+  # the organisation enforces, even of the same value, so the repository resource does not send it (main.tf). Without the file the
+  # root cannot tell, and sends neither.
+  org_requires_signoff     = try(module.config.org_settings.web_commit_signoff_required, true) != false
+  org_allows_private_forks = try(module.config.org_settings.members_can_fork_private_repositories, false) == true
+  # Whether the organisation has GitHub Secret Protection (or Advanced Security) for private and internal repositories
+  # (secret_protection in org/organization.yaml). Without it GitHub refuses secret scanning and push protection on them, so a new
+  # private or internal repository is created without the security_and_analysis block; a public one always gets it, free.
+  org_secret_protection = try(yamldecode(file("${local.root}/org/organization.yaml")).organization.secret_protection, false) == true
+
   # The template every new repository is created from: config/template-repository.yaml (`repository: <name>`). Without the file a
   # new repository is created empty, with an initial commit (auto_init).
   template_repository = try(yamldecode(file("${local.root}/template-repository.yaml")).repository, "")

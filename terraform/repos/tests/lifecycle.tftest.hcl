@@ -105,16 +105,14 @@ run "a_new_repository_gets_the_defaults" {
       github_repository.this["acme-frontend"].allow_merge_commit == false &&
       github_repository.this["acme-frontend"].allow_squash_merge == true &&
       github_repository.this["acme-frontend"].allow_rebase_merge == false &&
-      github_repository.this["acme-frontend"].allow_forking == false &&
       github_repository.this["acme-frontend"].squash_merge_commit_title == "PR_TITLE" &&
       github_repository.this["acme-frontend"].squash_merge_commit_message == "PR_BODY" &&
-      github_repository.this["acme-frontend"].web_commit_signoff_required == true &&
       github_repository.this["acme-frontend"].has_issues == true &&
       github_repository.this["acme-frontend"].has_discussions == false &&
       github_repository.this["acme-frontend"].allow_auto_merge == true &&
       github_repository.this["acme-frontend"].allow_update_branch == true
     )
-    error_message = "squash only, with the pull request's title and description, no forking, no wiki, and sign-off apply"
+    error_message = "squash only, with the pull request's title and description, and no wiki apply"
   }
 
   assert {
@@ -136,6 +134,108 @@ run "a_new_repository_gets_the_defaults" {
   }
 }
 
+# A setting the organisation enforces is not sent: GitHub refuses the write even of the same value, after it has created the
+# repository. The override stands in for what GitHub gives a repository the root sends nothing for; a value the root sends wins
+# over it, so the plan shows which was sent.
+run "a_setting_the_organisation_enforces_is_not_sent" {
+  command = plan
+
+  variables {
+    data_dir = "tests/fixtures/org-enforces"
+  }
+
+  override_resource {
+    target          = github_repository.this["acme-frontend"]
+    override_during = plan
+    values          = { allow_forking = false, web_commit_signoff_required = true }
+  }
+
+  override_resource {
+    target          = github_repository.this["acme-site"]
+    override_during = plan
+    values          = { allow_forking = false, web_commit_signoff_required = true }
+  }
+
+  assert {
+    condition = (
+      github_repository.this["acme-frontend"].web_commit_signoff_required == true &&
+      github_repository.this["acme-frontend"].allow_forking == false
+    )
+    error_message = "a private repository is sent neither sign-off nor forking while the organisation enforces both, whatever its file says"
+  }
+
+  assert {
+    condition = (
+      github_repository.this["acme-site"].allow_forking == true &&
+      github_repository.this["acme-site"].web_commit_signoff_required == true
+    )
+    error_message = "a public repository is sent its forking setting, which the organisation's private forking setting does not cover; sign-off is still not sent"
+  }
+}
+
+# Without secret_protection in org/organization.yaml (here: no file), GitHub refuses secret scanning and push protection on a private
+# repository, so a new one is created without them; a public one gets them, free.
+run "without_secret_protection_only_a_public_repository_gets_secret_scanning" {
+  command = plan
+
+  variables {
+    data_dir = "tests/fixtures/org-enforces"
+  }
+
+  assert {
+    condition     = length(github_repository.this["acme-frontend"].security_and_analysis) == 0
+    error_message = "a private repository is created without security_and_analysis when the organisation has no Secret Protection"
+  }
+
+  assert {
+    condition = (
+      one(github_repository.this["acme-site"].security_and_analysis).secret_scanning[0].status == "enabled" &&
+      one(github_repository.this["acme-site"].security_and_analysis).secret_scanning_push_protection[0].status == "enabled"
+    )
+    error_message = "a public repository gets secret scanning and push protection whatever the organisation's licence"
+  }
+}
+
+run "a_setting_the_organisation_leaves_to_the_repository_is_sent" {
+  command = plan
+
+  variables {
+    data_dir = "tests/fixtures/org-allows"
+  }
+
+  override_resource {
+    target          = github_repository.this["acme-frontend"]
+    override_during = plan
+    values          = { allow_forking = true, web_commit_signoff_required = false }
+  }
+
+  assert {
+    condition = (
+      github_repository.this["acme-frontend"].web_commit_signoff_required == true &&
+      github_repository.this["acme-frontend"].allow_forking == false
+    )
+    error_message = "where the organisation enforces neither, a new repository is sent the defaults: sign-off on and no forking"
+  }
+}
+
+run "without_the_organisation_settings_neither_is_sent" {
+  command = plan
+
+  override_resource {
+    target          = github_repository.this["acme-frontend"]
+    override_during = plan
+    values          = { allow_forking = true, web_commit_signoff_required = false }
+  }
+
+  assert {
+    condition = (
+      github_repository.this["acme-frontend"].web_commit_signoff_required == false &&
+      github_repository.this["acme-frontend"].allow_forking == true
+    )
+    error_message = "without config/org/settings.yaml the root cannot tell what the organisation enforces, so it sends neither"
+  }
+}
+
 run "a_file_can_override_the_defaults" {
   command = plan
 
@@ -146,7 +246,6 @@ run "a_file_can_override_the_defaults" {
   assert {
     condition = (
       github_repository.this["acme-wiki"].has_wiki == true &&
-      github_repository.this["acme-wiki"].allow_forking == false &&
       github_repository.this["acme-wiki"].visibility == "internal" &&
       github_repository.this["acme-wiki"].description == "Documentation site for Acme" &&
       github_repository.this["acme-wiki"].topics == toset(["docs"])

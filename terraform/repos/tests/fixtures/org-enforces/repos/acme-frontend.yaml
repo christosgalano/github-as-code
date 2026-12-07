@@ -1,0 +1,10 @@
+name: acme-frontend
+team: acme-web-developers
+visibility: private
+exception: the file asks for what the organisation enforces otherwise
+settings:
+  allow_forking: true
+  web_commit_signoff_required: false
+access:
+  platform-admins: admin
+  acme-web-developers: push

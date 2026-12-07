@@ -100,6 +100,39 @@ sed -i.bak 's/reviewers: \[web\]/reviewers: [platform-admins]/' "$head/repos/dep
 rm "$head/teams/web.yaml"
 fails "replacing the team and deleting it in one pull request" staged-team-removal "teams/web.yaml"
 
+# --- org-setting-before-new-repository
+enforcing() { printf 'billing_email: billing@example.com\nweb_commit_signoff_required: true\nmembers_can_fork_private_repositories: false\n' >"$1/org/settings.yaml"; }
+new_repo() { printf 'name: fresh\nteam: web\nvisibility: private\naccess:\n  web: push\n  platform-admins: admin\n' >"$head/repos/fresh.yaml"; }
+fresh; enforcing "$base"; enforcing "$head"; new_repo
+passes "a new repository while the organisation keeps enforcing sign-off and no private forks"
+fresh; enforcing "$base"; enforcing "$head"
+sed -i.bak 's/web_commit_signoff_required: true/web_commit_signoff_required: false/' "$head/org/settings.yaml" && rm "$head/org/settings.yaml.bak"
+passes "relaxing sign-off with no new repository"
+fresh; enforcing "$base"; enforcing "$head"; new_repo
+sed -i.bak 's/web_commit_signoff_required: true/web_commit_signoff_required: false/' "$head/org/settings.yaml" && rm "$head/org/settings.yaml.bak"
+fails "relaxing sign-off and adding a repository" org-setting-before-new-repository "relaxes web_commit_signoff_required and repos/fresh.yaml is added"
+fresh; enforcing "$base"; enforcing "$head"; new_repo
+sed -i.bak 's/members_can_fork_private_repositories: false/members_can_fork_private_repositories: true/' "$head/org/settings.yaml" && rm "$head/org/settings.yaml.bak"
+fails "allowing private forks and adding a repository" org-setting-before-new-repository "relaxes members_can_fork_private_repositories"
+fresh; enforcing "$head"; new_repo
+passes "a settings file added with a new repository (nothing relaxed against the base)"
+fresh; printf 'billing_email: billing@example.com\n' >"$base/org/settings.yaml"
+printf 'billing_email: billing@example.com\nmembers_can_fork_private_repositories: true\n' >"$head/org/settings.yaml"; new_repo
+fails "a base that does not state private forking forbids it; allowing it with a new repository" org-setting-before-new-repository "relaxes members_can_fork_private_repositories"
+fresh; printf 'billing_email: billing@example.com\nweb_commit_signoff_required: false\n' >"$head/org/settings.yaml"; new_repo
+fails "no settings file in the base means sign-off is enforced; relaxing it with a new repository" org-setting-before-new-repository "relaxes web_commit_signoff_required"
+fresh; printf 'web_commit_signoff_required: false\nmembers_can_fork_private_repositories: true\n' >"$base/org/settings.yaml"
+cp "$base/org/settings.yaml" "$head/org/settings.yaml"; new_repo
+passes "a new repository where the base already relaxed both"
+fresh; enforcing "$base"; enforcing "$head"
+sed -i.bak 's/members_can_fork_private_repositories: false/members_can_fork_private_repositories: true/' "$head/org/settings.yaml" && rm "$head/org/settings.yaml.bak"
+printf 'name: fresh\nteam: web\nvisibility: public\naccess:\n  web: push\n  platform-admins: admin\n' >"$head/repos/fresh.yaml"
+passes "allowing private forks with a new public repository (forking is sent to a public one anyway)"
+fresh; enforcing "$base"; enforcing "$head"; new_repo
+printf 'id: 123\n' >>"$head/repos/fresh.yaml"
+sed -i.bak 's/web_commit_signoff_required: true/web_commit_signoff_required: false/' "$head/org/settings.yaml" && rm "$head/org/settings.yaml.bak"
+passes "an adopted repository (a file with an id) with a relaxed setting: nothing is created"
+
 # --- definition-before-use
 fresh
 printf 'type: text\n' >"$head/org/properties/tier.yaml"

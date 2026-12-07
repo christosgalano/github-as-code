@@ -111,6 +111,10 @@ locals {
   team_org_roles = merge([for slug, t in local.raw_teams : { for role in try(t.org_roles, []) : "${role}/${slug}" => { role = role, team = slug } }]...)
   user_org_roles = merge([for key, m in local.raw_members : { for role in try(m.org_roles, []) : "${role}/${key}" => { role = role, login = m._name } }]...)
 
+  # The organisation's own settings, as written (org/settings.yaml), or null without the file. The org root sets them; repos reads
+  # what the organisation enforces on every repository.
+  org_settings = fileexists("${local.root}/org/settings.yaml") ? yamldecode(file("${local.root}/org/settings.yaml")) : null
+
   # The permissions a repository can grant: GitHub's, and the custom repository roles of org/repository-roles/ (the org root creates them).
   raw_repo_roles = { for f in fileset(local.root, "org/repository-roles/*.yaml") : trimsuffix(basename(f), ".yaml") => yamldecode(file("${local.root}/${f}")) }
 
@@ -126,6 +130,8 @@ locals {
         environment = env
         reviewers   = [for slug in try(e.reviewers, []) : lower(slug)]
         branches    = try(e.branches, null)
+        # The person who started a run may approve it only where the file says so (a non-production environment).
+        allow_self_review = try(e.allow_self_review, false)
       }
     }
   ]...)

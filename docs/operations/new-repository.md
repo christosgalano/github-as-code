@@ -10,8 +10,11 @@ organisation's rulesets.
    environments and Dependabot. The file has no `id` yet.
 3. Merge. `repos` plans on `main` and waits for its approval, then creates the repository. If `config/template-repository.yaml` names a
    template, the repository is created from it and the owner pull request is opened; without one it starts with GitHub's initial commit.
-   `org-plan` then waits for an approval, because the file carries `actions:`; with `actions: true` its plan adds the repository to
-   those that run Actions, and `org-apply` waits for its own approval ([the same path](README.md#the-same-path)).
+   With `actions: true`, `org-plan` then waits for an approval; its plan adds the repository to those that run Actions, and
+   `org-apply` waits for its own approval ([the same path](README.md#the-same-path)). The `org` apply then closes and reopens the
+   owner pull request, so the organisation's required workflows start on it now that the repository may run Actions; if the `org`
+   apply did not run, close and reopen the pull request by hand once it has. Without Actions, `org` does not plan. If the apply
+   created the repository and then failed, see [a creation interrupted halfway](#a-creation-interrupted-halfway).
 4. With a template, the owner team merges the owner pull request, which puts the team in the template's CODEOWNERS. Nothing is pushed
    to the default branch. Without one, what goes in the repository (code, CODEOWNERS, workflows) is the owner team's first pull request.
 5. A `sync-from-live.py` pull request writes the repository's `id` into its file ([roots](../design/roots.md#repositories)); hygiene
@@ -23,7 +26,7 @@ organisation's rulesets.
 | | |
 | --- | --- |
 | Access | what the file lists under `access:`: the owner team, and what the organisation grants on every repository (a platform team as `admin`, a security team as `pull`; start from `config/templates/repo.yaml`) |
-| Secrets | GitHub's secret scanning and push protection, always; the organisation's pull request scan with Actions |
+| Secrets | GitHub's secret scanning and push protection, on a public repository always and on a private one with Secret Protection ([secret scanning](../design/permissions-model/org-baseline.md#secret-scanning)); the organisation's pull request scan with Actions |
 | Actions | Optional (`actions: true`); the organisation's allowlist of actions applies, nothing else to set |
 | Dependabot | Alerts and security updates; a `dependabot.yml` for `github-actions` from the template repository, if there is one |
 | Rulesets | The organisation's, by repository selection and properties ([org baseline](../design/permissions-model/org-baseline.md)) |
@@ -40,8 +43,21 @@ organisation's rulesets.
   only with an `exception` and an `exception_ends`.
 - The standard `access:` and environments are in
   [repository access](../design/permissions-model/repository-access.md#the-standard-access-of-a-repository).
-- A creation interrupted halfway: the next run sees that the repository exists and skips it. If it stopped before the owner pull request,
-  open it by hand: branch from the default branch, replace the placeholder line in `.github/CODEOWNERS` with `* @<org>/<owner-team>`,
-  and open the pull request. The template's `.github/CODEOWNERS` must hold exactly the line `# * @<org>/<owner-team>`, or the script
-  stops. The creation settings (squash only, forking off, secret scanning and push protection on, sign-off required) are the
-  defaults of `repos` (`terraform/repos/variables.tf`; [merging](../design/conventions/merging.md)).
+- The creation settings (squash only, forking off, secret scanning and push protection on where GitHub offers them, sign-off required) are the defaults of
+  `repos` (`terraform/repos/variables.tf`; [merging](../design/conventions/merging.md)). Sign-off and forking a private repository
+  are sent only where the organisation leaves them to the repository ([roots](../design/roots.md#repositories)).
+
+## A creation interrupted halfway
+
+- **The apply created the repository and then failed:** Terraform keeps it as tainted, and every later `repos` plan stops on it.
+  Fix the cause, then delete it or untaint it ([state](state.md#when-something-goes-wrong)).
+- **The apply succeeded but the owner pull request is missing** (the script stopped, or the repository was untainted): see below.
+
+### Recover a missing owner pull request
+
+Run `scripts/bootstrap-owner-pr.sh <org> <name> <owner-team> "<your name> <your email>"` with a `gh` sign-in that can write to the
+repository (the last argument signs off the commit, which the repository may require): it finishes what an earlier run left and
+changes nothing when the owner line or the pull request is already there. Or by hand: branch from the
+default branch, replace the placeholder line in its CODEOWNERS with `* @<org>/<owner-team>`, and open the pull request. The
+script uses the first CODEOWNERS file it finds where GitHub looks (`.github/`, the root, then `docs/`), and that file must hold
+exactly the line `# * @<org>/<owner-team>`, or the script stops.

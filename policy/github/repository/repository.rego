@@ -37,6 +37,17 @@ default workload_types := set()
 
 workload_types := {w | some w in data.naming.repository_workloads}
 
+# The words that mark an environment as production. Loaded as data (data.naming.production_environments, policy/data/naming.yaml);
+# empty means no environment counts as production.
+production_words contains lower(w) if some w in data.naming.production_environments
+
+# An environment name names production when one of its parts (split on anything but a letter or a digit) is a production word:
+# prod, Production, tg-apply-prod and prod:eu do; preprod and product-demo do not.
+production_environment(name) if {
+	some part in regex.split(`[^a-z0-9]+`, lower(name))
+	part in production_words
+}
+
 # METADATA
 # title: Names are lowercase kebab-case with at least two parts.
 # description: Use lowercase letters, digits, and hyphens, start with a letter, and have at least two parts, for example shop-frontend.
@@ -242,6 +253,24 @@ warn contains msg if {
 	input.visibility == "internal"
 	not has_exception
 	msg := sprintf("repository-internal-needs-an-exception: repository %q is internal; add an exception that says why, or make it private", [input.name])
+}
+
+# METADATA
+# title: A production environment does not allow self-review.
+# description: |
+#  Advisory. allow_self_review lets the person who started a deployment approve it, for a non-production environment where nobody
+#  else may be online. A production deployment is approved by a second person.
+warn contains msg if {
+	environments := object.get(input, "environments", {})
+	is_object(environments)
+	some env, environment in environments
+	is_object(environment)
+	environment.allow_self_review == true
+	production_environment(env)
+	msg := sprintf(
+		"environment-production-has-no-self-review: repository %q: environment %q looks like production and sets allow_self_review; remove it, so a second person approves",
+		[input.name, env],
+	)
 }
 
 # METADATA

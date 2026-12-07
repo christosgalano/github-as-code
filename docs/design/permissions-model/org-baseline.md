@@ -19,7 +19,7 @@ granted something. Members cannot change the shape of the organisation on their 
 | SAML SSO | On, through the enterprise's identity provider | Ties a login to a company identity and ends the session when the identity ends ([members](members.md)) |
 | IP allow list | On | Limits where the API and Git can be reached from. The pipeline runs on a runner with a fixed egress IP, which it admits |
 | Web commit sign-off | Required | Every commit made in the browser carries its author's sign-off |
-| Security features for new repositories | Dependabot alerts and security updates, the dependency graph, secret scanning and push protection: on | A repository is protected from its first commit, whatever its file says ([Secret scanning](#secret-scanning), [Dependabot](#dependabot)) |
+| Security features for new repositories | Dependabot alerts and security updates, the dependency graph, secret scanning and push protection: on (secret scanning on a private or internal repository only with Secret Protection) | A repository is protected from its first commit, whatever its file says ([Secret scanning](#secret-scanning), [Dependabot](#dependabot)) |
 
 ## Visibility
 
@@ -50,8 +50,12 @@ third-party action by its commit SHA. Steps: [Actions](../../operations/actions.
 
 ## Secret scanning
 
-Two layers. GitHub's secret scanning and push protection are on for every new repository (the settings a new repository is created with): a secret is
-refused at the push, before it reaches a branch. The organisation's own scan (a workflow in a repository it chooses, for example
+Two layers. GitHub's secret scanning and push protection are on for every new repository GitHub offers them to (the settings a
+new repository is created with): a secret is refused at the push, before it reaches a branch. GitHub offers them free on a public
+repository, and on a private or internal one only with GitHub Secret Protection (or Advanced Security). `secret_protection: true` in
+`config/org/organization.yaml` says the organisation has it; without it, a new private or internal repository is created without
+them, because GitHub refuses the request, and the policy warns when a new file asks for them
+(`secret-protection-is-available`). The organisation's own scan (a workflow in a repository it chooses, for example
 gitleaks or trufflehog) is a required workflow of the `secret-scan` ruleset, on every repository whose `secret_scanning` property is
 `true`; the ruleset ships with the workflow commented out until that repository exists.
 

@@ -1,0 +1,9 @@
+name: acme-site
+team: acme-web-developers
+visibility: public
+exception: a public site that anyone may fork
+settings:
+  allow_forking: true
+access:
+  platform-admins: admin
+  acme-web-developers: push

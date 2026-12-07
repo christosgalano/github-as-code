@@ -115,6 +115,10 @@
             },
             "minItems": 1,
             "uniqueItems": true
+          },
+          "allow_self_review": {
+            "type": "boolean",
+            "description": "true lets the person who started a run approve it; absent or false, a reviewer who did not start it approves. Admins still cannot skip the reviewers. For a non-production environment only; it has no effect without reviewers."
           }
         }
       }
@@ -216,7 +220,8 @@
           "type": "boolean"
         },
         "allow_forking": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "Whether the repository may be forked. On a private or internal repository it is sent only where the organisation allows forking them (members_can_fork_private_repositories in org/settings.yaml); otherwise the organisation's setting wins."
         },
         "allow_squash_merge": {
           "type": "boolean"
@@ -244,7 +249,8 @@
           ]
         },
         "web_commit_signoff_required": {
-          "type": "boolean"
+          "type": "boolean",
+          "description": "Whether a commit made in GitHub's pages needs its author's sign-off. Sent only where the organisation does not require sign-off (web_commit_signoff_required in org/settings.yaml); otherwise the organisation's setting wins."
         },
         "secret_scanning": {
           "type": "boolean"

@@ -1,0 +1,6 @@
+name: acme-frontend
+team: acme-web-developers
+visibility: private
+access:
+  platform-admins: admin
+  acme-web-developers: push

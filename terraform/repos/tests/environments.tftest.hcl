@@ -98,6 +98,19 @@ run "prod_waits_for_a_reviewer_who_did_not_push" {
   }
 }
 
+run "a_non_production_environment_can_allow_self_review" {
+  command = plan
+
+  assert {
+    condition = (
+      github_repository_environment.this["acme-frontend/staging"].reviewers[0].teams == toset([42]) &&
+      github_repository_environment.this["acme-frontend/staging"].prevent_self_review == false &&
+      github_repository_environment.this["acme-frontend/staging"].can_admins_bypass == false
+    )
+    error_message = "allow_self_review lets the person who started the run approve it; an admin still does not skip the reviewers"
+  }
+}
+
 run "a_team_can_hold_a_custom_role" {
   command = plan
 

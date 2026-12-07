@@ -15,7 +15,7 @@ identities in AWS or Azure. **Plan**: read the requirements at the top of
 `regal`, `conftest`, `check-jsonschema`, `jq`, `shellcheck`, `actionlint`; and `gh`, logged in, for the export in step 6.
 `pre-commit` runs the same file checks as CI. The versions CI uses are at the top of `.github/workflows/checks.yml`.
 
-**Words used here**
+### Words used here
 
 | Word | Meaning |
 | --- | --- |
@@ -31,7 +31,8 @@ identities in AWS or Azure. **Plan**: read the requirements at the top of
 ## 1. Get the repository
 
 - Clone the template and push a copy to a new, empty **private** repository in your organisation. Keep upstream as a
-  separate remote if you want to review future updates. Use a public fork for upstream contributions and keep the live
+  separate remote if you want to review future updates: each release is a tag, and [CHANGELOG.md](CHANGELOG.md) says what
+  changed and what an update needs from you. Use a public fork for upstream contributions and keep the live
   `config/`, including member and collaborator records, in your private copy.
 - Run `task check`: it passes before any change.
 
@@ -71,7 +72,9 @@ Update `docs/design/conventions/naming.md` to match the policy if the naming cha
 - `organization.yaml`: `membership` is `files` (members and team memberships come from this repository) or
   `identity-provider` (Enterprise Managed Users: the identity provider owns them, and a team names an `idp_group`). Keep
   `files` unless the organisation is in an EMU enterprise ([members](docs/design/permissions-model/members.md#enterprise-managed-users)).
-  With `identity-provider`, `config/members/` is not applied.
+  With `identity-provider`, `config/members/` is not applied. `secret_protection` is `true` only when the organisation has GitHub
+  Secret Protection or Advanced Security for private repositories; without it GitHub refuses secret scanning there
+  ([secret scanning](docs/design/permissions-model/org-baseline.md#secret-scanning)).
 - `settings.yaml`: the organisation's settings, shipped with the defaults in the
   [org baseline](docs/design/permissions-model/org-baseline.md#settings). **Set `billing_email` before the first apply** (a placeholder
   ships) and review every other field against the live organisation (`scripts/export-org.sh`, step 6): the first apply writes all of

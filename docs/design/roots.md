@@ -55,14 +55,18 @@ State keys, the bucket and the locks: [state and saved plans](../operations/stat
   creates is bound by the next `sync-from-live.py` pull request, and hygiene lists unbound ones. Until then an impostor who deletes and
   re-creates the new repository is not caught ([limits](../operations/known-limitations.md#unbound-repo-window)).
 - **Archived is read-only.** A change that sets `archived: true` changes nothing else, and an archived repository gets no
-  Dependabot or environment change (`archived-repository-has-no-dependabot`). Unarchiving is an Owner's step in GitHub: the
-  provider documents it as unsupported.
+  Dependabot or environment change (`archived-repository-has-no-dependabot`). Unarchiving is a step in GitHub for an admin of the
+  repository (the platform team or an Owner): the provider documents it as unsupported.
 - **Creation.** A new file creates the repository from the template named in `config/template-repository.yaml`. The `repos` apply
   then runs a script, outside the state, for the repositories its plan created: it puts the owner team into the template's
   CODEOWNERS on a branch and opens the owner pull request, and skips a repository that already has the owner line, the branch or
   the pull request. The plan summary lists it. The App never pushes to a protected branch. Without that file (it is optional) the
   repository is created with an initial commit, the script does nothing and the plan summary says so; the owner line in CODEOWNERS
-  is then the team's own step.
+  is then the team's own step. A setting the organisation enforces is not sent: web commit sign-off while the organisation requires
+  it, and forking on a private or internal repository while the organisation does not allow forking them
+  (`config/org/settings.yaml`; without that file, neither is sent). GitHub refuses that write even of the same value, after it has
+  created the repository, which would leave the repository tainted in state
+  ([state](../operations/state.md#when-something-goes-wrong)). The repository gets the organisation's value.
 - **Environments.** Who owns a repository's environments, and what each mode does to them, is in
   [repository access](permissions-model/repository-access.md#environments-secrets-and-webhooks). Two mechanics live here. A declared
   environment whose name already exists live is imported by the plan job (it finds them the way new repositories are found): the

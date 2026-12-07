@@ -13,7 +13,9 @@ properties:
 environments:
   dev: {}
   staging:
+    reviewers: [acme-web-leads]
     branches: [main]
+    allow_self_review: true
   prod:
     reviewers: [acme-web-leads]
     branches: [main, release/*]

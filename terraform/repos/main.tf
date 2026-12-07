@@ -56,7 +56,7 @@ resource "github_repository" "this" {
 
   delete_branch_on_merge      = local.settings[each.key].delete_branch_on_merge
   allow_merge_commit          = local.settings[each.key].allow_merge_commit
-  allow_forking               = local.settings[each.key].allow_forking
+  allow_forking               = each.value.visibility == "public" || local.org_allows_private_forks ? local.settings[each.key].allow_forking : null
   allow_squash_merge          = local.settings[each.key].allow_squash_merge
   allow_rebase_merge          = local.settings[each.key].allow_rebase_merge
   allow_auto_merge            = local.settings[each.key].allow_auto_merge
@@ -64,14 +64,30 @@ resource "github_repository" "this" {
   squash_merge_commit_title   = local.settings[each.key].squash_merge_commit_title
   squash_merge_commit_message = local.settings[each.key].squash_merge_commit_message
 
-  web_commit_signoff_required = local.settings[each.key].web_commit_signoff_required
+  web_commit_signoff_required = local.org_requires_signoff ? null : local.settings[each.key].web_commit_signoff_required
 
-  security_and_analysis {
-    secret_scanning {
-      status = local.settings[each.key].secret_scanning ? "enabled" : "disabled"
-    }
-    secret_scanning_push_protection {
-      status = local.settings[each.key].push_protection ? "enabled" : "disabled"
+  # A setting the organisation enforces is not sent: GitHub refuses the write even when the value matches, and the provider writes
+  # the settings in a second call after it has created the repository, so the apply fails with the repository made and tainted,
+  # and every later plan stops on prevent_destroy (docs/operations/state.md#when-something-goes-wrong). Left null, the provider
+  # does not send it, and the repository gets the organisation's value.
+  # - web_commit_signoff_required, while the organisation requires sign-off (web_commit_signoff_required in config/org/settings.yaml):
+  #   422 "Commit signoff is enforced by the organization and cannot be disabled".
+  # - allow_forking on a private or internal repository, while the organisation does not allow forking them
+  #   (members_can_fork_private_repositories): 422 "This organization does not allow private repository forking".
+  # Neither is sent on a later update (archiving included): the provider sends them only when they change, and both are ignored.
+
+  # Secret scanning and push protection, where GitHub offers them: on a public repository always, on a private or internal one only
+  # when the organisation has Secret Protection (local.org_secret_protection). Sent once, at creation (ignore_changes below).
+  dynamic "security_and_analysis" {
+    for_each = each.value.visibility == "public" || local.org_secret_protection ? [1] : []
+
+    content {
+      secret_scanning {
+        status = local.settings[each.key].secret_scanning ? "enabled" : "disabled"
+      }
+      secret_scanning_push_protection {
+        status = local.settings[each.key].push_protection ? "enabled" : "disabled"
+      }
     }
   }
 
@@ -191,13 +207,14 @@ data "github_team" "reviewer" {
 }
 
 # Deployment environments, as the repository's file lists them. A reviewer is a team granted on the repository; nobody approves
-# their own deployment, and an admin does not skip the reviewers. Secret values are not code: they are set in GitHub.
+# their own deployment unless the file allows it for that environment (allow_self_review, for a non-production one), and an admin
+# does not skip the reviewers. Secret values are not code: they are set in GitHub.
 resource "github_repository_environment" "this" {
   for_each = module.config.repo_environments
 
   repository          = github_repository.this[each.value.repo_key].name
   environment         = each.value.environment
-  prevent_self_review = length(each.value.reviewers) > 0
+  prevent_self_review = length(each.value.reviewers) > 0 && !each.value.allow_self_review
   can_admins_bypass   = length(each.value.reviewers) == 0
 
   dynamic "reviewers" {
@@ -268,9 +285,16 @@ resource "github_repository_ruleset" "merge" {
     }
   }
 
+  # Set when the ruleset is created, not compared afterwards. GitHub returns the bypass list only to a caller that can edit the
+  # ruleset, so the read-only plan App reads it as empty and would add it back on every plan and drift check. A ruleset taken over
+  # keeps its live bypass list, which an Owner sets after the apply (docs/operations/required-checks.md).
   bypass_actors {
     actor_type  = "OrganizationAdmin"
     bypass_mode = "pull_request"
+  }
+
+  lifecycle {
+    ignore_changes = [bypass_actors]
   }
 
   rules {
@@ -290,8 +314,8 @@ resource "github_repository_ruleset" "merge" {
   }
 }
 
-# A ruleset a team already made is taken over with `merge.ruleset_id`: the plan shows its import and every change to it (name, rules,
-# bypass), never a second ruleset beside it. The id is <repository>:<ruleset id>, as the provider's importer reads it. An import block
+# A ruleset a team already made is taken over with `merge.ruleset_id`: the plan shows its import and every change to its name and
+# rules (not its bypass, above), never a second ruleset beside it. The id is <repository>:<ruleset id>, as the provider's importer reads it. An import block
 # for an object already in state does nothing.
 import {
   for_each = local.import_ruleset_ids

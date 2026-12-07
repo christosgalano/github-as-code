@@ -48,6 +48,11 @@ output "property_defs" {
   value       = local.property_defs
 }
 
+output "org_settings" {
+  description = "The organisation's settings as org/settings.yaml writes them, or null without the file."
+  value       = local.org_settings
+}
+
 output "repo_roles" {
   description = "Names of the custom repository roles defined in org/repository-roles/."
   value       = keys(local.raw_repo_roles)
@@ -59,7 +64,7 @@ output "repo_permissions" {
 }
 
 output "repo_environments" {
-  description = "Declared environments keyed <repository>/<environment>: repo_key (the repository's lowercased key), repository, environment, reviewer team slugs and deployment branch patterns (or null)."
+  description = "Declared environments keyed <repository>/<environment>: repo_key (the repository's lowercased key), repository, environment, reviewer team slugs, deployment branch patterns (or null) and allow_self_review."
   value       = local.repo_environments
 }
 

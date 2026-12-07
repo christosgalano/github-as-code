@@ -1,0 +1,3 @@
+# Only the settings repos reads: the organisation requires web commit sign-off and does not allow forking private repositories.
+web_commit_signoff_required: true
+members_can_fork_private_repositories: false

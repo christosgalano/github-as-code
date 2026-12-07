@@ -13,7 +13,8 @@ is committed. No secret may go into a variable: the saved plan is a run artifact
 
 `github_repository.this` has one instance per file and reconciles `name` and `archived` only. `ignore_changes` lists every other
 attribute, so an adopted repository is never rewritten and a new one is created with its file's settings and the defaults in
-`variables.tf`. A new repository is created from the template named in `config/template-repository.yaml` (`repository: <name>`); without
+`variables.tf`, but for the settings `config/org/settings.yaml` says the organisation enforces, which it does not send
+([roots](../../docs/design/roots.md#repositories)). A new repository is created from the template named in `config/template-repository.yaml` (`repository: <name>`); without
 that file it is created empty, with an initial commit (`auto_init`), and the owner pull request is not opened. `prevent_destroy` stops a plan that would delete a repository.
 There is no `archive_on_destroy` and no default-branch resource, on purpose. `scripts/tests/repos-lifecycle-test.sh` keeps that list
 whole.
@@ -37,5 +38,6 @@ half of releasing environments from state ([release from state](../../docs/opera
 ## Repository CI rulesets
 
 A repository file's optional `merge` block manages one branch ruleset. `merge.ruleset_id` imports an existing ruleset by
-`<repository>:<ruleset-id>`. Follow the [required checks runbook](../../docs/operations/required-checks.md) for scope, review,
+`<repository>:<ruleset-id>`. Its bypass list is set at creation and ignored afterwards, because the read-only plan App reads it as
+empty ([known limitations](../../docs/operations/known-limitations.md#merge-ruleset-bypass)). Follow the [required checks runbook](../../docs/operations/required-checks.md) for scope, review,
 adoption and retirement.

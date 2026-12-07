@@ -254,13 +254,14 @@ warn contains msg if {
 }
 
 # METADATA
-# title: A ruleset taken over shows who loses its bypass.
+# title: A ruleset taken over keeps its bypass until an Owner changes it.
 # description: |
-#  GitHub returns a ruleset's bypass actors only to a caller that can edit it, so the read-only App's plan does not show the bypass
-#  the apply replaces. Read it live with an Owner's account before approving (docs/operations/required-checks.md).
+#  GitHub returns a ruleset's bypass actors only to a caller that can edit it, so the read-only App's plan cannot see them, and the
+#  ruleset ignores them after creation. The import keeps the live bypass list; an Owner sets it to Owners on a pull request after
+#  the apply (docs/operations/required-checks.md).
 warn contains msg if {
 	some c in takeovers
-	msg := sprintf("plan: %s takes over a ruleset whose bypass list this plan cannot read; compare it live before approving", [c.rc.address])
+	msg := sprintf("plan: %s takes over a ruleset and keeps its live bypass list; an Owner sets it to Owners on a pull request after the apply", [c.rc.address])
 }
 
 takeovers contains c if {

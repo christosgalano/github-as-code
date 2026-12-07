@@ -27,7 +27,8 @@ variable "live_deployment_policies" {
 # settings: the root never changes them on an existing repository (see main.tf). The default branch is the template's (or the
 # organisation's, without a template), so a file cannot choose one, and Dependabot alerts are their own resource.
 # Squash merging only, with the pull request's title and description (docs/design/conventions/merging.md), and forking off.
-# Delete branch on merge, auto-merge, and update branch are on. They are a starting point; change them here, in one reviewed pull
+# Delete branch on merge, auto-merge, and update branch are on. Sign-off and forking are sent only where the organisation leaves
+# them to the repository (config/org/settings.yaml); where it enforces them, the repository gets the organisation's value (main.tf). They are a starting point; change them here, in one reviewed pull
 # request, rather than per repository. Ideas: allow merge commits (allow_merge_commit true) for repositories that merge release
 # branches; topics every repository carries.
 variable "defaults" {

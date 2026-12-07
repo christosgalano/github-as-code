@@ -32,7 +32,9 @@ dependabot:                      # remove a line and the feature goes off at the
 # environments:                  # named like the cloud accounts they deploy to
 #   dev: {}
 #   staging:
+#     reviewers: [<approver-team-slug>]
 #     branches: [main]
+#     allow_self_review: true    # the person who started a run may approve it; never on production
 #   prod:
 #     reviewers: [<approver-team-slug>]
 #     branches: [main]

@@ -211,6 +211,38 @@ test_dependabot_on_a_repository_that_is_not_archived_passes if {
 	count(repository.deny) == 0 with input as object.union(valid, {"archived": false, "dependabot": {"alerts": true}})
 }
 
+self_review_warning(env) := sprintf(`environment-production-has-no-self-review: repository "shop-frontend": environment %q looks like production and sets allow_self_review; remove it, so a second person approves`, [env])
+
+with_environments(environments) := object.union(described, {"actions": true, "environments": environments})
+
+test_a_production_environment_that_allows_self_review_warns_and_never_blocks if {
+	every env in ["prod", "Production", "tg-apply-prod", "prod:eu"] {
+		entry := with_environments({env: {"reviewers": ["shop-approvers"], "allow_self_review": true}})
+		repository.warn == {self_review_warning(env)} with input as entry
+			with data.naming.production_environments as ["prod", "production"]
+		count(repository.deny) == 0 with input as entry with data.naming.production_environments as ["prod", "production"]
+	}
+}
+
+test_a_non_production_environment_may_allow_self_review if {
+	every env in ["staging", "dev", "preprod", "product-demo"] {
+		count(repository.warn) == 0 with input as with_environments({env: {"reviewers": ["shop-approvers"], "allow_self_review": true}})
+			with data.naming.production_environments as ["prod", "production"]
+	}
+}
+
+test_a_production_environment_without_self_review_does_not_warn if {
+	every entry in [{"reviewers": ["shop-approvers"]}, {"reviewers": ["shop-approvers"], "allow_self_review": false}] {
+		count(repository.warn) == 0 with input as with_environments({"prod": entry})
+			with data.naming.production_environments as ["prod"]
+	}
+}
+
+test_no_production_words_means_no_self_review_warning if {
+	count(repository.warn) == 0 with input as with_environments({"prod": {"allow_self_review": true}})
+		with data.naming.production_environments as []
+}
+
 internal_warning := "repository-internal-needs-an-exception: repository \"shop-frontend\" is internal; add an exception that says why, or make it private"
 
 test_an_internal_repository_without_an_exception_warns_and_never_blocks if {
