@@ -17,8 +17,8 @@ stateDiagram-v2
   Requested --> Active: merged, approved, created and applied
   Active --> Active: access, environments, Dependabot edited in the file
   Active --> Retiring: owner team confirms it is no longer used
-  Retiring --> Archived: grants removed, then archived: true
-  Archived --> Active: an Owner unarchives it in GitHub
+  Retiring --> Archived: grants removed, archived in GitHub, then archived: true
+  Archived --> Active: a repository admin unarchives it in GitHub
   Archived --> Deleted: an Owner deletes it in GitHub
   Deleted --> [*]: state released, file removed
 ```
@@ -28,7 +28,7 @@ stateDiagram-v2
 | Requested | nothing | the file, in a pull request | the owner team asks; the platform team reviews |
 | Active | the repository, its rulesets, Actions if `actions: true` | the file; `id` once synced | the owner team works in it; changes to the file are pull requests |
 | Retiring | as Active | the file loses its `users:` and `dependabot:` | the owner team confirms; the platform team checks it is not in use |
-| Archived | read-only: no pushes, pull requests, workflow runs or Dependabot; still readable by those it grants | the file stays, with `archived: true` and its team grants | the platform team, by a pull request that changes nothing else |
+| Archived | read-only: no pushes, pull requests, workflow runs or Dependabot; still readable by those it grants | the file stays, with `archived: true` and its team grants | the platform team, in GitHub, then a pull request that changes nothing else records it |
 | Deleted | gone, with its issues, pull requests and secrets | the file removed and the state released in a reviewed change | an Owner, only |
 
 ## Rules
@@ -38,8 +38,8 @@ stateDiagram-v2
   ([organisation baseline](../permissions-model/org-baseline.md)).
 - **Archive is its own change.** The pull request that sets `archived: true` changes nothing else in the file (`archive-only`), and a
   file archived on `main` changes only by dropping `archived` (`archived-is-frozen`). An archived repository takes no Dependabot or
-  environment changes (`archived-repository-has-no-dependabot`). Unarchiving is an Owner's step in GitHub first, because the
-  provider does not support it; the pull request that drops `archived` follows.
+  environment changes (`archived-repository-has-no-dependabot`). Unarchiving is a step in GitHub first, for an admin of the repository
+  (the platform team or an Owner), because the provider does not support it; the pull request that drops `archived` follows.
 - **Nobody archives what is still in use.** Before archiving, the platform team checks deployments, the workflows and their last runs, DNS
   records and cloud resources that point at it, and other repositories that depend on it. Anything found is either moved or
   confirmed dead by the owner team.
