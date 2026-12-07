@@ -200,5 +200,24 @@ issue fail false ""
 check "with issues off nothing is written but the summary" "" "$(cat "$tmp/log")"
 has "the summary still holds the report" "$tmp/summary" "the report"
 
+issue fail true ""
+has "the daily check's label keeps its description" "$tmp/log" "label create daily-check --repo example-org/example-repo --color d93f0b --description The daily check of config/"
+
+# The weekly stale-repositories check: its own label, name and title, and the same one-issue behaviour.
+stale_issue() { # status, open issue number (empty for none)
+  : >"$tmp/log"
+  PATH="$tmp/bin:$PATH" LOG="$tmp/log" HAS_ISSUES=true OPEN="$2" STATUS="$1" REPORT="the stale report" \
+    ISSUE_LABEL=stale-repositories ISSUE_NAME="stale repositories check" ISSUE_TITLE="Stale repositories: archive or explain" \
+    ISSUE_DESCRIPTION="The weekly stale repositories check" \
+    GITHUB_REPOSITORY=example-org/example-repo GITHUB_RUN_ID=43 "$root/scripts/daily-issue.sh" >/dev/null
+}
+stale_issue warn ""
+has "the stale check opens its own issue" "$tmp/log" "issue create --repo example-org/example-repo --label stale-repositories --title Stale repositories: archive or explain --body the stale report"
+has "with its own label and description" "$tmp/log" "label create stale-repositories --repo example-org/example-repo --color d93f0b --description The weekly stale repositories check"
+stale_issue warn 9
+has "an open stale issue is updated, with its own title" "$tmp/log" "issue edit 9 --repo example-org/example-repo --title Stale repositories: archive or explain --body the stale report"
+stale_issue pass 9
+has "and closed in its own words" "$tmp/log" "issue comment 9 --repo example-org/example-repo --body The stale repositories check passes again (https://github.com/example-org/example-repo/actions/runs/43)."
+
 [ "$status" -eq 0 ] && echo "daily-check: the report lists failures and the dates that are due or have ended, and the one labelled issue is opened, updated and closed as the result changes"
 exit "$status"

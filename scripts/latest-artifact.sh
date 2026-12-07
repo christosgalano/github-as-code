@@ -4,7 +4,8 @@
 # the nightly run or a run by hand with the drift input; on a branch, a run by hand with the drift input. Reads only, with GH_TOKEN (actions: read on this
 # repository).
 #   - the daily check: the drift report of the last 20 hours (none: the drift check did not report);
-#   - the drift job: the branch rules of the run before it (EXCLUDE_RUN, its own), within 35 days (none: nothing to compare with).
+#   - the drift job: the branch rules of the run before it (EXCLUDE_RUN, its own), within 35 days (none: nothing to compare with);
+#   - the weekly stale-repositories check: the stale-repos report of the last 30 hours on main (none: a warning in its issue).
 #
 # Usage: scripts/latest-artifact.sh <owner/repo> <branch> <artifact> <directory> <hours>
 # Environment: EXCLUDE_RUN (a run id to skip), NOW (seconds since the epoch, for tests; default now).

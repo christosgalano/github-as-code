@@ -19,7 +19,8 @@ organisation is set up this way: [`../design/`](../design/README.md).
 | [Archive a repository](archive-a-repository.md) | a repository is no longer used |
 | [Release from state](release-from-state.md) | hand environments to a team, or clean the state of a repository that is gone |
 | [Actions](actions.md) | allow or stop an action; let a repository run Actions |
-| [Required checks](required-checks.md) | add repository-specific CI checks, adopt a ruleset, or protect this repository |
+| [Required checks](required-checks.md) | add repository-specific CI checks, adopt a ruleset, move a check to a group, or protect this repository |
+| [Groups](groups.md) | a rule shared by a set of repositories: join or leave a group, add, change or retire one |
 | [Dependabot](dependabot.md) | alerts and security updates per repository; the pins Dependabot keeps current |
 | [Ignores, legacy names and exceptions](ignore-and-exceptions.md) | the policy blocks something that has to stay: how the lists work and when to add |
 
@@ -30,6 +31,7 @@ organisation is set up this way: [`../design/`](../design/README.md).
 | [Review and approve a change](review-and-approve.md) | what to read in a plan, and the approvals after a merge |
 | [Checks and what to do when one fails](checks.md) | a policy rule, a change check or a plan gate refuses something |
 | [The daily check](daily-check.md) | triage the issue that lists failing policy, review dates and live drift |
+| [Stale repositories](stale-repositories.md) | triage the weekly issue of repositories with no recent push |
 | [Mirror the organisation into `config/`](sync-from-live.md) | write back what GitHub's pages changed |
 | [State and saved plans](state.md) | where they live, a stuck lock, a damaged state |
 | [Pipeline setup](pipeline.md) | set up once (state store, cloud sign-in, the two GitHub Apps, environments, variables), rotate, respond to a leaked key (an Owner and the platform team) |
@@ -40,8 +42,9 @@ organisation is set up this way: [`../design/`](../design/README.md).
 
 1. A pull request adds or edits files. A file is named after the thing it declares and says what it joins, so adding something
    is adding a file: copy its template from [`config/templates/`](../../config/templates/).
-2. CI checks the files and the change, and plans `identity` and `repos` as an App that can only read. A change to `config/org/` shows
-   the files and the policy result: `org` plans after the merge ([pipeline](../design/pipeline.md#one-run)).
+2. CI checks the files and the change, and plans `identity` and `repos` as an App that can only read. A change to `config/org/`, or a
+   repository turning Actions on or off, shows the files and the policy result: `org` plans after the merge
+   ([pipeline](../design/pipeline.md#one-run)).
 3. A reviewer reads the files, then the plan ([what to look for](review-and-approve.md#on-the-pull-request)).
 4. **Merge and follow the run.** Affected roots run in the order `identity`, `repos`, `org`. In reviewed mode, approve each
    saved plan in its environment. [Review and approve](review-and-approve.md#after-the-merge).
@@ -77,6 +80,8 @@ The rules do not bend for urgency or seniority:
 - `.github/workflows/checks.yml` runs the static checks of every change; `.github/workflows/terraform.yml` plans and applies, as two
   GitHub Apps: one reads and plans, one applies after an approval ([pipeline](../design/pipeline.md), [pipeline setup](pipeline.md)).
 - `.github/workflows/daily-check.yml` runs every day and keeps one issue up to date: the policy and the dates ([the daily check](daily-check.md)).
+- `.github/workflows/stale-repos.yml` runs every Monday and keeps one issue of stale repositories up to date, from the report of the
+  nightly drift job ([stale repositories](stale-repositories.md)).
 - `.github/dependabot.yml` keeps the action and provider pins current ([Dependabot](dependabot.md)).
 
 What a failing check means and the fix: [checks](checks.md). Run the same checks locally with the
