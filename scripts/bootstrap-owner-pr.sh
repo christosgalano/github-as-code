@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Sets a new repository's owner team in .github/CODEOWNERS, through a pull request. The template's CODEOWNERS has a commented
-# placeholder line; this puts the owner team on a new branch and opens a pull request into the default branch. The App never pushes
+# Sets a new repository's owner team in its CODEOWNERS, through a pull request. The file is the first of .github/CODEOWNERS,
+# CODEOWNERS and docs/CODEOWNERS on the default branch, the order in which GitHub looks for it. The template's CODEOWNERS has a
+# commented placeholder line; this puts the owner team on a new branch and opens a pull request into the default branch. The App never pushes
 # to the protected branch, and a person from the owner team reviews and merges it. The default branch and the file are read from
 # the repository, so the template stays the single source.
 #
@@ -40,7 +41,9 @@ if [ ! -f "$template_file" ]; then
   exit 0
 fi
 
-file=".github/CODEOWNERS"
+# GitHub reads the first CODEOWNERS it finds in .github/, the root, then docs/; the script uses the same order.
+candidates=(".github/CODEOWNERS" "CODEOWNERS" "docs/CODEOWNERS")
+file=""
 branch="set-owner-team"
 placeholder="# * @${org}/<owner-team>"
 owner_line="* @${org}/${team}"
@@ -86,9 +89,15 @@ base="$OUT"
 [ -n "$base" ] || fail "${org}/${repo} has no default branch (an empty repository?)"
 enc_base="$(jq -rn --arg v "$base" '$v | @uri')"
 
-probe "read ${file} on ${base}" "repos/${org}/${repo}/contents/${file}?ref=${enc_base}" \
-  --jq '.sha + " " + (.content | gsub("\n"; ""))'
-[ "$ST" = ok ] || fail "${org}/${repo} has no ${file} on ${base}"
+for candidate in "${candidates[@]}"; do
+  probe "read ${candidate} on ${base}" "repos/${org}/${repo}/contents/${candidate}?ref=${enc_base}" \
+    --jq '.sha + " " + (.content | gsub("\n"; ""))'
+  if [ "$ST" = ok ]; then
+    file="$candidate"
+    break
+  fi
+done
+[ -n "$file" ] || fail "${org}/${repo} has no CODEOWNERS (.github/, root or docs/) on ${base}"
 sha="${OUT%% *}"
 printf '%s' "${OUT#* }" | base64 --decode >"$work/CODEOWNERS" || fail "${file} could not be decoded"
 

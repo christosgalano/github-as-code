@@ -9,7 +9,7 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/bin"
 
 # The repository example-org/acme-new: default branch `main` (head abc123), a CODEOWNERS whose sha is f00d. The scenario comes from
-# the environment: STUB_CODEOWNERS (a file with the content), STUB_BRANCH (the branch exists; STUB_BRANCH_CODEOWNERS is its file,
+# the environment: STUB_CODEOWNERS (a file with the content), STUB_PATH (where the file is, default .github/CODEOWNERS), STUB_BRANCH (the branch exists; STUB_BRANCH_CODEOWNERS is its file,
 # default the same as on main), STUB_PRS (open pull requests from it), STUB_FAIL ("METHOD path-prefix": that call answers a 500). Every call is logged as "METHOD path"; a PUT's decoded content
 # and message are kept, and so are a POST's title and body.
 cat >"$tmp/bin/gh" <<'STUB'
@@ -41,10 +41,10 @@ if [ -n "${STUB_FAIL:-}" ] && [ "${method} ${path}" != "${method} ${path#"${STUB
 fi
 case "${method} ${path}" in
   "GET repos/example-org/acme-new") echo main ;;
-  "GET repos/example-org/acme-new/contents/.github/CODEOWNERS?ref=main")
+  "GET repos/example-org/acme-new/contents/${STUB_PATH:-.github/CODEOWNERS}?ref=main")
     if [ -z "${STUB_CODEOWNERS:-}" ]; then echo "gh: Not Found (HTTP 404)" >&2; exit 1; fi
     echo "f00d $(base64 <"$STUB_CODEOWNERS" | tr -d '\n')" ;;
-  "GET repos/example-org/acme-new/contents/.github/CODEOWNERS?ref=set-owner-team")
+  "GET repos/example-org/acme-new/contents/${STUB_PATH:-.github/CODEOWNERS}?ref=set-owner-team")
     f="${STUB_BRANCH_CODEOWNERS:-${STUB_CODEOWNERS:-}}"
     if [ -z "${STUB_BRANCH:-}" ] || [ -z "$f" ]; then echo "gh: Not Found (HTTP 404)" >&2; exit 1; fi
     echo "b0b0 $(base64 <"$f" | tr -d '\n')" ;;
@@ -53,7 +53,7 @@ case "${method} ${path}" in
   "GET repos/example-org/acme-new/pulls?state=open&head=example-org:set-owner-team") echo "${STUB_PRS:-0}" ;;
   "GET repos/example-org/acme-new/branches/main") echo abc123 ;;
   "POST repos/example-org/acme-new/git/refs") echo '{}' ;;
-  "PUT repos/example-org/acme-new/contents/.github/CODEOWNERS") echo '{}' ;;
+  "PUT repos/example-org/acme-new/contents/${STUB_PATH:-.github/CODEOWNERS}") echo '{}' ;;
   "POST repos/example-org/acme-new/pulls") echo "https://github.com/example-org/acme-new/pull/1" ;;
   *) echo "gh: Not Found (HTTP 404)" >&2; exit 1 ;;
 esac
@@ -102,6 +102,33 @@ check "the commit message" "chore: set the owner team to acme-team" "$(cat "$tmp
 check "the pull request title" "chore: set the owner team to acme-team" "$(cat "$tmp/pr-title")"
 check "the pull request body" "Replaces the placeholder in .github/CODEOWNERS with @example-org/acme-team, so the team reviews every change. Review and merge it." "$(cat "$tmp/pr-body")"
 has "the pull request is reported" "https://github.com/example-org/acme-new/pull/1"
+check "a CODEOWNERS in .github/ is the only one read" "GET repos/example-org/acme-new/contents/.github/CODEOWNERS?ref=main" \
+  "$(grep -E '^GET repos/example-org/acme-new/contents/' "$tmp/calls" | paste -sd, -)"
+
+# CODEOWNERS where else GitHub reads it: the root, then docs/, each only when the ones before it are absent
+reset
+STUB_CODEOWNERS="$tmp/with-placeholder" STUB_PATH=CODEOWNERS run acme-team
+check "a CODEOWNERS at the root succeeds" 0 "$code"
+check "after .github/ is found absent" "GET repos/example-org/acme-new/contents/.github/CODEOWNERS?ref=main,GET repos/example-org/acme-new/contents/CODEOWNERS?ref=main" \
+  "$(grep -E '^GET repos/example-org/acme-new/contents/' "$tmp/calls" | paste -sd, -)"
+check "the root file is the one committed" "POST repos/example-org/acme-new/git/refs,PUT repos/example-org/acme-new/contents/CODEOWNERS,POST repos/example-org/acme-new/pulls" \
+  "$(grep -E '^(POST|PUT) ' "$tmp/calls" | paste -sd, -)"
+check "with the placeholder replaced" "$(printf '# Owners\n* @example-org/acme-team\n/docs/ @example-org/docs\n')" "$(cat "$tmp/put-content")"
+check "and the pull request body names it" "Replaces the placeholder in CODEOWNERS with @example-org/acme-team, so the team reviews every change. Review and merge it." "$(cat "$tmp/pr-body")"
+reset
+STUB_CODEOWNERS="$tmp/with-placeholder" STUB_PATH=docs/CODEOWNERS run acme-team
+check "a CODEOWNERS in docs/ succeeds" 0 "$code"
+check "after .github/ and the root are found absent" "GET repos/example-org/acme-new/contents/.github/CODEOWNERS?ref=main,GET repos/example-org/acme-new/contents/CODEOWNERS?ref=main,GET repos/example-org/acme-new/contents/docs/CODEOWNERS?ref=main" \
+  "$(grep -E '^GET repos/example-org/acme-new/contents/' "$tmp/calls" | paste -sd, -)"
+check "the docs/ file is the one committed" "PUT repos/example-org/acme-new/contents/docs/CODEOWNERS" "$(grep -E '^PUT ' "$tmp/calls")"
+reset
+STUB_CODEOWNERS="$tmp/with-placeholder" STUB_PATH=docs/CODEOWNERS STUB_BRANCH=1 run acme-team
+check "a branch left by an earlier run is read at the same path" "PUT repos/example-org/acme-new/contents/docs/CODEOWNERS,POST repos/example-org/acme-new/pulls" \
+  "$(grep -E '^(POST|PUT) ' "$tmp/calls" | paste -sd, -)"
+reset
+STUB_CODEOWNERS="$tmp/with-placeholder" STUB_PATH=CODEOWNERS STUB_FAIL="GET repos/example-org/acme-new/contents/.github/" run acme-team
+check "an error that is not a 404 on .github/CODEOWNERS is a failure, not a reason to look elsewhere" 1 "$code"
+check "that writes nothing" 0 "$(wrote)"
 
 # the signoff trailer
 reset
@@ -160,6 +187,7 @@ reset
 run acme-team
 check "no CODEOWNERS file is a failure" 1 "$code"
 check "that writes nothing" 0 "$(wrote)"
+has "and names the places it looked" "has no CODEOWNERS (.github/, root or docs/) on main"
 
 # an API error midway says what was done
 reset
