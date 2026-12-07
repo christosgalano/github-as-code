@@ -34,7 +34,7 @@ What the policy then does:
 - Per-file rules (the naming rules, for example) are not in this list. Their way out is `legacy.yaml` or an `exception`.
 
 To see what a run reports, `scripts/check-config.sh` prints each failure as `FAIL - Combined - github.access - <rule>: <subject>`;
-copy the text after `github.access - `, split at the first `: `.
+copy the `<rule>: <subject>` part after `github.access -` and split it at the first colon.
 
 ## How a legacy name works
 

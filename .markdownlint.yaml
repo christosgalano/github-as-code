@@ -1,0 +1,9 @@
+# markdownlint (the pre-commit hook), on every Markdown file: the defaults, except these.
+default: true
+# A line is as long as its sentence; tables and links are never wrapped.
+MD013: false
+# A file need not start with a heading: CLAUDE.md starts with the import of AGENTS.md.
+MD041: false
+# Inline HTML only for a folded section (the pull request template).
+MD033:
+  allowed_elements: [details, summary]

@@ -1,5 +1,5 @@
 # Static checks of every change: Terraform (fmt, validate, tflint, test) of the three roots, Trivy, the policy (OPA, regal,
-# conftest over config/, the change checks against the base branch), pre-commit (YAML, JSON Schema, Rego format and actionlint),
+# conftest over config/, the change checks against the base branch), pre-commit (YAML, JSON Schema, Markdown, Rego format and actionlint),
 # the scripts, the tests of the actions and a read-only org plan against a stub GitHub API.
 # Nothing here signs in to a cloud or to the organisation, so it runs on every pull request with a read-only token.
 # Require the `checks` job (the gate) in the branch ruleset: its name stays the same whatever runs behind it.
@@ -205,7 +205,7 @@ jobs:
       - name: Install actionlint
         run: .github/scripts/install-actionlint.sh
 
-      - name: Run pre-commit (YAML, JSON Schema, Rego format and actionlint)
+      - name: Run pre-commit (YAML, JSON Schema, Markdown, Rego format and actionlint)
         env:
           # The policy job checks config with the base branch's policy on pull requests.
           SKIP: config-policy

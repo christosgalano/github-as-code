@@ -7,22 +7,23 @@ like any other change.
 | --- | --- | --- | --- |
 | The third-party actions in `.github/workflows/` and `.github/actions/`, pinned by commit with a `# vX.Y.Z` comment | `github-actions` | Mondays, 06:00 UTC | One for all of them |
 | The `integrations/github` provider and the `.terraform.lock.hcl` of the three roots | `terraform` | The first of the month, 06:00 UTC | One for the provider, covering all three lock files |
+| The hooks in `.pre-commit-config.yaml`, pinned by commit with a `# frozen: vX.Y.Z` comment | `pre-commit` | The first of the month, 06:00 UTC | One for all of them |
 
 A release is proposed seven days after it was published (`cooldown`), long enough to catch a malicious or withdrawn one. A security
-update is not delayed. Titles start `chore(ci):` and `chore(terraform):`.
+update is not delayed. Titles start `chore(ci):` (actions and hooks) and `chore(terraform):`.
 
 ## Handle a pull request
 
 The pin decides what runs with the pipeline's tokens ([pipeline](../design/pipeline.md)), so read a bump; do not approve it by habit.
 
-1. **Read the release.** For an action: the notes and the diff between the two SHAs (the pull request links both), above all for the
-   actions that run in an apply job. For the provider: the notes for any resource this repository uses.
+1. **Read the release.** For an action or a hook: the notes and the diff between the two SHAs (the pull request links both), above
+   all for the actions that run in an apply job. For the provider: the notes for any resource this repository uses.
 2. **Check it is the release it says.** The SHA is the commit the tag points to on the publisher's repository. A moved tag, or a SHA
    that belongs to no release, means close the pull request and tell the platform team.
 3. **Read the checks.** `checks` must pass. A provider bump must plan no change to any resource.
 4. **Merge** after a platform team member other than the author approves (the author is Dependabot, so any member).
-5. **After the merge,** a change to `.github/workflows/` makes `org` plan, so an `org-plan` approval waits; a provider bump plans
-   all three roots. Approve as usual ([review and approve](review-and-approve.md#after-the-merge)).
+5. **After the merge,** a bump in `terraform.yml` or in an action the `org` jobs use makes `org` plan, so an `org-plan` approval
+   waits; a bump elsewhere plans no `org`. A provider bump plans all three roots. Approve as usual ([review and approve](review-and-approve.md#after-the-merge)).
 
 `@dependabot ignore this minor version` skips a version; `@dependabot rebase` refreshes a stale pull request. A group's pull request
 cannot be split: to hold one action back, ignore it and bump the rest by hand.
@@ -58,9 +59,9 @@ The repository resource itself carries no `vulnerability_alerts`: the two Depend
 
 Bump these by hand, in their own pull request, and read the release the same way:
 
-- The `*_VERSION` values in the workflows' `env` (tool versions installed inside a `run:` step, which Dependabot does not read);
-  move the `check-jsonschema` hook revision with `CHECK_JSONSCHEMA_VERSION`.
-- The hooks in `.pre-commit-config.yaml` (pinned by SHA) and `.terraform-version`.
+- The `*_VERSION` values in the workflows' `env` (tool versions installed inside a `run:` step, which Dependabot does not read).
+  When the hooks' pull request moves the `check-jsonschema` hook, push `CHECK_JSONSCHEMA_VERSION` to the same release on its branch.
+- `.terraform-version`.
 
 ## Change the configuration
 
