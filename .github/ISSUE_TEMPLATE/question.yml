@@ -1,0 +1,11 @@
+name: Question
+description: How to do something with the template, when the docs do not answer it.
+labels: [question]
+body:
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: What you are trying to do, and which page of docs/ you read.
+    validations:
+      required: true

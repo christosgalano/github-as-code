@@ -1,0 +1,53 @@
+# Changelog
+
+What changes between releases of the template, for the people who run a copy of it. Each release is a tag (`vX.Y.Z`): compare
+your copy with the tag you took and the one you want, and read **Upgrade** first. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions [Semantic Versioning](https://semver.org/): a change
+that needs an adopter to edit their configuration is a major one.
+
+## Unreleased
+
+### Upgrade
+
+- **Secret scanning on private repositories now needs `secret_protection: true`** in `config/org/organization.yaml`. Without it,
+  a new private or internal repository is created without secret scanning and push protection, which GitHub refuses there
+  without the licence. An organisation with GitHub Secret Protection or Advanced Security sets it to keep them.
+- **New policy rules that can refuse an existing configuration:** `ruleset-checks-can-run` (a ruleset that requires an Actions
+  check reaches a repository that cannot run Actions), `ruleset-selects-a-defined-property` (a ruleset selects by a property or
+  value that is not defined) and `team-owner-is-maintainer` (an Owner joins a team as `member`). Run `task check` on your
+  `config/` before you merge the update.
+- **`merge-check-is-not-the-organisations` only warns now**, so a check can move from a repository's `merge:` block into an
+  organisation ruleset in two pull requests.
+- **The read-back after each apply is on.** Set the repository variable `TF_READBACK=false` to turn it off.
+
+### Added
+
+- A read-back after each apply: a refreshing plan with the apply's token and its plan's inputs turns the run red (the `read
+  back` job) when GitHub did not keep what was applied, without stopping the next roots (`.github/actions/terraform-readback`).
+- Policy for organisation rulesets that select repositories by a custom property, and a runbook for these groups
+  (`docs/operations/groups.md`).
+- A plan gate that refuses an update clearing the organisation's public profile, and a change check that refuses relaxing commit
+  sign-off or private forking in the same pull request that adds a repository.
+- `environments.<name>.allow_self_review` for a non-production environment, with a warning on a production name.
+- A weekly issue of stale repositories (`.github/workflows/stale-repos.yml`, `scripts/stale-repos.sh`).
+- `scripts/rules-snapshot.sh`, to compare the branch rules before and after a change.
+- `AGENTS.md`, the rules and routing for people and coding agents alike; markdownlint in the commit hooks; Dependabot for the
+  hooks; issue forms and a code of conduct.
+
+### Changed
+
+- The `org` root plans only when a file it reads changes, and the `identity` and `repos` plans read GitHub with the provider's
+  new client.
+- A new repository's owner pull request is closed and reopened after the `org` apply, so the required workflows start on it.
+- Archiving: an admin archives the repository in GitHub first, then a pull request records `archived: true`.
+- `scripts/bootstrap-owner-pr.sh` finds CODEOWNERS where GitHub looks: `.github/`, the root, then `docs/`.
+
+### Fixed
+
+- A new repository no longer fails halfway when the organisation enforces commit sign-off or forbids forking private
+  repositories: those settings are not sent.
+- The `repos` apply can set a value of a property only the organisation may set (`organization-custom-properties: write`).
+- Plans no longer show a change on every run for the merge ruleset's bypass list, which the read-only App cannot read, or for
+  the organisation's billing email, which GitHub returns to no App.
+- A required workflow ref must be a branch or tag; GitHub refuses a commit SHA.
+- The shell scripts no longer race under `pipefail` when `grep -q` exits early.

@@ -1,0 +1,44 @@
+name: Bug
+description: Something in the template does not work as its docs say.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Use made-up organisation data. Leave out tokens, keys, member lists, Terraform state and saved plans.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The command or pipeline step, what it printed, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: The smallest config/ files or fixture that shows it, and the command to run.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The release tag or commit of the template you run.
+    validations:
+      required: true
+  - type: dropdown
+    id: setup
+    attributes:
+      label: Where it runs
+      options:
+        - Local checks only
+        - Pipeline with AWS state
+        - Pipeline with Azure state
+    validations:
+      required: true
+  - type: input
+    id: plan
+    attributes:
+      label: GitHub plan and options
+      description: For example Team, Enterprise Cloud, Enterprise Managed Users, Secret Protection.

@@ -1,0 +1,20 @@
+name: Feature
+description: Something the template should manage or check.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you need
+      description: The change to the organisation you want to make through config/, and why the template cannot make it today.
+    validations:
+      required: true
+  - type: textarea
+    id: shape
+    attributes:
+      label: How it could look
+      description: A config/ file, a policy rule or a runbook step. Say which organisations it suits (GitHub plan, EMU or not).
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you do instead today
