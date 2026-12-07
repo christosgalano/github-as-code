@@ -39,7 +39,7 @@ case "$(uname -m)" in
 esac
 
 install_dir="${INSTALL_DIR:-${RUNNER_TEMP:-/tmp}/terraform-bin}/${VERSION}"
-if [ -x "${install_dir}/terraform" ] && "${install_dir}/terraform" version 2>/dev/null | head -1 | grep -qx "Terraform v${VERSION}"; then
+if [ -x "${install_dir}/terraform" ] && [ "$("${install_dir}/terraform" version 2>/dev/null | head -1)" = "Terraform v${VERSION}" ]; then
   echo "terraform ${VERSION} is already installed"
   echo "${install_dir}" >>"${GITHUB_PATH:-/dev/null}"
   exit 0

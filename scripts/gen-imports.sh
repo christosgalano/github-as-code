@@ -209,7 +209,7 @@ team_has_active_member() { # slug
   local f login
   for f in "${config}"/members/*.yaml; do
     [ -e "$f" ] || continue
-    keys_under "$f" teams | grep -qix -- "$1" || continue
+    grep -qix -- "$1" <<<"$(keys_under "$f" teams)" || continue
     login="$(lc "$(basename "$f" .yaml)")"
     if grep -q "^${login}	active$" "$work/memstate"; then return 0; fi
   done

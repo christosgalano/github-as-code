@@ -193,9 +193,9 @@ assert_markup_closed "inventory: small budget markup closed" "${WORK}/inv-small.
 # The enabled columns are stable between outcomes: the same header for an all-green and a failing run, and a disabled tool is not a column.
 generate 30 0 0 same >"${WORK}/green.jsonl"
 generate 30 5 0 same >"${WORK}/red.jsonl"
-assert_eq "columns: same header green and red (in the inventory, a green run has no inline rows)" "$(part inventory 130000 true,true,true "${WORK}/green.jsonl" | grep -m1 '^| Directory')" "$(part inventory 130000 true,true,true "${WORK}/red.jsonl" | grep -m1 '^| Directory')"
-assert_eq "columns: and the red head has it too" "$(part inventory 130000 true,true,true "${WORK}/green.jsonl" | grep -m1 '^| Directory')" "$(part head 130000 true,true,true "${WORK}/red.jsonl" | grep -m1 '^| Directory')"
-assert_eq "columns: a disabled tool is not a column" "| Directory | terraform fmt | terraform validate | terraform test |" "$(part head 130000 true,false,true "${WORK}/red.jsonl" | grep -m1 '^| Directory')"
+assert_eq "columns: same header green and red (in the inventory, a green run has no inline rows)" "$(grep -m1 '^| Directory' <<<"$(part inventory 130000 true,true,true "${WORK}/green.jsonl")")" "$(grep -m1 '^| Directory' <<<"$(part inventory 130000 true,true,true "${WORK}/red.jsonl")")"
+assert_eq "columns: and the red head has it too" "$(grep -m1 '^| Directory' <<<"$(part inventory 130000 true,true,true "${WORK}/green.jsonl")")" "$(grep -m1 '^| Directory' <<<"$(part head 130000 true,true,true "${WORK}/red.jsonl")")"
+assert_eq "columns: a disabled tool is not a column" "| Directory | terraform fmt | terraform validate | terraform test |" "$(grep -m1 '^| Directory' <<<"$(part head 130000 true,false,true "${WORK}/red.jsonl")")"
 # Many tflint findings over many directories: grouped by rule with the complete count, the list cut by the budget with an honest count, why/fix once.
 generate 100 0 30 many >"${WORK}/many.jsonl"
 part findings 30000 true,true,false "${WORK}/many.jsonl" >"${WORK}/many-findings.md"

@@ -18,7 +18,7 @@ if ! [[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
   exit 2
 fi
 
-if command -v conftest >/dev/null 2>&1 && conftest --version 2>/dev/null | grep -q "^Conftest: ${version}$"; then
+if command -v conftest >/dev/null 2>&1 && grep -q "^Conftest: ${version}$" <<<"$(conftest --version 2>/dev/null)"; then
   echo "conftest ${version} is already installed"
   exit 0
 fi
