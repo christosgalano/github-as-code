@@ -1,0 +1,4 @@
+# The Owners of this fixture: example-lead is one, so only its team role is wrong.
+owners:
+  logins:
+    - example-lead

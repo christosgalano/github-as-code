@@ -121,8 +121,9 @@ def bullets($items): if ($items | length) == 0 then "- none" else $items | map("
 | ([$raw.teams[] | .slug as $s | .members[]? | {login, slug: $s, role}] | group_by(.login)
     | map(.[0].login as $l | ($raw.members | any(.login == $l and .role == "admin")) as $owner
         | {key: $l, value: (map(select(.slug | IN($managed_team_slugs[]))
-            # Only an Owner stays a team maintainer; for anyone else the team file names a lead instead.
-            | {key: .slug, value: (if .role == "maintainer" and ($owner | not) then "member" else .role end)}) | from_entries)})
+            # Only an Owner stays a team maintainer; for anyone else the team file names a lead instead. GitHub stores an Owner as
+            # maintainer of every team they join, whichever list shows them.
+            | {key: .slug, value: (if $owner then "maintainer" elif .role == "maintainer" then "member" else .role end)}) | from_entries)})
     | from_entries) as $member_teams
 
 # Rulesets: those every field of which the files can say. The others are reported, with what stopped them.

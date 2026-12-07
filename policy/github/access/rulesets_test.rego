@@ -130,32 +130,168 @@ test_a_ruleset_on_main_by_pattern_counts if {
 
 test_enforcing_control_checks_requires_the_named_app_and_an_owner_only_bypass if {
 	strict_limits := object.union(limits, {"control_checks": ["check"], "enforce_control_checks": true})
+	control_only := {"names": ["github-as-code"]}
 	every invalid in [
-		ruleset_for({"all": true}, {"required_status_checks": {"checks": [{"context": "check"}]}}, {}),
-		ruleset_for({"all": true}, required_checks, {"bypass": [{"team": "acme-web-developers"}]}),
-		ruleset_for({"all": true}, required_checks, {"bypass": [{"actor_type": "RepositoryRole", "actor_id": 5}]}),
+		ruleset_for(control_only, {"required_status_checks": {"checks": [{"context": "check"}]}}, {}),
+		ruleset_for(control_only, required_checks, {"bypass": [{"team": "acme-web-developers"}]}),
+		ruleset_for(control_only, required_checks, {"bypass": [{"actor_type": "RepositoryRole", "actor_id": 5}]}),
 	] {
 		access.deny == {required_checks_warning} with input as array.concat(base, [invalid]) with data.limits as strict_limits with time.now_ns as now
 	}
-	good := ruleset_for({"all": true}, required_checks, {"bypass": [{"actor_type": "OrganizationAdmin"}]})
+	good := ruleset_for(control_only, required_checks, {"bypass": [{"actor_type": "OrganizationAdmin"}]})
 	count(access.deny) == 0 with input as array.concat(base, [good]) with data.limits as strict_limits with time.now_ns as now
 }
 
-test_a_repository_check_already_required_by_the_org_on_that_branch_is_denied if {
-	repo := file("repos/acme-api.yaml", {
-		"name": "acme-api", "team": "acme-web-developers", "access": {"acme-web-developers": "push"}, "actions": true,
-		"merge": {"required_checks": [{"context": "check", "app": "github-actions"}]},
-	})
-	org := ruleset_for({"names": ["acme-api"]}, required_checks, {})
-	denials := access.deny with input as array.concat(base, [repo, org]) with data.limits as limits with time.now_ns as now
-	denials == {`merge-check-is-not-the-organisations: acme-api requires "check", which org/rulesets/checks.yaml already requires there; remove it from merge`}
+# A repository's merge block: acme-api requires "check", as its own CI reports it, and is in the ci: shared group.
+merge_repo := file("repos/acme-api.yaml", {
+	"name": "acme-api", "team": "acme-web-developers", "access": {"acme-web-developers": "push"}, "actions": true,
+	"properties": {"ci": "shared"},
+	"merge": {"required_checks": [{"context": "check", "app": "github-actions"}]},
+})
+
+ci_property := file("org/properties/ci.yaml", {"type": "single_select", "allowed_values": ["shared", "other"], "editable_by": "org_actors"})
+
+# The warnings these tests are about; the base input has others (the control repository's required checks).
+ruleset_warnings(warnings) := {w | some w in warnings; regex.match(`^(merge-check|ruleset-)`, w)}
+
+# A warning, not a refusal: moving a check from merge: to a group needs both until the organisation ruleset is live.
+test_a_repository_check_an_org_ruleset_also_requires_on_that_branch_warns if {
+	every repositories in [{"all": true}, {"names": ["acme-*"]}, {"property": {"name": "ci", "values": ["shared"]}}] {
+		inputs := array.concat(base, [merge_repo, ci_property, ruleset_for(repositories, required_checks, {})])
+		count({m | some m in access.deny; startswith(m, "merge-check")}) == 0 with input as inputs with data.limits as limits with time.now_ns as now
+		warnings := access.warn with input as inputs with data.limits as limits with time.now_ns as now
+		`merge-check-is-not-the-organisations: acme-api requires "check", which org/rulesets/checks.yaml also requires there; remove it from merge once that is live` in warnings
+	}
 }
 
-test_the_same_check_can_be_required_on_distinct_branches if {
-	repo := file("repos/acme-api.yaml", {
-		"name": "acme-api", "team": "acme-web-developers", "access": {"acme-web-developers": "push"}, "actions": true,
-		"merge": {"required_checks": [{"context": "check", "app": "github-actions"}]},
-	})
-	org := ruleset_for({"names": ["acme-api"]}, required_checks, {"branches": ["refs/heads/release/**"]})
-	count(access.deny) == 0 with input as array.concat(base, [repo, org]) with data.limits as limits with time.now_ns as now
+test_a_repository_check_is_its_own_where_the_org_ruleset_does_not_reach_cover_or_enforce if {
+	every case in [
+		ruleset_for({"names": ["acme-frontend"]}, required_checks, {}),
+		ruleset_for({"names": ["acme-*"]}, required_checks, {"branches": ["refs/heads/release/**"]}),
+		ruleset_for({"all": true, "exclude": ["acme-api"]}, required_checks, {}),
+		ruleset_for({"property": {"name": "ci", "values": ["other"]}}, required_checks, {}),
+		ruleset_for({"names": ["acme-api"]}, required_checks, {"enforcement": "evaluate"}),
+	] {
+		inputs := array.concat(base, [merge_repo, ci_property, case])
+		warnings := access.warn with input as inputs with data.limits as limits with time.now_ns as now
+		count({w | some w in warnings; startswith(w, "merge-check")}) == 0
+	}
+}
+
+test_a_ruleset_selecting_an_undefined_property_or_value_is_denied if {
+	every case in [
+		[{"name": "cii", "values": ["shared"]}, "ruleset-selects-a-defined-property: checks selects by cii, which has no file in org/properties/"],
+		[{"name": "ci", "values": ["sahred"]}, "ruleset-selects-a-defined-property: checks selects ci = sahred, which the property does not allow"],
+	] {
+		inputs := array.concat(base, [ci_property, ruleset_for({"property": case[0]}, {"deletion": true}, {})])
+		access.deny == {case[1]} with input as inputs with data.limits as limits with time.now_ns as now
+	}
+}
+
+test_a_defined_property_and_value_pass if {
+	owner := file("org/properties/owner.yaml", {"type": "string"})
+	every repositories in [
+		{"property": {"name": "ci", "values": ["shared", "other"]}},
+		{"property": {"name": "owner", "values": ["anything"]}},
+	] {
+		inputs := array.concat(base, [ci_property, owner, ruleset_for(repositories, {"deletion": true}, {})])
+		count(access.deny) == 0 with input as inputs with data.limits as limits with time.now_ns as now
+	}
+}
+
+test_a_true_false_selector_takes_true_or_false if {
+	flag := file("org/properties/flag.yaml", {"type": "true_false"})
+	good := ruleset_for({"property": {"name": "flag", "values": ["true"]}}, {"deletion": true}, {})
+	count(access.deny) == 0 with input as array.concat(base, [flag, good]) with data.limits as limits with time.now_ns as now
+	bad := ruleset_for({"property": {"name": "flag", "values": ["yes"]}}, {"deletion": true}, {})
+	access.deny == {"ruleset-selects-a-defined-property: checks selects flag = yes, which the property does not allow"} with input as array.concat(base, [flag, bad]) with data.limits as limits with time.now_ns as now
+}
+
+# Without the property files in the input, an unknown name cannot be told from a run that left them out.
+test_a_selector_is_not_judged_without_the_property_files if {
+	inputs := array.concat(base, [ruleset_for({"property": {"name": "cii", "values": ["shared"]}}, {"deletion": true}, {})])
+	count(access.deny) == 0 with input as inputs with data.limits as limits with time.now_ns as now
+}
+
+test_a_selector_property_repository_admins_can_change_warns if {
+	editable := file("org/properties/ci.yaml", {"type": "single_select", "allowed_values": ["shared"], "editable_by": "org_and_repo_actors"})
+	org := ruleset_for({"property": {"name": "ci", "values": ["shared"]}}, {"deletion": true}, {})
+	warnings := access.warn with input as array.concat(base, [editable, org]) with data.limits as limits with time.now_ns as now
+	ruleset_warnings(warnings) == {"ruleset-selector-is-org-only: checks selects by ci, which repository admins can change; set editable_by: org_actors"}
+}
+
+test_a_selector_property_only_the_organisation_sets_passes if {
+	org := ruleset_for({"property": {"name": "ci", "values": ["true"]}}, {"deletion": true}, {})
+	every definition in [{"type": "true_false"}, {"type": "true_false", "editable_by": "org_actors"}] {
+		inputs := array.concat(base, [file("org/properties/ci.yaml", definition), org])
+		warnings := access.warn with input as inputs with data.limits as limits with time.now_ns as now
+		count(ruleset_warnings(warnings)) == 0
+	}
+}
+
+no_actions_repo(properties) := file("repos/acme-api.yaml", {"name": "acme-api", "team": "acme-web-developers", "access": {"acme-web-developers": "push"}, "properties": properties})
+
+checks_can_run_denial := "ruleset-checks-can-run: org/rulesets/checks.yaml requires GitHub Actions checks on acme-api, which cannot run Actions (its file does not say actions: true)"
+
+actions_policy(enabled) := file("org/actions.yaml", {"enabled_repositories": enabled, "allowed_actions": "selected"})
+
+test_a_ruleset_with_actions_checks_needs_actions_where_it_applies if {
+	archived := file("repos/acme-old.yaml", {"name": "acme-old", "team": "acme-web-developers", "access": {"acme-web-developers": "push"}, "archived": true, "properties": {"ci": "shared"}})
+	every rules in [
+		required_checks,
+		{"required_workflows": [{"repository": "acme-workflows", "path": ".github/workflows/ci.yml", "ref": "refs/heads/main"}]},
+	] {
+		org := ruleset_for({"property": {"name": "ci", "values": ["shared"]}}, rules, {})
+		inputs := array.concat(base, [actions_policy("selected"), ci_property, no_actions_repo({"ci": "shared"}), archived, org])
+		access.deny == {checks_can_run_denial} with input as inputs with data.limits as limits with time.now_ns as now
+	}
+}
+
+test_a_ruleset_that_needs_no_actions_or_is_not_enforced_passes_without_them if {
+	other_app := {"required_status_checks": {"checks": [{"context": "check", "integration_id": 42}]}}
+	every org in [
+		ruleset_for({"property": {"name": "ci", "values": ["shared"]}}, other_app, {}),
+		ruleset_for({"property": {"name": "ci", "values": ["shared"]}}, {"pull_request": {"approvals": 2}}, {}),
+		ruleset_for({"property": {"name": "ci", "values": ["shared"]}}, required_checks, {"enforcement": "evaluate"}),
+		ruleset_for({"property": {"name": "ci", "values": ["other"]}}, required_checks, {}),
+	] {
+		count(access.deny) == 0 with input as array.concat(base, [ci_property, no_actions_repo({"ci": "shared"}), org]) with data.limits as limits with time.now_ns as now
+	}
+}
+
+test_a_property_default_puts_a_repository_in_the_group if {
+	defaulted := file("org/properties/ci.yaml", {"type": "single_select", "required": true, "allowed_values": ["shared", "none"], "default": "shared", "editable_by": "org_actors"})
+	org := ruleset_for({"property": {"name": "ci", "values": ["shared"]}}, required_checks, {})
+	denials := access.deny with input as array.concat(base, [actions_policy("selected"), defaulted, no_actions_repo({}), org]) with data.limits as limits with time.now_ns as now
+	checks_can_run_denial in denials
+
+	# A file that sets another value is out of the group (acme-frontend, which sets none, is still in it).
+	not checks_can_run_denial in access.deny with input as array.concat(base, [actions_policy("selected"), defaulted, no_actions_repo({"ci": "none"}), org]) with data.limits as limits with time.now_ns as now
+
+	# GitHub gives a default only to a required property: an optional one's default puts nobody in the group.
+	optional := file("org/properties/ci.yaml", {"type": "single_select", "allowed_values": ["shared", "none"], "default": "shared", "editable_by": "org_actors"})
+	not checks_can_run_denial in access.deny with input as array.concat(base, [actions_policy("selected"), optional, no_actions_repo({}), org]) with data.limits as limits with time.now_ns as now
+}
+
+# The control repository is reached by a property default too: its required checks count.
+test_a_property_default_reaches_the_control_repository if {
+	defaulted := file("org/properties/ci.yaml", {"type": "single_select", "required": true, "allowed_values": ["shared"], "default": "shared"})
+	org := ruleset_for({"property": {"name": "ci", "values": ["shared"]}}, required_checks, {})
+	inputs := array.concat([f | some f in base; f.path != "repos/acme-frontend.yaml"], [defaulted, org])
+	warnings := access.warn with input as inputs with data.limits as limits with time.now_ns as now
+	not required_checks_warning in warnings
+}
+
+# Where every repository runs Actions (enabled_repositories: all, or no org/actions.yaml and so GitHub's default), a file needs no
+# actions: true for a ruleset's checks to report; with none, no repository can run them.
+test_a_ruleset_with_actions_checks_follows_the_organisations_actions_policy if {
+	org := ruleset_for({"property": {"name": "ci", "values": ["shared"]}}, required_checks, {})
+	repo := no_actions_repo({"ci": "shared"})
+	every policy in [[actions_policy("all")], []] {
+		inputs := array.flatten([base, policy, [ci_property, repo, org]])
+		count({m | some m in access.deny; startswith(m, "ruleset-checks-can-run")}) == 0 with input as inputs with data.limits as limits with time.now_ns as now
+	}
+
+	none := array.concat(base, [actions_policy("none"), ci_property, repo, org])
+	"ruleset-checks-can-run: org/rulesets/checks.yaml requires GitHub Actions checks on acme-api, which cannot run Actions (org/actions.yaml has enabled_repositories: none)" in access.deny with input as none with data.limits as limits with time.now_ns as now
 }

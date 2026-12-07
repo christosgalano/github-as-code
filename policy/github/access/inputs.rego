@@ -2,11 +2,11 @@
 # scope: package
 # description: |
 #  Rules that look across the files of config/: members/, teams/, repos/, externals/, apps/, the custom repository
-#  roles in org/repository-roles/, the rulesets in org/rulesets/ and the Actions policy in org/actions.yaml. Run with every file
-#  at once, so the input is a list of {path, contents}:
+#  roles in org/repository-roles/, the rulesets in org/rulesets/, the custom properties in org/properties/ and the Actions policy
+#  in org/actions.yaml. Run with every file at once, so the input is a list of {path, contents}:
 #    conftest test --combine config/members config/teams config/repos config/externals config/ignored-teams config/apps \
-#      config/org/repository-roles config/org/rulesets config/org/actions.yaml --policy policy --namespace github.access \
-#      --data policy/data
+#      config/org/repository-roles config/org/rulesets config/org/properties config/org/actions.yaml --policy policy \
+#      --namespace github.access --data policy/data
 #  Found problems are collected in `problem` (not `violation`: conftest treats a rule of that name as a failure).
 #  Each message starts with the id of the rule it breaks. The rules of a single file (names, visibility) are
 #  in github.repository and github.team.
@@ -54,7 +54,22 @@ membership := m if {
 
 membership_from_files if membership == "files"
 
+# Whether the organisation has GitHub Secret Protection for private and internal repositories (org/organization.yaml); without the
+# file, or the field, it has not.
+secret_protection if {
+	some file in input
+	endswith(file.path, "org/organization.yaml")
+	file.contents.organization.secret_protection == true
+}
+
 rulesets := files("rulesets")
+
+# The custom property definitions (org/properties/<name>.yaml); empty when they are not part of the input.
+properties := files("properties")
+
+# The App id GitHub Actions reports its checks as. It is GitHub's own App, the same in every organisation
+# (check_apps in terraform/repos/locals.tf maps `app: github-actions` to it).
+actions_app_id := 15368
 
 # The logins that may be organisation Owners. Loaded as data (data.owners.logins); empty means nobody may.
 default owner_logins := []

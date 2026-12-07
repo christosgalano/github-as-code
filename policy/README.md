@@ -26,7 +26,8 @@ policy/github/
                   externals.rego     reason, owner and limits for an external, and the owner who has left
                   repo_admin.rego    a team's admin on a repository, which is an exception
                   apps.rego          config/apps/
-                  rulesets.rego      bypass teams and the control repository
+                  rulesets.rego      bypass teams, groups (rulesets that select by a custom property) and the control repository
+                  security.rego      secret scanning a new private repository asks for, against the organisation's Secret Protection
                   dates.rego         end and review dates, and the warnings when they are near or past
 policy/data/
   owners.yaml   the logins that may be organisation Owners
@@ -52,7 +53,8 @@ conftest test config/repos --policy policy --namespace github.repository --data 
 conftest test config/teams --policy policy --namespace github.team --data policy/data
 # across files: every file at once
 conftest test --combine config/members config/teams config/repos config/externals config/ignored-teams config/apps \
-  config/org/repository-roles config/org/rulesets config/org/actions.yaml --policy policy --namespace github.access --data policy/data
+  config/org/repository-roles config/org/rulesets config/org/properties config/org/actions.yaml --policy policy \
+  --namespace github.access --data policy/data
 # or all of it, as CI does
 scripts/check-config.sh
 ```

@@ -26,7 +26,7 @@ An existing person joins another team. The change is in the person's file, never
 it, so choose the team first as in [access requests](access-request.md#before-choosing).
 
 1. A pull request adds `<team>: member` under `teams:` in `config/members/<login>.yaml`. The team's lead (`leads:` in
-   `config/teams/<team>.yaml`) confirms it. `maintainer` is for Owners only.
+   `config/teams/<team>.yaml`) confirms it. `maintainer` is for Owners only, and an Owner always joins as `maintainer`.
 2. The plan shows one team gaining one member; the organisation membership is unchanged.
 
 To take someone out of a team: [remove from a team](remove-from-team-and-offboarding.md#remove-from-a-team).

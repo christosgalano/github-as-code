@@ -26,7 +26,8 @@ whether it grants that repository ([access requests](../../operations/access-req
   the team's repositories in GitHub's pages, outside a pull request. Membership changes only through this repository, so only an
   Owner can hold the role when their file says `role: admin`. An Owner can also approve an exception for one login on one team
   in `policy/data/maintainers.yaml` (`team-maintainer-is-an-owner`). GitHub needs no maintainer: a team
-  with members only works.
+  with members only works. GitHub stores an Owner as maintainer of every team they join, so an Owner's file says `maintainer` for
+  each of their teams (`team-owner-is-maintainer`); `member` would show as a change on every plan.
 
 ## Add, change, remove
 

@@ -88,6 +88,19 @@ test_an_owner_may_be_a_team_maintainer if {
 	count(access.deny) == 0 with input as input_ with time.now_ns as now with data.limits as limits with data.owners.logins as ["example-owner"]
 }
 
+test_an_owner_who_joins_a_team_as_member_fails if {
+	owner := file("members/example-owner.yaml", {"login": "example-owner", "role": "admin", "teams": {"acme-web-developers": "member", "acme-web-qa": "maintainer"}})
+	qa := file("teams/acme-web-qa.yaml", {"slug": "acme-web-qa", "name": "Acme Web QA", "leads": ["example-owner"]})
+	denials := access.deny with input as array.concat(base, [owner, qa]) with time.now_ns as now with data.limits as limits with data.owners.logins as ["example-owner"]
+	denials == {"team-owner-is-maintainer: example-owner in acme-web-developers is an Owner, which GitHub stores as maintainer; write maintainer"}
+}
+
+test_an_owner_s_team_role_is_not_judged_when_the_identity_provider_owns_membership if {
+	owner := file("members/example-owner.yaml", {"login": "example-owner", "role": "admin", "teams": {"acme-web-developers": "member"}})
+	denials := access.deny with input as array.concat(idp, [owner]) with time.now_ns as now with data.limits as limits with data.owners.logins as ["example-owner"]
+	not "team-owner-is-maintainer: example-owner in acme-web-developers is an Owner, which GitHub stores as maintainer; write maintainer" in denials
+}
+
 test_a_lead_who_is_not_in_the_team_fails if {
 	input_ := array.concat(base, [file("teams/acme-web-qa.yaml", {"slug": "acme-web-qa", "name": "Acme Web QA", "leads": ["example-lead"]}), file("members/example-qa-1.yaml", {"login": "example-qa-1", "role": "member", "teams": {"acme-web-qa": "member"}})])
 	denials := access.deny with input as input_ with time.now_ns as now with data.limits as limits

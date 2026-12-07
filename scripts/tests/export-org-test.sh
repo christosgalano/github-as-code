@@ -98,6 +98,7 @@ hasnt() {
 }
 
 has "an Owner keeps the admin role" config/members/example-owner.yaml 'role: admin'
+has "an Owner listed as a team member is its maintainer, as GitHub stores it" config/members/example-owner.yaml 'acme-security-managers: maintainer'
 has "a team maintainer who is not an Owner is a member" config/members/example-dev.yaml 'acme-web-developers: member'
 has "and the team's lead" config/teams/acme-web-developers.yaml '- example-dev'
 has "a team with an organisation role is still a team, with the role" config/teams/acme-security-managers.yaml '- security_manager'

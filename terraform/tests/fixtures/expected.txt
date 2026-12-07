@@ -22,6 +22,7 @@ invalid-external-maintain-no-exception external-maintain-needs-an-exception
 invalid-team-admin-no-exception team-admin-needs-an-exception
 invalid-app-all-repositories-writes app-on-all-repositories-only-reads
 invalid-team-maintainer-not-owner team-maintainer-is-an-owner
+invalid-team-owner-is-member team-owner-is-maintainer
 invalid-ruleset-bypass-unknown-team ruleset-bypass-team-is-known
 invalid-control-repository-no-actions control-repository-runs-actions
 invalid-actions-disabled control-repository-runs-actions

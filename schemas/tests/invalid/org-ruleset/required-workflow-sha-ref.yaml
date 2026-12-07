@@ -1,0 +1,12 @@
+# expect: does not match '^refs/(heads|tags)/
+# GitHub refuses a commit SHA as a required workflow's ref (422 does not have ref): pin a protected tag instead.
+name: Pinned scan
+enforcement: active
+target: branch
+repositories:
+  all: true
+rules:
+  required_workflows:
+    - repository: acme-workflows
+      path: .github/workflows/secret-scan.yml
+      ref: 0123456789abcdef0123456789abcdef01234567

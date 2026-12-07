@@ -86,6 +86,7 @@ environment, which GitHub does not accept):
 | `idp-group-is-known` *(Terraform check)* | with `membership: identity-provider`, a team's `idp_group` is not a group GitHub knows | correct the group name |
 | `team-has-a-lead` *(warns)* | a team names no `leads:` | name one ([who confirms](../design/permissions-model/README.md#who-confirms-a-request)) |
 | `team-maintainer-is-an-owner` | a team `maintainer` is not an Owner (`role: admin`) | make them `member` |
+| `team-owner-is-maintainer` | an Owner (`role: admin`) joins a team as `member`; GitHub stores an Owner as maintainer of every team they join, so the plan would show the role changing every time (`membership: files` only) | make them `maintainer` |
 | `repository-grants-known-teams` | a repository grants a team with no file | create the team or correct the slug |
 | `repository-has-an-owner-team-it-grants` | the owner team (`team:`) is not in `access:` | grant it |
 | `repository-new-is-not-archived` | a file without an `id` (a repository to create) says `archived: true` | create it first; archive it later, in its own pull request |
@@ -100,6 +101,8 @@ environment, which GitHub does not accept):
 | `environment-reviewers-are-granted` | an environment's reviewer team is not granted on the repository | grant it `pull` |
 | `archived-repository-has-no-dependabot` | an archived repository has `dependabot:` lines | remove them in an earlier pull request |
 | `repository-internal-needs-an-exception` *(warns)* | an existing repository is `internal` with no `exception` | give the reason, or move it to `private` |
+| `secret-protection-is-available` *(warns)* | a new private or internal repository file sets `secret_scanning` or `push_protection` to `true` while `config/org/organization.yaml` does not say `secret_protection: true`; GitHub refuses them there without the licence, so the repository is created without them | set `secret_protection: true` when the organisation has GitHub Secret Protection, or remove the setting |
+| `environment-production-has-no-self-review` *(warns)* | an environment whose name has a production word (`production_environments` in `policy/data/naming.yaml`) sets `allow_self_review` | remove it, so a second person approves |
 
 ### Externals
 
@@ -126,7 +129,10 @@ environment, which GitHub does not accept):
 | `ruleset-bypass-is-not-an-app` | a ruleset lists an App or integration as a bypass actor | remove it: no App bypasses |
 | `control-repository-runs-actions` | the repository named by `control_repository` in `limits.yaml` has no file or no `actions: true` | restore it |
 | `control-repository-has-required-checks` | the active organisation rulesets on the default branch lack some named App-bound contexts, or permit bypass outside organisation Owners. Warns until `limits.enforce_control_checks` is enabled. | follow [protect the control repository](required-checks.md#protect-the-control-repository) |
-| `merge-check-is-not-the-organisations` | a repository and an organisation ruleset require the same check on an overlapping branch | keep the check in the organisation ruleset |
+| `merge-check-is-not-the-organisations` *(warns)* | a repository and an active organisation ruleset require the same check on an overlapping branch | expected while a check [moves to a group](required-checks.md#move-a-check-to-a-group); once the organisation ruleset is live, remove it from `merge:` |
+| `ruleset-selects-a-defined-property` | a ruleset selects by a property with no file in `config/org/properties/`, or by a value the property does not allow | correct the name or value, or define it first ([groups](groups.md)) |
+| `ruleset-checks-can-run` | an active ruleset that requires a GitHub Actions check or a required workflow reaches a repository that cannot run Actions: `config/org/actions.yaml` has `enabled_repositories: none`, or `selected` and the file has no `actions: true` (reached by name, by all, or by a property value the file sets or a required property's default; archived repositories and the control repository aside) | turn Actions on in that repository's file in an earlier pull request, or take it out of the ruleset |
+| `ruleset-selector-is-org-only` *(warns)* | a ruleset selects by a property that repository admins can change | set `editable_by: org_actors` in the property's file |
 | `team-grant-within-role`, `team-environment-writer-is-a-lead` | a grant exceeds a configured team-role ceiling or environment permission | use a team whose role fits the grant |
 | `app-exception-has-an-end`, `app-exception-end-is-a-date` | an App exception lacks a valid review date | set `exception_ends` to a real calendar date |
 | `app-has-an-owner-team`, `app-has-a-reason`, `app-names-known-repositories`, `app-on-all-repositories-only-reads` | an App record has no owner team or reason, names an unknown repository, or holds write on all repositories | complete the record, or select repositories |
@@ -139,11 +145,12 @@ environment, which GitHub does not accept):
 | Check | Fails when | Fix |
 | --- | --- | --- |
 | `archive-only` | a repository file becomes archived and also changes something else | archive in a pull request that changes nothing else |
-| `archived-is-frozen` | a file archived on the base branch changes in any way but dropping `archived` (and, while unarchiving, raising the owner team's grant) | an Owner unarchives it in GitHub first; make other changes in their own pull request ([archive a repository](archive-a-repository.md#remove-a-grant-from-an-archived-repository)) |
+| `archived-is-frozen` | a file archived on the base branch changes in any way but dropping `archived` (and, while unarchiving, raising the owner team's grant) | a platform team member or an Owner unarchives it in GitHub first ([undo](archive-a-repository.md#undo)); make other changes in their own pull request ([archive a repository](archive-a-repository.md#remove-a-grant-from-an-archived-repository)) |
 | `staged-team-removal` | a deleted team is, on the base branch, a repository's owner team or an environment reviewer | replace it there, merge, then delete the team ([team changes](team-changes.md#remove-a-team)) |
 | `definition-before-use` | a property or repository role added in this pull request is used by a repository file in it | define it in its own pull request first |
 | `reviewer-team-before-use` | a team added in this pull request is an environment reviewer in it | the repos plan looks the reviewer up in GitHub, and the team exists only after `identity` applies: add the team in its own pull request first |
 | `internal-needs-an-exception` | a new repository file is `internal` with no `exception` | use `private`, or give the reason |
+| `org-setting-before-new-repository` | `config/org/settings.yaml` stops enforcing sign-off or starts allowing private forks (a field the file leaves out counts as enforced), and a new repository file (no `id`; for forking, a private or internal one) is added in the same pull request | `repos` applies before `org`, so the new repository would be sent a setting GitHub still enforces and its creation fails halfway: change the setting in its own pull request first, and add the repository after `org` applies |
 | `debt-only-shrinks` | an entry is added to `policy/data/ignores.yaml` or `legacy.yaml` | fix the file instead; those lists only shrink |
 
 ## Plan gates
@@ -169,6 +176,7 @@ a root before it may already have applied. The reviewer is told why.
 | The custom properties, the settings or the Actions policy destroyed | each resets to GitHub's default for the whole organisation | keep the file; change values, not the resource |
 | The organisation's base permission set to anything but `none` | every member, present and future, would reach every repository without a reviewed grant | keep `none`; grant a team or a person, or give an organisation role |
 | The settings or an Actions policy created | they always exist in GitHub: a create means the import was left out, and the apply would overwrite the live setting unseen | import it ([adopt the organisation](adopt-the-organisation.md)) |
+| A settings update that takes a profile field (`name`, `company`, `email`, `blog`, `location`, `twitter_username`, `description`) from a value to empty | a field `config/org/settings.yaml` leaves out is planned as empty, which would clear the public profile or show the same change on every plan | write the live value into `settings.yaml`; to clear a field on purpose, clear it in GitHub first |
 
 ### repos
 
@@ -177,7 +185,7 @@ a root before it may already have applied. The reviewer is told why.
 | A replace (delete, then create) of an environment, collaborators, a property value or a deployment policy | the provider replaces them when a repository's name changes to one that does not resolve to the same id: environment secrets would be deleted and access removed for a while | stop; an Owner renames in GitHub first ([rename a repository](rename-a-repository.md)) |
 | Creating a repository that was in state and vanished on refresh | it was deleted or renamed outside, and a re-creation from the template would hide that | find out what happened; restore it ([limits](known-limitations.md#restore-a-deleted-repository)) or release it ([release from state](release-from-state.md)) |
 | An archiving plan that changes anything else | the file rule alone cannot see an earlier unapplied commit | split it: archive in its own pull request |
-| Any write to an archived repository | GitHub refuses most writes there | drop the change, or have an Owner unarchive first |
+| Any write to an archived repository | GitHub refuses most writes there | drop the change, or have a platform team member or an Owner unarchive it first ([undo](archive-a-repository.md#undo)) |
 | Creating a repository whose file has an `id` | it exists but is not in state: it needs an import | add the import ([adopt the organisation](adopt-the-organisation.md)) |
 | A repository imported in the plan while its grants are created | the grant list is authoritative: created over an unimported list, it replaces every grant without showing what it removes. A repository already in state whose earlier apply stopped before its grants gets them created; that passes | import the grants too ([adopt the organisation](adopt-the-organisation.md)) |
 | A release that deletes one of the environment's branch policies | the team would take over an environment that deploys from any branch | move each branch policy to the released address too ([release from state](release-from-state.md)) |

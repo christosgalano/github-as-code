@@ -233,7 +233,9 @@
                 "type": "string"
               },
               "ref": {
-                "type": "string"
+                "type": "string",
+                "pattern": "^refs/(heads|tags)/[^\\s]+$",
+                "description": "The branch or tag the workflow is read from, as refs/heads/<branch> or refs/tags/<tag>; refs/heads/main when left out. GitHub refuses a commit SHA (422 does not have ref): to pin a version, use a tag that a tag ruleset keeps from moving."
               }
             }
           }

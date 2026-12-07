@@ -52,6 +52,24 @@ problem contains msg if {
 }
 
 # METADATA
+# title: An Owner's team role is maintainer.
+# description: |
+#  GitHub stores an organisation Owner as maintainer of every team they join, whatever the request said. A member file with
+#  role admin that joins a team as member would show the role changing back on every plan, and the apply would never settle it.
+#  Membership comes from the files only when they are applied (membership: files).
+problem contains msg if {
+	membership_from_files
+	some login, member in members
+	is_object(member)
+	member.role == "admin"
+	teams_of := object.get(member, "teams", {})
+	is_object(teams_of)
+	some slug, role in teams_of
+	role == "member"
+	msg := sprintf("team-owner-is-maintainer: %s in %s is an Owner, which GitHub stores as maintainer; write maintainer", [login, slug])
+}
+
+# METADATA
 # title: A team's lead is one of its members.
 # description: |
 #  The lead confirms requests to join the team or for its repositories, so the lead's member file names the team. With

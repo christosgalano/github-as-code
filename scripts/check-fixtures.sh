@@ -7,6 +7,7 @@
 # The policy also needs the control repository (limits.control_repository in policy/data/limits.yaml) to exist and run Actions.
 # A fixture that has no file for it gets a copy with one, with its own owner team and member; a fixture that has one (the
 # control repository's own case) keeps that file. Fixtures also receive a ruleset with the configured control checks.
+# A fixture with a policy-data/ directory (its own owners.yaml, for example) runs with those files in place of policy/data's.
 # Usage: scripts/check-fixtures.sh
 set -euo pipefail
 
@@ -37,13 +38,19 @@ add_control_repository() { # fixture copy
 }
 
 run() {
-  local json copy
+  local json copy data="policy/data"
   copy="${work}/$(basename "$1")"
-  rm -rf "$copy"
+  rm -rf "$copy" "${copy}.data"
   cp -R "$1" "$copy"
+  if [ -d "${copy}/policy-data" ]; then
+    data="${copy}.data"
+    cp -R policy/data "$data"
+    cp "${copy}/policy-data/"*.yaml "$data/"
+    rm -rf "${copy}/policy-data"
+  fi
   find "$copy" -name '*.yaml' -exec perl -pi -e "s/2099-12-31/${valid_date}/g" {} +
   add_control_repository "$copy"
-  json="$(conftest test --combine "$copy" --policy policy --data policy/data --namespace github.access --output json --no-color || true)"
+  json="$(conftest test --combine "$copy" --policy policy --data "$data" --namespace github.access --output json --no-color || true)"
   if ! jq -e 'type == "array"' >/dev/null 2>&1 <<<"$json"; then
     echo "conftest did not produce a report for $1" >&2
     exit 2
@@ -63,7 +70,7 @@ while read -r dir rule; do
   failures="$(run "${fixtures}/${dir}" | jq -r '.[].failures // [] | .[].msg')"
   if [ -z "$failures" ]; then
     echo "expected ${dir} to fail on ${rule}, but it passed"; status=1
-  elif echo "$failures" | grep -qv "^${rule}:"; then
+  elif grep -qv "^${rule}:" <<<"$failures"; then
     echo "expected ${dir} to fail on ${rule} only, but:"; echo "  ${failures//$'\n'/$'\n'  }"; status=1
   fi
 done <"${fixtures}/expected.txt"

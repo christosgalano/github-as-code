@@ -1,7 +1,9 @@
 package github.access
 
-# Organisation rulesets (org/rulesets/<name>.yaml), and what the access rules check about them: that a bypass team exists, and that
-# the repository which runs this repository's own pipeline runs Actions and has a ruleset that requires status checks.
+# Organisation rulesets (org/rulesets/<name>.yaml), and what the access rules check about them: that a bypass team exists, that a
+# ruleset selecting by a custom property (a group) names one that exists and is set by the organisation only, that its checks can
+# run where it applies, and that the repository which runs this repository's own pipeline runs Actions and has a ruleset that
+# requires status checks.
 
 # METADATA
 # title: A ruleset's bypass teams exist.
@@ -46,6 +48,91 @@ problem contains msg if {
 }
 
 # METADATA
+# title: A ruleset selects repositories by a property value that exists.
+# description: |
+#  A ruleset that selects repositories by a custom property names a property in org/properties/ and only values it allows
+#  (`true` or `false` for a true_false property, one of `allowed_values` for a single select). A misspelled name or value selects
+#  no repository, and the rule it carries applies nowhere without any error. Checked when the property files are in the input.
+problem contains msg if {
+	count(properties) > 0
+	some name, ruleset in rulesets
+	property := ruleset_property(ruleset)
+	not property.name in object.keys(properties)
+	msg := sprintf("ruleset-selects-a-defined-property: %s selects by %s, which has no file in org/properties/", [name, property.name])
+}
+
+problem contains msg if {
+	some name, ruleset in rulesets
+	property := ruleset_property(ruleset)
+	definition := properties[property.name]
+	is_object(definition)
+	object.get(definition, "type", null) != "string"
+	some value in object.get(property, "values", [])
+	not sprintf("%v", [value]) in property_values(definition)
+	msg := sprintf("ruleset-selects-a-defined-property: %s selects %s = %v, which the property does not allow", [name, property.name, value])
+}
+
+# METADATA
+# title: A ruleset's checks can run where it applies.
+# description: |
+#  An active ruleset that requires a GitHub Actions check or a required workflow blocks every pull request in a repository that does
+#  not run Actions: the check never reports. Every repository it reaches (by all, by name, or by a property value the file sets or
+#  a required property's default), unless archived, runs Actions under the organisation's Actions policy (runs_actions). The control
+#  repository has its own rule (control-repository-runs-actions).
+problem contains msg if {
+	some ruleset_name, ruleset in rulesets
+	is_object(ruleset)
+	ruleset.enforcement == "active"
+	needs_actions(ruleset)
+	some name, repo in repos
+	is_object(repo)
+	object.get(repo, "archived", false) != true
+	not runs_actions(repo)
+	name != control_repository
+	ruleset_reaches(ruleset, name)
+	msg := sprintf("ruleset-checks-can-run: org/rulesets/%s.yaml requires GitHub Actions checks on %s, which cannot run Actions (%s)", [ruleset_name, name, actions_reason])
+}
+
+# Whether a repository may run Actions under org/actions.yaml: every repository with enabled_repositories: all, or without the file
+# (the organisation's own setting is then not known here, and GitHub's default is all); only those whose file says actions: true
+# with selected; none with none.
+runs_actions(_) if org_actions_scope == "all"
+
+runs_actions(repo) if {
+	org_actions_scope == "selected"
+	repo.actions == true
+}
+
+default org_actions_scope := "all"
+
+org_actions_scope := scope if {
+	is_object(org_actions)
+	scope := object.get(org_actions, "enabled_repositories", "all")
+}
+
+default actions_reason := "its file does not say actions: true"
+
+actions_reason := "org/actions.yaml has enabled_repositories: none" if org_actions_scope == "none"
+
+# The property selector of a ruleset ({name, values}), undefined when it selects repositories another way.
+ruleset_property(ruleset) := property if {
+	is_object(ruleset)
+	property := object.get(object.get(ruleset, "repositories", {}), "property", null)
+	is_object(property)
+}
+
+property_values(definition) := {"true", "false"} if definition.type == "true_false"
+
+property_values(definition) := {v | some v in object.get(definition, "allowed_values", [])} if definition.type != "true_false"
+
+needs_actions(ruleset) if count(object.get(object.get(ruleset, "rules", {}), "required_workflows", [])) > 0
+
+needs_actions(ruleset) if {
+	some check in ruleset_checks(ruleset)
+	check.integration_id == actions_app_id
+}
+
+# METADATA
 # title: The control repository has required checks.
 # description: |
 #  An active branch ruleset must reach the control repository and require status checks from a named App. An organisation
@@ -73,17 +160,32 @@ control_check_problem contains msg if {
 
 enforce_control_checks if data.limits.enforce_control_checks == true
 
+# METADATA
+# scope: rule
+# title: A property that selects a ruleset is set by the organisation only.
+# description: |
+#  Advisory. A repository admin who can edit the property can take the repository out of the ruleset it selects. A property used
+#  as a ruleset selector has editable_by: org_actors (the default when the field is left out).
+warn contains msg if {
+	some name, ruleset in rulesets
+	property := ruleset_property(ruleset)
+	definition := properties[property.name]
+	is_object(definition)
+	object.get(definition, "editable_by", "org_actors") != "org_actors"
+	msg := sprintf("ruleset-selector-is-org-only: %s selects by %s, which repository admins can change; set editable_by: org_actors", [name, property.name])
+}
+
 warn contains msg if {
 	not enforce_control_checks
 	some msg in control_check_problem
 }
 
+warn contains msg if some msg in duplicate_merge_checks
+
 deny contains msg if {
 	enforce_control_checks
 	some msg in control_check_problem
 }
-
-deny contains msg if some msg in duplicate_merge_checks
 
 # The checks count when they require a specific App and only organisation Owners can bypass.
 
@@ -105,8 +207,13 @@ control_required_contexts contains check.context if {
 ruleset_checks(ruleset) := object.get(object.get(object.get(ruleset, "rules", {}), "required_status_checks", {}), "checks", [])
 
 # METADATA
-# title: A repository check belongs in one ruleset at the same scope.
-# description: Require a context once where the organisation and repository rulesets cover the same branch.
+# title: A repository check belongs in one ruleset at the same scope, for long.
+# description: |
+#  Advisory. Require a context once where the organisation and repository rulesets cover the same branch: a check an active
+#  organisation ruleset already requires there belongs to it, not to the repository's `merge:` block too. A warning, not a
+#  refusal: moving a check from `merge:` to a group needs both for a while, because repos applies before org, and removing it from
+#  `merge:` in the same pull request would leave it unrequired until org applies. Remove it from `merge:` in a later pull request,
+#  once the organisation ruleset is live (docs/operations/required-checks.md#move-a-check-to-a-group).
 duplicate_merge_checks contains msg if {
 	some name, repo in repos
 	is_object(repo)
@@ -120,7 +227,10 @@ duplicate_merge_checks contains msg if {
 	branches_overlap(merge, ruleset)
 	some org_check in ruleset_checks(ruleset)
 	org_check.context == check.context
-	msg := sprintf("merge-check-is-not-the-organisations: %s requires %q, which org/rulesets/%s.yaml already requires there; remove it from merge", [name, check.context, ruleset_name])
+	msg := sprintf(
+		"merge-check-is-not-the-organisations: %s requires %q, which org/rulesets/%s.yaml also requires there; remove it from merge once that is live",
+		[name, check.context, ruleset_name],
+	)
 }
 
 branches_overlap(merge, ruleset) if {
@@ -152,7 +262,8 @@ matches_ref(patterns, ref) if {
 }
 
 # Whether a ruleset's `repositories` selector reaches a repository: all of them (less the excluded), a name or glob in names,
-# or a custom property value the repository file sets.
+# or a custom property value the repository file sets, or, when the file does not set it, the default of a required property (GitHub
+# gives a default only to a required property).
 ruleset_reaches(ruleset, name) if {
 	selector := object.get(ruleset, "repositories", {})
 	selector.all == true
@@ -168,8 +279,19 @@ ruleset_reaches(ruleset, name) if {
 
 ruleset_reaches(ruleset, name) if {
 	property := ruleset.repositories.property
-	value := object.get(repos[name], "properties", {})[property.name]
+	default_value := property_default(property.name)
+	value := object.get(object.get(repos[name], "properties", {}), property.name, default_value)
+	value != null
 	sprintf("%v", [value]) in property.values
+}
+
+# The default GitHub gives a repository that sets no value of the property: a required property's, else none.
+default property_default(_) := null
+
+property_default(name) := value if {
+	definition := object.get(properties, name, {})
+	definition.required == true
+	value := object.get(definition, "default", null)
 }
 
 ruleset_excludes(selector, name) if {
