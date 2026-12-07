@@ -198,6 +198,9 @@ resource "github_organization_settings" "this" {
 
   lifecycle {
     prevent_destroy = true
+    # GitHub does not return the billing email to a GitHub App, so every refreshed plan would show it changing. It is left as the
+    # state has it; an update sends it only when that is not empty (known-limitations.md#billing-email).
+    ignore_changes = [billing_email]
   }
 }
 

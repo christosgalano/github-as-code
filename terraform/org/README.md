@@ -27,7 +27,9 @@ on/off setting. The settings, the custom properties and the Actions policy have 
 organisation to GitHub's defaults, or delete a property and every repository's value of it. To stop managing one, remove it from state
 with a `removed` block (`lifecycle { destroy = false }`) in the same pull request. Property defaults are set at creation and ignore
 later changes because of a provider read issue. See [property default](../../docs/operations/known-limitations.md#property-default)
-when updating one.
+when updating one. The settings ignore `billing_email` once in state, because GitHub does not return it to an App
+([billing email](../../docs/operations/known-limitations.md#billing-email)), and the org plan gate refuses an update that would empty a
+profile field such as `description` ([checks](../../docs/operations/checks.md#org)).
 
 ## Order with the other roots
 

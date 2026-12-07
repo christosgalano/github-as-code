@@ -371,3 +371,28 @@ run "selected_repositories_need_at_least_one" {
 
   expect_failures = [terraform_data.rule["actions-run-somewhere"]]
 }
+
+# GitHub does not return the billing email to a GitHub App, so the settings ignore it once they are in state. The two runs share a
+# state of their own: the first applies the settings (mocked), the second plans a file whose billing email differs.
+run "the_settings_are_in_state" {
+  command   = apply
+  state_key = "billing-email"
+
+  variables {
+    data_dir = "tests/fixtures/settings"
+  }
+}
+
+run "a_billing_email_change_plans_nothing" {
+  command   = plan
+  state_key = "billing-email"
+
+  variables {
+    data_dir = "tests/fixtures/settings-billing-changed"
+  }
+
+  assert {
+    condition     = one(github_organization_settings.this).billing_email == "billing@example.com"
+    error_message = "the billing email stays as the state has it: a refreshed plan would otherwise always show it changing"
+  }
+}

@@ -99,3 +99,28 @@ deny contains msg if {
 		[rc.address, "lift ignore_changes = [default_value] in terraform/org/main.tf in this pull request (known-limitations, property default)"],
 	)
 }
+
+# METADATA
+# title: An update does not clear the organisation's profile.
+# description: |
+#  The profile is often set in GitHub's pages, and a field config/org/settings.yaml leaves out is planned as empty. Taking one from
+#  a value to empty either clears the public profile, or, where the provider leaves an empty field out of the request, shows the
+#  same change on every plan. Write the live value into settings.yaml; to clear a field on purpose, clear it in GitHub first.
+deny contains msg if {
+	some rc in managed
+	rc.type == "github_organization_settings"
+	"update" in rc.change.actions
+	before := object.get(rc.change, "before", {})
+	after := object.get(rc.change, "after", {})
+	some field in profile_fields
+	not is_empty(object.get(before, field, null))
+	is_empty(object.get(after, field, null))
+	msg := sprintf("plan: %s would clear the organisation's %s (%q); write the live value into config/org/settings.yaml", [rc.address, field, before[field]])
+}
+
+# The organisation's public profile, which the settings resource writes.
+profile_fields := ["name", "company", "email", "blog", "location", "twitter_username", "description"]
+
+is_empty(null)
+
+is_empty(value) if trim_space(value) == ""
