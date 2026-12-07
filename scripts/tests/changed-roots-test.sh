@@ -20,6 +20,10 @@ g() { git -C "$repo" -c user.name=t -c user.email=t@example.com "$@"; }
 commit() { # path: change it and commit; prints the new commit
   mkdir -p "$repo/$(dirname "$1")"; echo "$RANDOM" >>"$repo/$1"; g add -A; g commit -q -m "$1"; g rev-parse HEAD
 }
+put() { # path, line: append the line to the file and commit; prints the new commit
+  mkdir -p "$repo/$(dirname "$1")"; printf '%s\n' "$2" >>"$repo/$1"; g add -A; g commit -q -m "$1"; g rev-parse HEAD
+}
+sync_all() { export SYNCED_IDENTITY="$1" SYNCED_REPOS="$1" SYNCED_ORG="$1"; }
 
 status=0
 run() { # event [base]: the three lines, joined by spaces
@@ -42,8 +46,41 @@ check "on main, an org setting plans org only" "identity=false repos=false org=t
 base2="$(g rev-parse HEAD)"
 export SYNCED_IDENTITY="$base2" SYNCED_REPOS="$base2" SYNCED_ORG="$base2"
 commit config/repos/app.yaml >/dev/null
-check "a repository file plans identity, repos and org" "identity=true repos=true org=true" "$(run push)"
-check "the same on a pull request, without org" "identity=true repos=true org=false" "$(run pull_request "$base2")"
+check "a repository file plans identity and repos, not org" "identity=true repos=true org=false" "$(run push)"
+check "the same on a pull request" "identity=true repos=true org=false" "$(run pull_request "$base2")"
+put config/repos/app.yaml "actions: true" >/dev/null
+check "a repository that turns Actions on plans org" "identity=true repos=true org=true" "$(run push)"
+sync_all "$(g rev-parse HEAD)"
+put config/repos/app.yaml "team: platform" >/dev/null
+check "a change to a repository that runs Actions, not to actions, plans no org" "identity=true repos=true org=false" "$(run push)"
+put config/repos/new.yaml "actions: true  # runs the scan" >/dev/null
+check "a new repository with Actions plans org" "identity=true repos=true org=true" "$(run push)"
+sync_all "$(g rev-parse HEAD)"
+put config/repos/quiet.yaml "actions: false" >/dev/null
+check "a new repository without Actions plans no org" "identity=true repos=true org=false" "$(run push)"
+sed -i.bak 's/^actions: true$/actions: false/' "$repo/config/repos/app.yaml" && rm "$repo/config/repos/app.yaml.bak"
+g add -A && g commit -q -m off
+check "a repository that turns Actions off plans org" "identity=true repos=true org=true" "$(run push)"
+sync_all "$(g rev-parse HEAD)"
+g rm -q config/repos/new.yaml && g commit -q -m remove
+check "removing a repository with Actions plans org" "identity=true repos=true org=true" "$(run push)"
+sync_all "$(g rev-parse HEAD)"
+commit config/teams/web.yaml >/dev/null
+commit policy/github/access/access.rego >/dev/null
+commit schemas/repo.schema.json >/dev/null
+commit terraform/modules/config/main.tf >/dev/null
+commit .github/workflows/daily-check.yml >/dev/null
+commit .github/actions/terraform-trivy/scan.sh >/dev/null
+check "a team, the policy, schemas, the shared module, another workflow or action plan no org" \
+  "identity=true repos=true org=false" "$(run push)"
+commit policy/github/plan/org/org.rego >/dev/null
+check "org's plan gate plans org" "identity=true repos=true org=true" "$(run push)"
+sync_all "$(g rev-parse HEAD)"
+commit .github/actions/terraform-plan/plan.sh >/dev/null
+check "an action the org jobs use plans org" "identity=true repos=true org=true" "$(run push)"
+sync_all "$(g rev-parse HEAD)"
+commit .terraform-version >/dev/null
+check "the Terraform version plans every root" "identity=true repos=true org=true" "$(run push)"
 
 base3="$(g rev-parse HEAD)"
 export SYNCED_IDENTITY="$base3" SYNCED_REPOS="$base3" SYNCED_ORG="$base3"
@@ -55,7 +92,7 @@ check "the identity root plans repos too" "identity=true repos=true org=false" "
 base4="$(g rev-parse HEAD)"
 export SYNCED_IDENTITY="$base4" SYNCED_REPOS="$base4" SYNCED_ORG="$base4"
 commit scripts/active-members.sh >/dev/null
-check "a shared script can affect all roots" "identity=true repos=true org=true" "$(run push)"
+check "a shared script plans identity and repos, not org" "identity=true repos=true org=false" "$(run push)"
 commit .github/workflows/terraform.yml >/dev/null
 check "the workflow plans every root" "identity=true repos=true org=true" "$(run push)"
 

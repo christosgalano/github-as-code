@@ -46,9 +46,9 @@ plan once it has run, then approve `org-apply`. The approver is someone other th
 | The change | Approvals |
 | --- | --- |
 | A member, a team, or an external's file | `identity-apply` for a member or team; `repos-apply` for the external's `users:` lines |
-| A repository's file | `repos-apply`, and `org-plan` (the file carries `actions:`) |
-| A new repository | `repos-apply`, and `org-plan` |
-| A file in `config/org/`, or `terraform/org/`, `terraform/modules/`, `.github/workflows/`, `policy/`, `schemas/`, `.terraform-version` | `org-plan` |
+| A repository's file | `repos-apply`; `org-plan` too when the change turns `actions: true` on or off |
+| A new repository | `repos-apply`; `org-plan` too when the file says `actions: true` |
+| A file in `config/org/`, `terraform/org/` or `policy/github/plan/org/`, an action the `org` jobs use, `terraform.yml`, `.terraform-version` | `org-plan` ([what plans `org`](../design/pipeline.md#one-run)) |
 
 - **Reject** a plan nobody can explain. Nothing is applied; fix forward with a new pull request.
 - **A run that was cancelled, rejected or failed** is caught up by the next run on `main`, which plans from the real state. A re-run of

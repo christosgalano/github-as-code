@@ -120,6 +120,14 @@ A repository is created with the template's `main`, and a file cannot choose ano
 Classic branch protection remains managed in GitHub. To take over an existing repository ruleset for CI checks, supply its ID in a
 [`merge:` block](required-checks.md#take-over-an-existing-ruleset). Other rulesets keep their existing management.
 
+### Merge ruleset bypass
+
+The bypass list of a `merge:` ruleset is set when `repos` creates the ruleset and is not compared afterwards: GitHub returns it only
+to a caller that can edit the ruleset, so the read-only plan App reads it as empty. A bypass a repository admin adds in GitHub is not
+seen by any plan or drift check and stays until an Owner removes it. The organisation audit log (`action:repository_ruleset`) shows
+who changed it, and an Owner reads it with `gh api repos/<org>/<name>/rulesets/<id> --jq .bypass_actors`. Deleting the ruleset is
+still seen: the next plan creates it again.
+
 ### Repository secrets, hooks, keys
 
 Secrets, variables, webhooks and deploy keys are outside Terraform, and values are never in the files or the state. Hygiene inventories
@@ -221,3 +229,25 @@ defaults on creation and ignores default changes on existing properties to avoid
 required property whose state shows an empty default, temporarily remove `ignore_changes = [default_value]` from the resource.
 Review the plan for every property it affects and restore the workaround in a follow-up. The org plan gate refuses an update to a
 required property with an empty default. [Provider issue #3580](https://github.com/integrations/terraform-provider-github/issues/3580).
+
+### Billing email
+
+GitHub does not return the organisation's billing email to a GitHub App, so a plan by either App would always show it changing. The
+org root sends the file's `billing_email` only when it creates the settings, and ignores the field after that: an update sends what
+the state holds, and leaves the field out when that is empty, as it is after an import. An Owner changes it in GitHub's organisation
+settings, and the file keeps the same address as a record.
+
+### Read back
+
+The read-back after an apply ([pipeline](../design/pipeline.md#the-saved-plan)) fails the `read back` job when GitHub does not
+hold what was applied. The apply itself succeeded, and its report says what it changed; the read-back step of its job lists what
+remains. Read it:
+
+- **The same resource each time, with the same value:** GitHub keeps something else than the file says, often because an
+  organisation setting overrides it or the provider does not send the field on create. Correct the file to what GitHub keeps, or
+  set it once in GitHub, in a pull request whose plan then shows no change.
+- **A change made in GitHub between the plan and the apply:** the next run's plan shows it; review it there.
+- **Something GitHub settles later than the pause allows:** the next plan (the nightly drift run, or a run of the workflow by
+  hand) shows no change for it. Do not re-run the apply job: its saved plan no longer matches the state and is refused.
+
+Until the cause is fixed, `TF_READBACK=false` turns the read-back off; set it back once the next apply reads back clean.

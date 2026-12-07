@@ -5,7 +5,11 @@
 #   - the roots run identity, repos, org, each plan after the apply before it
 #   - the org job names that scripts/synced-commit.sh reads
 #   - the cloud sign-in happens only in the six environments, and the elevated App token never reaches a pull request
-#   - the owner pull request is opened only for repositories the applied plan created
+#   - the owner pull request is opened only for repositories the applied plan created, and reopened after the org apply
+#   - the repos apply token can set a property only the organisation may set; the org apply token can reopen a pull request
+#   - the identity and repos plans read with the provider's new client; the applies and the org plan keep the legacy one
+#   - every apply reads back its root last, after a successful apply, with the inputs its plan had
+#   - the drift job keeps the stale-repositories report and never fails on it
 #   - the workflow is off until the backend and the organisation are set
 # Usage: scripts/tests/plan-apply-test.sh [workflow-file]   (default .github/workflows/terraform.yml)
 # Needs conftest (it reads the YAML, as scripts/check-change.py does) and jq.
@@ -103,6 +107,63 @@ check "the owner pull requests run only for created repositories, after the appl
   .jobs["apply-repos"].steps | (map(.uses // "" | test("/terraform-apply$")) | index(true)) as $apply |
     (map(.name == "Owner pull requests") | index(true)) as $owner |
     $apply != null and $owner != null and $apply < $owner and (.[$owner].if | test("created != .\\[\\].")) and (.[$owner].run | test("bootstrap-owner-pr.sh"))'
+
+check "org apply reopens the owner pull requests, after its apply, for the repositories the plan created" '
+  .jobs["plan-org"].outputs.created == "${{ needs.plan-repos.outputs.created }}" and
+  (.jobs["apply-org"].steps | (map(.uses // "" | test("/terraform-apply$")) | index(true)) as $apply |
+    (map(.name == "Reopen the owner pull requests") | index(true)) as $reopen |
+    $apply != null and $reopen != null and $apply < $reopen and (.[$reopen].if | test("created != .\\[\\].")) and
+    (.[$reopen].env.CREATED == "${{ needs.plan-org.outputs.created }}") and
+    (.[$reopen].run | test("gh pr reopen")))'
+owner_branch="$(sed -nE 's/^branch="([^"]+)"$/\1/p' "$root/scripts/bootstrap-owner-pr.sh")"
+check "the org apply reopens the pull request from the branch bootstrap-owner-pr.sh opens it from" "
+  \"${owner_branch}\" != \"\" and
+  (.jobs[\"apply-org\"].steps[] | select(.name == \"Reopen the owner pull requests\") | .run | contains(\"--head ${owner_branch} \"))"
+
+# The read-back is the last step of each apply job, runs only after a successful apply (even when a step between failed), never
+# fails its job (the next roots still apply), can be turned off, and plans the root the job applied. The read back job turns the
+# run red from the apply jobs' outputs, holds no permission, and no job waits for it.
+for pair in identity:terraform/identity repos:terraform/repos org:terraform/org; do
+  root_name="${pair%%:*}" dir="${pair#*:}"
+  check "apply (${root_name}) reads back ${dir} as its last step, only after a successful apply, without failing the job" "
+    .jobs[\"apply-${root_name}\"] | .outputs.readback == \"\${{ steps.readback.outcome }}\" and
+    (.steps | (map(.id == \"apply\" and ((.uses // \"\") | test(\"/terraform-apply$\"))) | index(true)) as \$apply |
+      (map(.id == \"readback\" and ((.uses // \"\") | test(\"/terraform-readback$\"))) | index(true)) as \$back |
+      \$apply != null and \$back == length - 1 and \$apply < \$back and
+      .[\$back].with[\"working-directory\"] == \"${dir}\" and .[\$back][\"continue-on-error\"] == true and
+      (.[\$back].if | contains(\"!cancelled()\") and contains(\"steps.apply.outcome == 'success'\") and contains(\"vars.TF_READBACK != 'false'\")))"
+done
+check "identity reads back with the members list its plan had, not one read again" '
+  .jobs["plan-identity"].outputs["active-members"] == "${{ steps.members.outputs.list }}" and
+  (.jobs["apply-identity"].steps[] | select(.id == "readback") | .env.TF_VAR_active_members) == "${{ needs.plan-identity.outputs.active-members }}" and
+  ([.jobs["apply-identity", "apply-repos", "apply-org"].steps[] | (.run // "") | test("active-members.sh|existing-envs.sh")] | any | not)'
+check "the read back job turns the run red from the apply jobs alone, with no permission, and nothing waits for it" '
+  .jobs.readback.needs == ["apply-identity", "apply-repos", "apply-org"] and .jobs.readback.permissions == {} and
+  (.jobs.readback.steps[0].run | test("failure")) and
+  ([.jobs[] | (.needs // []) | if type == "string" then [.] else . end | index("readback")] | map(select(. != null)) | length == 0)'
+
+# The App token of each apply asks for what its root and its steps need.
+token() { # job: the inputs of its github-app-token step
+  printf '[.jobs["%s"].steps[] | select((.uses // "") | test("/github-app-token$")) | .with][0]' "$1"
+}
+check "the repos apply token can set a property value only the organisation may set (editable_by: org_actors)" "
+  $(token apply-repos) | .[\"organization-custom-properties\"] == \"write\" and .[\"repository-custom-properties\"] == \"write\""
+check "the org apply token can close and reopen the owner pull request; the org plan token cannot" "
+  ($(token apply-org) | .[\"pull-requests\"] == \"write\") and ($(token plan-org) | has(\"pull-requests\") | not)"
+
+# The new client sends requests in parallel; an apply applies exactly the saved plan, so only the plans that read take it.
+check "the identity and repos plans read with the new client, on pull requests, main and at night" '
+  [.jobs["plan-identity", "plan-repos"].env.GITHUB_LEGACY_CLIENT] | unique == ["false"]'
+check "the applies and the org plan keep the legacy client" '
+  [.jobs["apply-identity", "apply-repos", "plan-org", "apply-org"] | (.env // {}) | has("GITHUB_LEGACY_CLIENT")] | any | not'
+
+check "the drift job keeps the stale-repositories report, with a threshold from STALE_REPOS_DAYS, and never fails on it" '
+  .jobs.drift.steps | (map(.name == "Stale repositories") | index(true)) as $stale |
+    (map(.with.name == "stale-repos") | index(true)) as $upload |
+    $stale != null and $upload != null and $stale < $upload and
+    (.[$stale].run | test("scripts/stale-repos.sh") and test("::warning::")) and
+    (.[$stale].env.STALE_DAYS | contains("vars.STALE_REPOS_DAYS") and contains("180")) and
+    .[$upload].with["if-no-files-found"] == "ignore"'
 
 # A script that reads GitHub fails its step: its output goes through an assignment, never straight into echo "$(...)", whose
 # status is echo's.

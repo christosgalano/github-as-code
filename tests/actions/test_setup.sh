@@ -13,6 +13,10 @@ mkdir -p "${stub}"
 cat >"${stub}/terraform" <<'EOF'
 #!/usr/bin/env bash
 echo "$*" >>"${STUB_LOG}"
+if [ "$1" = init ] && [ -n "${STUB_INIT_ERROR:-}" ]; then
+  echo "${STUB_INIT_ERROR}" >&2
+  exit 1
+fi
 EOF
 chmod +x "${stub}/terraform"
 
@@ -48,6 +52,30 @@ run_stub noinit INIT=false
 assert_eq "init: false only prints the version" "version" "$(cat "${WORK}/noinit.log")"
 
 if run_stub bad BACKEND_CONFIG="not-a-pair" 2>/dev/null; then fail "a backend line without = is rejected"; else pass "a backend line without = is rejected"; fi
+
+# A 403 from an azurerm state store names the missing state and the fix; any other failure is passed through as it is.
+init_fails() { # <name> <terraform error> [env...]; run in its own directory (backend.sh writes _backend.tf there)
+  local name="$1" error="$2"
+  shift 2
+  mkdir -p "${WORK}/${name}"
+  : >"${WORK}/${name}.log"
+  if (cd "${WORK}/${name}" && env PATH="${stub}:${PATH}" STUB_LOG="${WORK}/${name}.log" GITHUB_ENV="${WORK}/${name}.env" \
+    STUB_INIT_ERROR="${error}" "$@" "${script}" >"${WORK}/${name}.out" 2>&1); then
+    fail "${name}: a failed init fails the step"
+  else
+    pass "${name}: a failed init fails the step"
+  fi
+}
+az403='Error: Error acquiring the state lock: blobs.Client#AcquireLease: Failure responding to request: StatusCode=403 Code="AuthorizationPermissionMismatch"'
+init_fails az403 "${az403}" BACKEND=azurerm BACKEND_KEY=identity.tfstate TF_STATE_PREFIX=acme TF_STATE_STORAGE_ACCOUNT=acmestate TF_STATE_CONTAINER=tfstate
+assert_contains "azurerm 403: terraform's error is shown" "$(cat "${WORK}/az403.out")" "AuthorizationPermissionMismatch"
+assert_contains "azurerm 403: names the missing state and the fix" "$(cat "${WORK}/az403.out")" "If acme/identity.tfstate does not exist yet, init tries to write it empty"
+init_fails azother 'Error: Failed to get existing workspaces: StatusCode=404 ContainerNotFound' BACKEND=azurerm BACKEND_KEY=identity.tfstate TF_STATE_STORAGE_ACCOUNT=acmestate TF_STATE_CONTAINER=tfstate
+assert_not_contains "azurerm, not a 403: no hint" "$(cat "${WORK}/azother.out")" "does not exist yet"
+init_fails aznum 'Error: storage account unreachable (RequestId 4031-aa) after 403 ms' BACKEND=azurerm BACKEND_KEY=identity.tfstate TF_STATE_STORAGE_ACCOUNT=acmestate TF_STATE_CONTAINER=tfstate
+assert_not_contains "azurerm, a 403 that is not a status: no hint" "$(cat "${WORK}/aznum.out")" "does not exist yet"
+init_fails s3403 'Error: AccessDenied: StatusCode: 403' BACKEND=s3 BACKEND_KEY=identity.tfstate TF_STATE_BUCKET=b TF_STATE_REGION=r
+assert_not_contains "s3 403: no azurerm hint (S3 writes no state on init)" "$(cat "${WORK}/s3403.out")" "does not exist yet"
 
 # The real thing: init the fixture root (built-in resources only, local state) with a read-only lock file.
 root="${WORK}/root"

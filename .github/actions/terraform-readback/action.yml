@@ -1,0 +1,35 @@
+name: "Terraform: Read back an apply"
+description: >-
+  After an apply, plans the same root again, refreshing from GitHub with the apply's token and its plan's inputs, and fails when
+  the plan still proposes a change to a resource: GitHub accepted a request but kept less than was sent, and only the next plan would show
+  it. Changes to outputs alone pass. A plan that still differs, or that fails, is run again after a pause: GitHub settles some writes
+  a moment later, and a read can fail for a moment. It writes nothing: the plan takes no lock and is not saved. Run it after
+  terraform-apply, in the same job.
+inputs:
+  working-directory:
+    description: Terraform root module, the one the apply ran in.
+    required: true
+  name:
+    description: Name shown in the report.
+    required: true
+  attempts:
+    description: Plans in all before the step fails, the first included.
+    required: false
+    default: '2'
+  wait:
+    description: Seconds to wait before planning again.
+    required: false
+    default: '20'
+runs:
+  using: composite
+  steps:
+    - name: Read back the apply
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        # The read-back only reads, so it takes the provider's new client, which reads in parallel, as the plans do.
+        GITHUB_LEGACY_CLIENT: 'false'
+        NAME: ${{ inputs.name }}
+        ATTEMPTS: ${{ inputs.attempts }}
+        WAIT: ${{ inputs.wait }}
+      run: '"$GITHUB_ACTION_PATH/readback.sh"'

@@ -123,10 +123,11 @@ jobs:
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     environment: identity-plan
+    # The provider's new client sends requests in parallel and handles the rate limits itself, so the plan reads GitHub in a
+    # fraction of the time; on pull requests, on main and at night alike. An apply applies exactly the saved plan, so the client
+    # changes only how the plan reads. The applies and the org plan keep the legacy client.
     env:
-      GITHUB_LEGACY_CLIENT: >-
-        ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.drift != true
-        && github.ref == 'refs/heads/main')) && 'true' || 'false' }}
+      GITHUB_LEGACY_CLIENT: 'false'
     permissions:
       actions: read
       contents: read
@@ -134,6 +135,9 @@ jobs:
       pull-requests: write
     outputs:
       has-changes: ${{ steps.plan.outputs.has_changes }}
+      # The list the plan was made with, for the read-back in apply-identity: someone who accepts an invitation in between must not
+      # look like GitHub refusing the apply.
+      active-members: ${{ steps.members.outputs.list }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -164,10 +168,12 @@ jobs:
 
       # Team membership and organisation roles go only to people who have accepted their invitation. Fails closed.
       - name: Active members
+        id: members
         # An assignment, not echo "$(...)": the script's failure must fail the step, not leave the variable empty.
         run: |
           members="$(scripts/active-members.sh "$TF_VAR_organization")"
           echo "TF_VAR_active_members=${members}" >> "$GITHUB_ENV"
+          echo "list=${members}" >> "$GITHUB_OUTPUT"
 
       - name: Set up Terraform (identity)
         uses: ./.github/actions/terraform-setup
@@ -207,6 +213,8 @@ jobs:
       contents: read
       id-token: write
       pull-requests: write
+    outputs:
+      readback: ${{ steps.readback.outcome }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -255,7 +263,23 @@ jobs:
           backend-key: identity.tfstate
 
       - name: Apply identity
+        id: apply
         uses: ./.github/actions/terraform-apply
+        with:
+          working-directory: terraform/identity
+          name: identity
+
+      # The read-back: a refreshing plan with this job's token and its plan's inputs must propose no change to a resource, or GitHub
+      # did not keep what was applied (.github/actions/terraform-readback). Runs when the apply succeeded, even if a step after it
+      # failed. A failure does not fail this job, so the next roots still apply; the job read-back fails the run at the end. Off
+      # with the repository variable TF_READBACK=false.
+      - name: Read back identity
+        id: readback
+        if: "!cancelled() && steps.apply.outcome == 'success' && vars.TF_READBACK != 'false'"
+        continue-on-error: true
+        uses: ./.github/actions/terraform-readback
+        env:
+          TF_VAR_active_members: ${{ needs.plan-identity.outputs.active-members }}
         with:
           working-directory: terraform/identity
           name: identity
@@ -273,10 +297,9 @@ jobs:
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     environment: repos-plan
+    # The provider's new client, as in plan-identity.
     env:
-      GITHUB_LEGACY_CLIENT: >-
-        ${{ (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.drift != true
-        && github.ref == 'refs/heads/main')) && 'true' || 'false' }}
+      GITHUB_LEGACY_CLIENT: 'false'
     permissions:
       actions: read
       contents: read
@@ -381,6 +404,8 @@ jobs:
       contents: read
       id-token: write
       pull-requests: write
+    outputs:
+      readback: ${{ steps.readback.outcome }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -412,6 +437,9 @@ jobs:
           azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
           azure-subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
+      # Organisation custom properties write: GitHub lets only an organisation actor set the value of a property that says
+      # editable_by: org_actors, and refuses a repository-level token (422 "Actor doesn't have permissions to edit properties").
+      # It sets values only; defining a property is admin, which only org asks for.
       - name: Get the App token
         id: token
         uses: ./.github/actions/github-app-token
@@ -426,6 +454,7 @@ jobs:
           members: read
           pages: read
           repository-custom-properties: write
+          organization-custom-properties: write
 
       - name: Set up Terraform (repos)
         uses: ./.github/actions/terraform-setup
@@ -435,6 +464,7 @@ jobs:
           backend-key: repos.tfstate
 
       - name: Apply repos
+        id: apply
         uses: ./.github/actions/terraform-apply
         with:
           working-directory: terraform/repos
@@ -457,6 +487,19 @@ jobs:
             scripts/bootstrap-owner-pr.sh "$TF_VAR_organization" "$name" "$team" "$signoff" || status=1
           done < <(jq -r '.[] | "\(.name) \(.team)"' <<<"$CREATED")
           exit "$status"
+
+      # The read-back: a refreshing plan with this job's token and its plan's inputs must propose no change to a resource, or GitHub
+      # did not keep what was applied (.github/actions/terraform-readback). Runs when the apply succeeded, even if a step after it
+      # failed. A failure does not fail this job, so the next roots still apply; the job read-back fails the run at the end. Off
+      # with the repository variable TF_READBACK=false.
+      - name: Read back repos
+        id: readback
+        if: "!cancelled() && steps.apply.outcome == 'success' && vars.TF_READBACK != 'false'"
+        continue-on-error: true
+        uses: ./.github/actions/terraform-readback
+        with:
+          working-directory: terraform/repos
+          name: repos
 
   # org needs organisation administration write even to read its rulesets, so its plan waits for an approval too, and org-apply
   # applies exactly the plan that org-plan saved. It plans after repos applied (or had nothing to apply): a new repository must
@@ -483,6 +526,8 @@ jobs:
       id-token: write
     outputs:
       has-changes: ${{ steps.plan.outputs.has_changes }}
+      # Passed on for apply-org, which reopens these repositories' owner pull requests once they may run Actions.
+      created: ${{ needs.plan-repos.outputs.created }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -554,6 +599,8 @@ jobs:
       contents: read
       id-token: write
       pull-requests: write
+    outputs:
+      readback: ${{ steps.readback.outcome }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -596,6 +643,8 @@ jobs:
           organization-custom-roles: write
           actions: read
           members: read
+          # To close and reopen a new repository's owner pull request after the apply (below).
+          pull-requests: write
 
       - name: Set up Terraform (org)
         uses: ./.github/actions/terraform-setup
@@ -605,13 +654,90 @@ jobs:
           backend-key: org.tfstate
 
       - name: Apply org
+        id: apply
         uses: ./.github/actions/terraform-apply
+        with:
+          working-directory: terraform/org
+          name: org
+
+      # A new repository's owner pull request opens in apply-repos, before this apply lets the repository run Actions, so the
+      # organisation's required workflows and checks never start on it and it cannot merge. Closing and reopening it starts them:
+      # events made with an App's token start workflows, the workflow's own token's do not. A no-op when the run created no
+      # repository or a repository has no unmerged owner pull request (no template repository, or already merged). The apply has
+      # succeeded by now, so a failure here only warns, and names the pull request to reopen by hand.
+      - name: Reopen the owner pull requests
+        if: needs.plan-org.outputs.created != '[]' && needs.plan-org.outputs.created != ''
+        env:
+          CREATED: ${{ needs.plan-org.outputs.created }}
+        run: |
+          retry() { local i; for i in 1 2 3; do "$@" && return 0; sleep $((i * 5)); done; return 1; }
+          while read -r name; do
+            repo="${TF_VAR_organization}/${name}"
+            if ! found="$(retry gh pr list -R "$repo" --head set-owner-team --state all --json number,state \
+                --jq '[.[] | select(.state != "MERGED")][0] | select(.) | "\(.number) \(.state)"')"; then
+              echo "::warning::${name}: could not read its owner pull request; close and reopen it by hand"
+              continue
+            fi
+            if [ -z "$found" ]; then
+              echo "${name}: no unmerged owner pull request"
+              continue
+            fi
+            read -r pr state <<<"$found"
+            if [ "$state" = "OPEN" ] && ! retry gh pr close "$pr" -R "$repo"; then
+              echo "::warning::${name}: could not close #${pr}; close and reopen it by hand"
+              continue
+            fi
+            if retry gh pr reopen "$pr" -R "$repo"; then
+              echo "${name}: reopened #${pr}"
+            else
+              echo "::warning::${name}: #${pr} is closed and could not be reopened; reopen it by hand"
+            fi
+          done < <(jq -r '.[].name' <<<"$CREATED")
+
+      # The read-back (see apply-identity); it does not fail this job.
+      - name: Read back org
+        id: readback
+        if: "!cancelled() && steps.apply.outcome == 'success' && vars.TF_READBACK != 'false'"
+        continue-on-error: true
+        uses: ./.github/actions/terraform-readback
         with:
           working-directory: terraform/org
           name: org
 
   # One report of every root this run planned, from the status records the plans uploaded: the job summary and, on a pull
   # request, one sticky comment. It applies nothing.
+  # The read-backs of the applies, as one result: red when any root's read-back found that GitHub did not keep what was applied.
+  # The apply jobs stay green so the next roots apply; this job is where the run turns red. It reads only the jobs' outputs.
+  readback:
+    name: read back
+    needs: [apply-identity, apply-repos, apply-org]
+    if: >-
+      !cancelled() && (needs.apply-identity.result == 'success' || needs.apply-repos.result == 'success' ||
+      needs.apply-org.result == 'success')
+    runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Read-back results
+        env:
+          IDENTITY: ${{ needs.apply-identity.outputs.readback }}
+          REPOS: ${{ needs.apply-repos.outputs.readback }}
+          ORG: ${{ needs.apply-org.outputs.readback }}
+        run: |
+          status=0
+          for root in identity repos org; do
+            var="${root^^}"
+            case "${!var}" in
+              success) echo "${root}: GitHub matches what was applied" ;;
+              failure)
+                echo "::error::${root}: the read-back after the apply found changes GitHub did not keep; see the apply (${root}) job"
+                status=1
+                ;;
+              *) echo "${root}: no read-back (not applied, or TF_READBACK=false)" ;;
+            esac
+          done
+          exit "$status"
+
   overview:
     name: overview
     needs: [changes, plan-identity, plan-repos, plan-org]
@@ -659,7 +785,7 @@ jobs:
   # identity and repos above ran read-only and saved nothing; this job adds the branch rules every repository has today
   # (scripts/effective-rules.sh, with the read-only App), compares them with the last night's (scripts/rules-diff.py) and keeps both
   # as artifacts. The daily check puts its report in the daily-check issue. It never fails on drift: a red run means the check
-  # itself could not run.
+  # itself could not run. It also keeps the list of stale repositories (scripts/stale-repos.sh) for the weekly stale-repos.yml.
   drift:
     if: >-
       !cancelled() && (github.event_name == 'schedule' || inputs.drift == true) &&
@@ -733,6 +859,29 @@ jobs:
           path: ${{ runner.temp }}/drift-report.md
           retention-days: 35
           if-no-files-found: error
+          overwrite: true
+
+      # Repositories not archived with no push in STALE_REPOS_DAYS days (default 180), for the weekly stale-repositories issue
+      # (stale-repos.yml). It needs the organisation-wide read this job already holds. A failed read is a warning and leaves no
+      # report; it never fails the drift job.
+      - name: Stale repositories
+        if: "!cancelled()"
+        env:
+          STALE_DAYS: ${{ vars.STALE_REPOS_DAYS || '180' }}
+        run: |
+          if report="$(scripts/stale-repos.sh "$TF_VAR_organization" "$STALE_DAYS")"; then
+            printf '%s\n' "$report" >"$RUNNER_TEMP/stale-repos.md"
+          else
+            echo "::warning::The stale-repositories report could not be read."
+          fi
+      - name: Upload the stale-repositories report
+        if: "!cancelled()"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: stale-repos
+          path: ${{ runner.temp }}/stale-repos.md
+          retention-days: 35
+          if-no-files-found: ignore
           overwrite: true
 
       - name: Fail if the drift check was incomplete

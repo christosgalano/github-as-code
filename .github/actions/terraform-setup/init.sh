@@ -3,6 +3,7 @@
 #
 # In: INIT (true|false), BACKEND (s3, azurerm or empty: see backend.sh), BACKEND_CONFIG (one key=value per line, or a JSON object {"bucket": "...", "key": "...", ...}),
 #     BACKEND_KEY, LOCKFILE (value for -lockfile, may be empty).
+# A failed init with azurerm that the state store refused (403) also says how to create a missing state.
 set -euo pipefail
 
 {
@@ -55,5 +56,17 @@ fi
 
 echo "::group::terraform init"
 echo "terraform init ${args[*]}"
-terraform init "${args[@]}"
+log="$(mktemp)"
+trap 'rm -f "${log}"' EXIT
+status=0
+terraform init "${args[@]}" 2>&1 | tee "${log}" || status=$?
 echo "::endgroup::"
+if [ "${status}" -ne 0 ]; then
+  # With azurerm, init writes an empty state when the blob is missing, even with -lock=false, and a read-only plan identity
+  # gets a 403 for it. Name the fix rather than leave a bare authorisation error.
+  if [ "${BACKEND:-}" = azurerm ] && grep -qE 'StatusCode=403|status code 403|AuthorizationPermissionMismatch|AuthorizationFailure' "${log}"; then
+    key="${TF_STATE_PREFIX:+${TF_STATE_PREFIX%/}/}${BACKEND_KEY:-}"
+    echo "::error::terraform-setup: the state store refused this identity (403). If ${key} does not exist yet, init tries to write it empty, which a read-only plan identity cannot: upload the empty state once with the apply identity (docs/operations/pipeline.md, the state store)." >&2
+  fi
+  exit "${status}"
+fi

@@ -34,15 +34,15 @@ The levels follow GitHub's
 | Permission (settings page) | Level | Key | Used by | For |
 | --- | --- | --- | --- | --- |
 | Repository permissions: Administration | Read and write | `administration` | `repos` | create a repository from the template; its settings, topics, default branch and vulnerability alerts; team and collaborator grants and invitations; environments, their reviewers and deployment branches |
-| Repository permissions: Contents | Read and write | `contents` | `repos` | read the template; the owner branch and its `.github/CODEOWNERS` commit (only when the organisation has a template repository) |
-| Repository permissions: Pull requests | Read and write | `pull_requests` | `repos` | the owner pull request |
+| Repository permissions: Contents | Read and write | `contents` | `repos` | read the template; the owner branch and its CODEOWNERS commit (only when the organisation has a template repository) |
+| Repository permissions: Pull requests | Read and write | `pull_requests` | `repos`, `org` (its apply) | the owner pull request; the `org` apply closes and reopens it once the new repository may run Actions, so its required workflows start |
 | Repository permissions: Actions | Read-only | `actions` | `repos` | read an environment, its deployment branch policies and its protection rules (writing them needs Administration) |
 | Repository permissions: Custom properties | Read and write | `repository_custom_properties` | `repos` | a repository's property values |
 | Repository permissions: Pages | Read-only | `pages` | `repos` | the provider reads a repository's Pages settings whenever the repository has Pages on, so the plan and the refresh fail without it; nothing sets Pages |
 | Repository permissions: Metadata | Read-only | `metadata` | all | mandatory; repositories, collaborators and topics |
 | Organization permissions: Members | Read and write | `members` | `identity` (write), `repos` and `org` (read) | membership and the Owner role, teams and team members; GitHub requires it, with repository Administration, to add, change or remove a team's grant on a repository; `org` looks up the teams a ruleset lets bypass |
 | Organization permissions: Administration | Read and write | `organization_administration` | `org` | rulesets, organisation settings, and which repositories run Actions and which actions they may use. GitHub has no read level for organisation rulesets: listing them needs write |
-| Organization permissions: Custom properties | Admin | `organization_custom_properties` | `org` | define the organisation's custom properties |
+| Organization permissions: Custom properties | Admin | `organization_custom_properties` | `org` (admin), `repos` (write) | define the organisation's custom properties; set a repository's value of a property only the organisation may set (`editable_by: org_actors`), which GitHub refuses a repository-level token (`422 Actor doesn't have permissions to edit properties`) |
 | Organization permissions: Custom repository roles | Read and write | `organization_custom_roles` | `org` | define the custom repository roles |
 | Organization permissions: Custom organization roles | Read-only | `organization_custom_org_roles` | `identity` | look up an organisation role's id by name; giving a role to a team or a person uses Members |
 
@@ -65,11 +65,13 @@ what the App holds, so a plan, which uses the read-only App, asks for none.
 | --- | --- | --- | --- |
 | plan of `identity` and `repos` | read-only | `identity-plan`, `repos-plan` (pull requests and `main`) | everything the read-only App holds |
 | `identity` apply | elevated | `identity-apply` | `members: write`, `organization_custom_org_roles: read` |
-| `repos` apply | elevated | `repos-apply` | `administration: write`, `contents: write`, `pull_requests: write`, `actions: read`, `members: read`, `pages: read`, `repository_custom_properties: write` |
-| `org` plan, then apply | elevated | `org-plan`, then `org-apply` | `organization_administration: write`, `organization_custom_properties: admin`, `organization_custom_roles: write`, `actions: read`, `members: read` |
+| `repos` apply | elevated | `repos-apply` | `administration: write`, `contents: write`, `pull_requests: write`, `actions: read`, `members: read`, `pages: read`, `repository_custom_properties: write`, `organization_custom_properties: write` |
+| `org` plan, then apply | elevated | `org-plan`, then `org-apply` | `organization_administration: write`, `organization_custom_properties: admin`, `organization_custom_roles: write`, `actions: read`, `members: read`; the apply also `pull_requests: write`, to reopen a new repository's owner pull request |
 
 The `org` plan and apply request repository Actions read so their tokens can look up repository IDs for Actions selection and required
-workflow sources.
+workflow sources. The `repos` apply's organisation custom properties write sets values only; defining a property needs admin, which
+only `org` asks for. The `org` apply's pull requests write closes and reopens a new repository's owner pull request, so its required
+workflows start ([pipeline](../pipeline.md#what-runs)).
 
 The `org` plan is not read-only, because reading rulesets needs organisation administration write, so it runs on `main` only, after
 an approval ([pipeline](../pipeline.md#one-run)). The environments and who approves them are there too.
@@ -86,7 +88,8 @@ A token with every permission above can do more than the roots do, which is why 
 - **Actions read** on all repositories: read every repository's workflow runs, logs and artifacts, which the read-only App's token on
   a pull request can do too. A secret in a log is masked, an artifact is not, so a workflow never puts a secret in one.
 - **Custom repository roles**: add a permission to a role, and so to every team that holds it.
-- **Organisation custom properties**: delete a property that a ruleset targets.
+- **Organisation custom properties**: delete a property that a ruleset targets; with write, as the `repos` apply asks for, set any
+  repository's value of any property, and so move a repository into or out of a ruleset that selects by property.
 - **Contents and pull requests**: push to any branch no ruleset protects, and open pull requests anywhere. A protected branch still
   needs a reviewed pull request, because the App bypasses no ruleset.
 

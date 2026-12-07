@@ -23,7 +23,15 @@ flowchart LR
   Without a usable baseline, the root plans. A change to `identity` also plans `repos`. Each selected root waits for prior roots to
   finish, including their applies. A clean plan means there is no apply to approve.
 - `org` plans only on `main`. Listing its rulesets needs organisation administration write. In reviewed mode the plan itself
-  waits for approval.
+  waits for approval. Each `org` plan runs as the elevated App, so `org` plans only on what it reads or what decides its plan (`scripts/changed-roots.sh`): `config/org/`,
+  `terraform/org/`, its plan gate `policy/github/plan/org/`, the actions its jobs use, `terraform.yml` and `.terraform-version`;
+  from the repository files only the Actions selection, so `config/repos/` plans `org` when the set of files that say
+  `actions: true` changes. A grant, a new repository without Actions, a team, a policy, schema or script change asks for no
+  `org-plan` approval.
+- The `identity` and `repos` plans, previews and the saved plans on `main` alike, read GitHub with the provider's new client
+  (`GITHUB_LEGACY_CLIENT=false`), which sends requests in parallel and handles the rate limits itself. An apply applies exactly the
+  saved plan, so the client changes only how the plan reads; the applies, which write, and the `org` plan keep the legacy client,
+  one request at a time.
 - To reconcile a change that started outside the files, such as a member accepting an invitation, dispatch a standard run on
   `main`. It refreshes `identity` and `repos` and selects `org` against its last successful baseline. A standard run on another branch
   produces a preview. Select the drift input to make a read-only run on any branch, including `main`.
@@ -67,6 +75,15 @@ What an approval means:
   the queue and privilege conditions.
 - **State moved.** Terraform refuses a saved plan made against a state that has since changed; the answer is a new plan and a new
   approval.
+- **Read back.** After each apply, the same job plans its root again, refreshing from GitHub with its own token and its plan's
+  inputs, and the read-back fails when that plan still proposes a change to a resource (changes to outputs alone pass). GitHub can
+  accept a request and keep less than it was sent: a role the provider leaves out on create, a grant or a setting something else
+  overrides. The read-back shows it in the run that caused it, instead of in the next plan. It sees what the roots reconcile
+  (memberships, grants, properties, environments, rulesets, the organisation's settings), not what a root ignores on purpose,
+  such as a repository's settings after creation. A plan that still differs, or fails, is made once more after a pause, because
+  GitHub settles some writes a moment later. It takes no lock and saves nothing. A failed read-back does not stop the next roots:
+  the apply job stays green and the `read back` job turns the run red, and what it lists is what the next plan would propose. The
+  repository variable `TF_READBACK=false` turns it off ([read-back failed](../operations/known-limitations.md#read-back)).
 - **What is not promised.** An approved plan is not "current `main` at the moment of approval". A run waiting for approval can apply
   its older plan while a newer run pends; at most one run pends and a newer one replaces it, and the plan summary shows how far
   `main` is ahead. A change made in GitHub's pages need not move the state, so the guards do not see it. The three roots are not one
@@ -105,7 +122,9 @@ for each: [checks](../operations/checks.md).
 
 A new repository is created by `repos` from the template repository when the organisation has one; the apply then opens the owner
 team's pull request (`scripts/bootstrap-owner-pr.sh`), and does nothing of the sort without a template
-([new repository](../operations/new-repository.md)).
+([new repository](../operations/new-repository.md)). That pull request opens before `org` lets the repository run Actions, so the
+organisation's required workflows do not start on it; the `org` apply closes and reopens it, which starts them, because events made
+with an App's token start workflows.
 
 Validation keeps this repository in the organisation's Actions selection and in a ruleset that requires its checks by their real
 context names (`control-repository-runs-actions`, `control-repository-has-required-checks`), so an Actions-policy change cannot
@@ -128,3 +147,8 @@ A drift run takes unlocked, read-only plans of `identity` and `repos`. It compar
 of each visible, unarchived repository with the previous snapshot on that branch. The report is available in the run summary
 and as an artifact. Enable the night schedule with `TF_DRIFT_ENABLED=true` to include the report in the
 [daily check](../operations/daily-check.md#live-drift).
+
+The same job lists the repositories that are not archived and have had no push in `STALE_REPOS_DAYS` days (default 180), with
+their owner team and last committer (`scripts/stale-repos.sh`, artifact `stale-repos`; a failed read only warns). Every Monday
+`stale-repos.yml` puts that list in its own issue, labelled `stale-repositories`, with only the workflow's own token
+(`actions: read`, `issues: write`); it archives nothing ([stale repositories](../operations/stale-repositories.md)).

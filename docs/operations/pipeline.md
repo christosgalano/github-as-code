@@ -33,9 +33,9 @@ flowchart LR
 | `plan (identity)` on a pull request and on `main` | `identity-plan` | plan: reads the state, writes `plans/` | read-only App, all it holds |
 | `apply (identity)` | `identity-apply` | apply: reads and writes the state, reads `plans/` | elevated App: members write, organisation custom roles read |
 | `plan (repos)` on a pull request and on `main` | `repos-plan` | plan | read-only App, all it holds |
-| `apply (repos)` | `repos-apply` | apply | elevated App: administration, contents, pull requests and repository custom properties write; actions, members and pages read |
-| `plan (org)`, `main` only, when organisation files changed | `org-plan` | apply (it saves the plan under `plans/`) | elevated App: organisation administration and custom roles write, organisation custom properties admin, actions and members read |
-| `apply (org)` | `org-apply` | apply | the same token as `plan (org)` |
+| `apply (repos)` | `repos-apply` | apply | elevated App: administration, contents, pull requests, repository and organisation custom properties write; actions, members and pages read |
+| `plan (org)`, `main` only, when what it reads changed | `org-plan` | apply (it saves the plan under `plans/`) | elevated App: organisation administration and custom roles write, organisation custom properties admin, actions and members read |
+| `apply (org)` | `org-apply` | apply | the same token as `plan (org)`, and pull requests write to reopen a new repository's owner pull request |
 
 The roots run in the order `identity`, `repos`, `org`. The `org` plan uses organisation administration write to read rulesets.
 In reviewed mode it waits for approval in `org-plan`. It runs on `main` when a file that affects it has changed since its
@@ -62,20 +62,35 @@ planned value in clear text, so `plans/` is kept where only the pipeline reads, 
 artifact holds only its location and SHA-256, and the apply refuses a plan whose hash differs
 ([state and saved plans](state.md#saved-plans)).
 
-**AWS S3**
+#### AWS S3
 
 - A bucket with versioning, default encryption (SSE-KMS or SSE-S3), Block Public Access on, and a bucket policy that denies
   non-TLS requests.
 - A lifecycle rule that expires `plans/` after a few days (a plan is useless once applied or replaced).
-- Locking is S3-native (`use_lockfile`): the apply writes `<key>.tflock` next to the state. No DynamoDB table.
+- Locking is S3-native (`use_lockfile`): the apply writes `<key>.tflock` next to the state. No DynamoDB table. A missing state
+  reads as empty, with `s3:ListBucket` (below), so the plan role's first plan needs no state written before it.
 - GitHub's OIDC provider in IAM (`token.actions.githubusercontent.com`, audience `sts.amazonaws.com`).
 
-**Azure Blob Storage**
+#### Azure Blob Storage
 
 - A storage account with shared key access off (Entra ID only), blob versioning and soft delete, public access off, and a
   container for the state.
 - A lifecycle management rule that deletes blobs under `plans/` after a few days.
 - Locking is the blob lease that the azurerm backend takes on the state blob.
+- An empty state for `identity` and `repos`, before their first plan. When a state blob is missing, the azurerm backend's
+  `terraform init` takes a lease and writes an empty state, even with `-lock=false`, and the plan identity, which only reads,
+  gets a 403. The `org` plan runs as the apply identity and writes its own. Upload the two with the apply identity or as a person
+  with Storage Blob Data Contributor on the container; `--overwrite false` leaves an existing state alone:
+
+  ```sh
+  prefix=""   # TF_STATE_PREFIX, if set
+  for root in identity repos; do
+    printf '{"version": 4, "terraform_version": "1.0.0", "serial": 0, "lineage": "%s", "outputs": {}, "resources": []}\n' \
+      "$(uuidgen | tr '[:upper:]' '[:lower:]')" >"${root}.tfstate"
+    az storage blob upload --auth-mode login --account-name <storage-account> --container-name <container> \
+      --name "${prefix:+${prefix}/}${root}.tfstate" --file "${root}.tfstate" --overwrite false
+  done
+  ```
 
 ### 2. The cloud identities
 
@@ -168,8 +183,10 @@ The elevated App's installation shows them as `administration`, `contents`, `pul
 `repository_custom_properties`, `pages`, `metadata`, `members`, `organization_administration`,
 `organization_custom_properties`, `organization_custom_roles` and `organization_custom_org_roles`. Each job's token asks for less
 than the App holds, as the [table of tokens](../design/permissions-model/apps-and-tokens.md#what-each-jobs-token-asks-for)
-lists: a plan asks for nothing, so it holds what the read-only App holds. The `repos` apply needs Contents and Pull requests only
-when the organisation has a template repository; without one, `bootstrap-owner-pr` does nothing.
+lists: a plan asks for nothing, so it holds what the read-only App holds. The `repos` apply needs Contents and Pull requests, and
+the `org` apply Pull requests, only when the organisation has a template repository; without one, `bootstrap-owner-pr` does nothing
+and there is no owner pull request to reopen. The `repos` apply asks for organisation Custom properties write, within the App's
+Admin, to set the values of properties only the organisation may set.
 
 With `membership: identity-provider` (Enterprise Managed Users), GitHub requires Members **Read and write** even to list the
 identity provider's groups. The read-only App does not get it, so on a pull request `plan (identity)` fails once a team names an
@@ -221,6 +238,9 @@ Then the repository variables, shared by every job, in **Settings**, **Secrets a
 | `TF_STATE_BUCKET`, `TF_STATE_REGION` | (S3) the bucket and its region |
 | `TF_STATE_STORAGE_ACCOUNT`, `TF_STATE_CONTAINER` | (Azure) the storage account and container |
 | `TF_STATE_RESOURCE_GROUP` | (Azure, optional) the storage account's resource group |
+| `TF_DRIFT_ENABLED` | (optional) `true` runs the nightly drift check ([live drift](daily-check.md#live-drift)) and the weekly [stale-repositories issue](stale-repositories.md) |
+| `TF_READBACK` | (optional) `false` turns off the read-back after each apply ([read back](../design/pipeline.md#the-saved-plan)); on by default |
+| `STALE_REPOS_DAYS` | (optional) the days without a push after which a repository counts as stale; default `180` |
 | `RUNNER` | (optional) the runner label, for example one with a fixed egress IP the organisation's IP allow list admits; default `ubuntu-latest` |
 
 #### Deployment modes
@@ -243,7 +263,8 @@ Pull request previews and drift runs use the read-only App in either mode.
 - Settings, Actions: "Allow GitHub Actions to create and approve pull requests" off.
 - Replace `@acme/platform-admins` in `.github/CODEOWNERS` with the platform team.
 - The daily check opens an issue labelled `daily-check` (it creates the label itself); watch or subscribe to that label
-  ([daily check](daily-check.md)).
+  ([daily check](daily-check.md)). With drift on, the weekly check of stale repositories does the same with the label
+  `stale-repositories` ([stale repositories](stale-repositories.md)).
 
 ### 6. Prove it
 
@@ -313,4 +334,5 @@ is one case in each of the three, a mapping in the `CLOUD` line of `terraform.ym
 - `gh api repos/<owner>/<repository>/environments` shows the four `main` environments limited to `main`, with the platform team
   as reviewers on them, and the two plan ones with no reviewers.
 - The plan identity cannot write a state key, and can write only under `plans/`.
-- The `plan (org)` job is skipped on a pull request, and on `main` when no organisation file changed.
+- The `plan (org)` job is skipped on a pull request, and on `main` when nothing it reads changed
+  ([one run](../design/pipeline.md#one-run)).
