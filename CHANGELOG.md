@@ -7,6 +7,10 @@ that needs an adopter to edit their configuration is a major one.
 
 ## Unreleased
 
+## 0.1.0 - 2026-12-08
+
+The first release: the three roots, the policy and the pipeline, with the fixes learned from running them in two organisations.
+
 ### Upgrade
 
 - **Secret scanning on private repositories now needs `secret_protection: true`** in `config/org/organization.yaml`. Without it,
