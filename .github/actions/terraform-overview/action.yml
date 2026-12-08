@@ -23,6 +23,13 @@ inputs:
     description: true when the plans are destroy plans. It changes the heading, and the order within an apply group is shown reversed.
     required: false
     default: 'false'
+  not-planned:
+    description: >-
+      JSON array of the units this run leaves out on purpose, each an object with a name and a reason (one Markdown
+      sentence, written by the caller). The report names each one with its reason; they are not counted, need no status
+      record and are never applied.
+    required: false
+    default: '[]'
   comment:
     description: Post the overview as a sticky comment on the pull request.
     required: false
@@ -54,6 +61,7 @@ runs:
       shell: bash
       env:
         UNITS: ${{ inputs.units }}
+        NOT_PLANNED: ${{ inputs.not-planned }}
         STATUS_DIR: ${{ runner.temp }}/terraform-status
         PLAN_RESULT: ${{ inputs.plan-result }}
         DEPLOY: ${{ inputs.deploy }}

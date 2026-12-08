@@ -30,6 +30,17 @@ check "today's rules unreadable" "<!-- drift: incomplete -->" "$(marker success 
 echo 'not json' >"$tmp/broken.json"
 check "a broken file" "<!-- drift: incomplete -->" "$(marker success false success false "$tmp/broken.json" "$tmp/same.json" 2>/dev/null)"
 
+# With membership: identity-provider a drift run holds identity back (scripts/changed-roots.sh): its plan job is skipped, and the
+# report says it was not checked instead of calling the check incomplete.
+held() { IDENTITY=skipped IDENTITY_CHANGES="" IDENTITY_HELD=true REPOS="$1" REPOS_CHANGES="$2" "$root/scripts/drift-report.sh" "$3" "$4"; }
+check "identity held back, nothing else changed" "<!-- drift: none -->" "$(held success false "$tmp/night1.json" "$tmp/same.json" | head -n 1)"
+check "identity held back, repos with changes" "<!-- drift: found -->" "$(held success true "$tmp/night1.json" "$tmp/same.json" | head -n 1)"
+check "identity held back, repos did not finish" "<!-- drift: incomplete -->" "$(held failure "" "$tmp/night1.json" "$tmp/same.json" | head -n 1)"
+grep -q '^- `identity`: not checked: with `membership: identity-provider`' <<<"$(held success false "$tmp/night1.json" "$tmp/same.json")" ||
+  { echo "drift-report test failed: the identity line when held back"; status=1; }
+check "identity skipped without being held back is still incomplete" "<!-- drift: incomplete -->" \
+  "$(IDENTITY=skipped IDENTITY_HELD=false REPOS=success REPOS_CHANGES=false "$root/scripts/drift-report.sh" "$tmp/night1.json" "$tmp/same.json" | head -n 1)"
+
 out="$(IDENTITY=success IDENTITY_CHANGES=true REPOS=success REPOS_CHANGES=false RUN_URL=https://example.test/run "$root/scripts/drift-report.sh" "$tmp/night1.json" "$tmp/changed.json")"
 grep -q '^### Drift (\[run\](https://example.test/run))$' <<<"$out" || { echo "drift-report test failed: the heading links the run"; status=1; }
 grep -q '^- `identity`: \*\*the plan has changes\*\*' <<<"$out" || { echo "drift-report test failed: the identity line"; status=1; }
@@ -37,5 +48,5 @@ grep -q '^- `repos`: no change\.$' <<<"$out" || { echo "drift-report test failed
 grep -q '^| `a` | pull request' <<<"$out" && { echo "drift-report test failed: a wrong rule row"; status=1; }
 grep -q '^| `a` | deletion | - |$' <<<"$out" || { echo "drift-report test failed: the rules table"; status=1; }
 
-if [ "$status" -eq 0 ]; then echo "drift-report: none, found or incomplete, with the plans and the rules"; fi
+if [ "$status" -eq 0 ]; then echo "drift-report: none, found or incomplete, with the plans and the rules; a root held back is not checked"; fi
 exit "$status"

@@ -17,8 +17,8 @@ flowchart LR
 ```
 
 - Every pull request reports `checks` without secrets. A pull request from a branch in the configured deployment repository
-  also previews affected `identity` and `repos` roots with the read-only App. In a run that saves a plan, the plan gate checks
-  its JSON before the apply approval.
+  also previews affected `identity` and `repos` roots with the read-only App (`identity` only with member files, below). In a run
+  that saves a plan, the plan gate checks its JSON before the apply approval.
 - A push to `main` selects each root against the latest main commit where that root finished a clean plan or applied successfully.
   Without a usable baseline, the root plans. A change to `identity` also plans `repos`. Each selected root waits for prior roots to
   finish, including their applies. A clean plan means there is no apply to approve.
@@ -28,6 +28,12 @@ flowchart LR
   from the repository files only the Actions selection, so `config/repos/` plans `org` when the set of files that say
   `actions: true` changes. A grant, a new repository without Actions, a team, a policy, schema or script change asks for no
   `org-plan` approval.
+- With `membership: identity-provider` (Enterprise Managed Users), GitHub requires organisation Members write even to read the
+  identity provider's groups and a team's link to one, so `identity` plans as `org` does: on `main` only, as the elevated App, in
+  `identity-apply`, which in reviewed mode asks for an approval before the plan and again before the apply. The membership mode
+  decides it, not whether a team names a group, because the state can hold a link from an earlier file; a change that leaves the
+  mode still plans with the elevated App. A pull request does not preview `identity` and its overview says it is planned after
+  the merge; a drift run reports it as not checked. `repos` plans as with member files.
 - The `identity` and `repos` plans, previews and the saved plans on `main` alike, read GitHub with the provider's new client
   (`GITHUB_LEGACY_CLIENT=false`), which sends requests in parallel and handles the rate limits itself. An apply applies exactly the
   saved plan, so the client changes only how the plan reads; the applies, which write, and the `org` plan keep the legacy client,
@@ -47,7 +53,7 @@ Each root has its own state key (`identity.tfstate`, `repos.tfstate`, `org.tfsta
 | --- | --- | --- | --- |
 | `identity-plan` | the read-only plan of `identity`, on pull requests and `main` | all | none |
 | `repos-plan` | the read-only plan of `repos`, on pull requests and `main` | all | none |
-| `identity-apply` | applies `identity` | `main` | the platform team |
+| `identity-apply` | applies `identity`; with `membership: identity-provider` also plans it, with the elevated App | `main` | the platform team |
 | `repos-apply` | applies `repos` | `main` | the platform team |
 | `org-plan` | plans `org` with the elevated App | `main` | the platform team |
 | `org-apply` | applies the plan `org-plan` saved | `main` | the platform team |
@@ -112,7 +118,7 @@ exercise change. A manual run or unknown comparison base selects every job.
 | Trivy over `terraform/` (HIGH and CRITICAL fail) | `terraform-trivy` |
 | `tests/actions/run.sh`: the actions' scripts against real Terraform and stub `aws` and `az` commands, with no cloud account | `tests/actions/` |
 | ShellCheck over the scripts | `checks.yml` |
-| The plans of affected `identity` and `repos` roots as comments | `terraform-plan`, as the read-only App |
+| The plans of affected `identity` and `repos` roots as comments (`identity` only with member files: [one run](#one-run)) | `terraform-plan`, as the read-only App |
 | What a plan must know from GitHub: the active members for `identity` (`TF_VAR_active_members`), the live environments and their branch policies for `repos`; each script fails closed | `scripts/active-members.sh`, `scripts/existing-envs.sh` |
 
 Each plan job also runs its root's **plan gate** (`policy/github/plan/<root>/`) with conftest, inside `terraform-plan` as its
@@ -144,7 +150,8 @@ Rulesets and organisation settings are not readable with the read-only App, so `
 
 ### Live drift
 
-A drift run takes unlocked, read-only plans of `identity` and `repos`. It compares the active ruleset rules on the default branch
+A drift run takes unlocked, read-only plans of `identity` and `repos`; with `membership: identity-provider` it does not plan
+`identity`, whose plan needs the elevated App, and its report says `identity` was not checked. It compares the active ruleset rules on the default branch
 of each visible, unarchived repository with the previous snapshot on that branch. The report is available in the run summary
 and as an artifact. Enable the night schedule with `TF_DRIFT_ENABLED=true` to include the report in the
 [daily check](../operations/daily-check.md#live-drift).

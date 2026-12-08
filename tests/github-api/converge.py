@@ -10,7 +10,9 @@ attributes that still differ. Nothing leaves the machine: the token is made up a
 Per root: org (org/tests/fixtures/baseline plus the repository role, push, required-workflow and team-bypass rulesets of the other
 org fixtures; the settings and Actions policies imported, as the org plan gate requires, the rest created), identity (tests/fixtures/org-roles, one member still pending) and repos (repos/tests/fixtures/converge: two new
 repositories from the template, team and user grants, a custom role, properties, Dependabot, environments with reviewers and
-branch policies, a merge ruleset).
+branch policies, a merge ruleset). identity-provider is the identity root once more, with membership: identity-provider
+(identity/tests/fixtures/identity-provider: two teams that each name an identity provider group, among other groups of the
+enterprise): no membership and no team members, each team linked to its group, found by name.
 
 The fake is a store-and-echo of the REST and GraphQL endpoints these roots use, with the response shapes of go-github v88 (what
 provider 6.13.0 decodes). It keeps what the provider writes and returns it on reads, with the fields GitHub adds (ids, node ids,
@@ -26,6 +28,11 @@ slugs, default branch). Where the provider or this repository depends on a GitHu
   requires sign-off, and allow_forking on a private or internal repository while the organisation forbids forking them, are refused
   on the update that follows the create; an archived repository refuses any update.
 - an environment reviewer team must have access to the repository; a property value must be defined and allowed.
+- identity provider groups (Enterprise Managed Users, GitHub's REST docs for teams/external-groups): the organisation lists the
+  enterprise's groups ({"groups": [{group_id, group_name, updated_at}]}, display_name keeps those whose name contains it); a team
+  is linked to at most one group, and linking another replaces it; the link answers with the group, its teams and its members, and
+  the group's members become the team's members; a team's groups read {"groups": []} without a link; an unknown team is a 404 and
+  an unknown group is refused (422).
 What it does not model (store-and-echo): how GitHub rewrites a ruleset, a custom property or an environment beyond what was sent
 (defaults it adds to a rule's parameters, the actor_id it reports for OrganizationAdmin), what a team's `permission` says for a
 custom repository role (it echoes the role's name), ETags (no 304 reads), pagination (one page), rate limits, and who may set a
@@ -117,6 +124,9 @@ class FakeGitHub:
             rid = next(self.ids)
             self.repo_roles[rid] = dict(role, id=rid)
         self.org_roles = {r["id"]: r for r in seed.get("org_roles", [])}
+        # Identity provider groups (Enterprise Managed Users): id -> group with its members' logins; the team each links to.
+        self.groups = {g["group_id"]: dict(g) for g in seed.get("external_groups", [])}
+        self.team_groups = {}  # team slug -> group id
         self.org_role_teams, self.org_role_users = {}, {}
         self.rulesets = {}
         self.actions = {"enabled_repositories": "all", "allowed_actions": "all", "sha_pinning_required": False}
@@ -255,6 +265,10 @@ class FakeGitHub:
             ("PUT", rf"orgs/{o}/teams/(?P<slug>[^/]+)/memberships/(?P<login>[^/]+)", self.put_team_membership),
             ("DELETE", rf"orgs/{o}/teams/(?P<slug>[^/]+)/memberships/(?P<login>[^/]+)", self.delete_team_membership),
             ("PUT", rf"orgs/{o}/teams/(?P<slug>[^/]+)/repos/(?P<owner>[^/]+)/(?P<repo>[^/]+)", self.put_team_repo),
+            ("GET", rf"orgs/{o}/external-groups", self.list_groups),
+            ("GET", rf"orgs/{o}/teams/(?P<slug>[^/]+)/external-groups", self.list_team_groups),
+            ("PATCH", rf"orgs/{o}/teams/(?P<slug>[^/]+)/external-groups", self.link_team_group),
+            ("DELETE", rf"orgs/{o}/teams/(?P<slug>[^/]+)/external-groups", self.unlink_team_group),
             ("GET", rf"orgs/{o}/organization-roles", self.list_org_roles),
             ("PUT", rf"orgs/{o}/organization-roles/teams/(?P<slug>[^/]+)/(?P<id>\d+)", self.assign_role_team),
             ("PUT", rf"orgs/{o}/organization-roles/users/(?P<login>[^/]+)/(?P<id>\d+)", self.assign_role_user),
@@ -475,6 +489,42 @@ class FakeGitHub:
     def delete_team_membership(self, m, q, b):
         team = self._team(m["slug"])
         self.team_members[team["slug"]].pop(m["login"].lower(), None)
+        return 204, None
+
+    # Identity provider groups --------------------------------------------------------------------------------------------
+
+    @staticmethod
+    def _group_summary(group):
+        return {"group_id": group["group_id"], "group_name": group["group_name"], "updated_at": group["updated_at"]}
+
+    def list_groups(self, m, q, b):
+        name = (q.get("display_name") or [""])[0]
+        groups = [self._group_summary(g) for g in self.groups.values() if name in g["group_name"]]
+        return 200, {"groups": groups}
+
+    def list_team_groups(self, m, q, b):
+        team = self._team(m["slug"])
+        gid = self.team_groups.get(team["slug"])
+        return 200, {"groups": [] if gid is None else [self._group_summary(self.groups[gid])]}
+
+    def link_team_group(self, m, q, b):
+        team = self._team(m["slug"])
+        group = self.groups.get(b.get("group_id"))
+        if group is None:
+            raise Reply(422, "Validation Failed: group_id is not a group of this enterprise")
+        self.team_groups[team["slug"]] = group["group_id"]
+        # The identity provider owns the team's membership from now on.
+        self.team_members[team["slug"]] = {login.lower(): "member" for login in group.get("members", [])}
+        teams = [{"team_id": self.teams[slug]["id"], "team_name": self.teams[slug]["name"]}
+                 for slug, gid in sorted(self.team_groups.items()) if gid == group["group_id"]]
+        members = [{"member_id": self.users[login.lower()]["id"], "member_login": self.users[login.lower()]["login"],
+                    "member_name": self.users[login.lower()]["login"], "member_email": f"{login.lower()}@example.com"}
+                   for login in group.get("members", [])]
+        return 200, dict(self._group_summary(group), teams=teams, members=members)
+
+    def unlink_team_group(self, m, q, b):
+        team = self._team(m["slug"])
+        self.team_groups.pop(team["slug"], None)
         return 204, None
 
     def list_org_roles(self, m, q, b):
@@ -858,11 +908,13 @@ def changes(plan):
     return out
 
 
-def converge(name, fixture, variables, seed, base_env, imports=""):
+def converge(name, fixture, variables, seed, base_env, imports="", expect=None, root_name=None):
+    """root_name is the root under terraform/ (default: name). expect, when given, reads the fake after the apply and returns
+    what is wrong with it, as lines."""
     started = time.monotonic()
     with TemporaryDirectory(prefix=f"converge-{name}-") as temp:
         work = Path(temp)
-        root = copy_root(name, work)
+        root = copy_root(root_name or name, work)
         shutil.copytree(fixture, root / "fixture")
         if imports:
             (root / "converge_imports.tf").write_text(imports)
@@ -891,6 +943,8 @@ def converge(name, fixture, variables, seed, base_env, imports=""):
             if applied.returncode != 0:
                 raise SystemExit(f"{name}: apply failed\n{applied.stdout}{applied.stderr}\nunmodelled: {fake.unexpected}")
             writes = sum(1 for m, _ in fake.requests if m != "GET") - writes_before
+            if expect is not None:
+                failures.extend(expect(fake))
 
             # The pipeline's own read-back step, as the workflow runs it after an apply.
             readback = run(["bash", str(READBACK)], root, dict(env, NAME=name, ATTEMPTS="1", WAIT="0"), check=False)
@@ -942,7 +996,7 @@ def main():
     for key in ("TF_CLI_CONFIG_FILE", "TF_PLUGIN_CACHE_DIR"):
         if key in os.environ:
             base_env[key] = os.environ[key]
-    selected = sys.argv[1:] or ["org", "identity", "repos"]
+    selected = sys.argv[1:] or ["org", "identity", "identity-provider", "repos"]
     ok = True
     with TemporaryDirectory(prefix="converge-") as temp:
         base_env.setdefault("TF_PLUGIN_CACHE_DIR", str(Path(temp, "plugins")))
@@ -982,6 +1036,36 @@ def main():
                                  {"id": 8136, "name": "all_repo_admin", "description": "", "permissions": [], "source": "Predefined",
                                   "base_role": "admin"}]
             ok &= converge("identity", fixture, {"active_members": active}, seed, base_env)
+
+        if "identity-provider" in selected:
+            # Enterprise Managed Users: the identity provider owns the accounts and fills the teams from its groups.
+            fixture = TERRAFORM / "identity" / "tests" / "fixtures" / "identity-provider"
+            files = read_fixture(fixture, yaml_env)
+            seed = seed_from(files, active=[])
+            seed["teams"] = []  # identity creates them
+            seed["users"] = [{"login": login, "id": uid} for login, uid in
+                             (("example-dev-1_acme", 1101), ("example-dev-2_acme", 1102), ("example-lead_acme", 1103))]
+            seed["active_members"] = [u["login"] for u in seed["users"]]
+            seed["external_groups"] = [
+                {"group_id": 101, "group_name": "Acme Web Developers", "updated_at": "2026-01-24T11:31:04Z",
+                 "members": ["example-dev-1_acme", "example-dev-2_acme"]},
+                {"group_id": 102, "group_name": "Acme Web Leads", "updated_at": "2026-01-24T11:31:04Z",
+                 "members": ["example-lead_acme"]},
+                {"group_id": 103, "group_name": "Acme Web Developers (contractors)", "updated_at": "2026-03-24T11:31:04Z",
+                 "members": []},
+            ]
+            wanted = {slugify(t["slug"]): t["idp_group"] for f, t in files.items() if f.startswith("teams/")}
+
+            def linked(fake):
+                by_name = {g["group_name"]: gid for gid, g in fake.groups.items()}
+                problems = [f"team {slug} is not linked to {group}" for slug, group in sorted(wanted.items())
+                            if fake.team_groups.get(slug) != by_name.get(group)]
+                problems += [f"{method} {path}: identity-provider writes memberships" for method, path in fake.requests
+                             if method != "GET" and ("/memberships/" in path)]
+                return problems
+
+            ok &= converge("identity-provider", fixture, {"active_members": seed["active_members"]}, seed, base_env,
+                           expect=linked, root_name="identity")
 
         if "repos" in selected:
             fixture = TERRAFORM / "repos" / "tests" / "fixtures" / "converge"

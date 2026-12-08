@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Tests scripts/check-app-permissions.py: the real workflows pass, and copies of the repository with one permission taken away (from
 # an App token's inputs, from a workflow token, from an App in docs/operations/pipeline.md), with a call the data does not know, or
-# with a team that names an identity provider group, each fail with an ::error:: that names the call or the gap.
+# with a team that names an identity provider group while the member files are the membership, each fail with an ::error:: that
+# names the call or the gap. With membership: identity-provider and a team that names a group, the real workflow passes, because
+# it plans identity with the elevated App; a workflow that still plans it with the read-only App fails.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -31,6 +33,24 @@ drop_in_job() {
     { print }' "$1" >"$1.new"
   cmp -s "$1" "$1.new" && { echo "test setup: no line '$3' in job $2 of $1" >&2; exit 2; }
   mv "$1.new" "$1"
+}
+
+# emu: the copy in $dir takes its team members from the identity provider, and one team names a group
+emu() {
+  printf 'organization:\n  membership: identity-provider\n' >"$dir/config/org/organization.yaml"
+  printf 'name: platform\nidp_group: platform-engineers\n' >"$dir/config/teams/platform.yaml"
+}
+
+# expect_success <name>: runs the check on $dir
+expect_success() {
+  local out code=0
+  out="$(python3 "$check" --root "$dir" 2>&1)" || code=$?
+  if [ "$code" -ne 0 ]; then
+    fail "$1: exit $code, expected 0"
+    printf '%s\n' "$out" >&2
+  else
+    pass "$1"
+  fi
 }
 
 # expect_failure <name> <text the error must contain>: runs the check on $dir
@@ -77,7 +97,34 @@ expect_failure "a token that asks for more than its App holds" "asks for organiz
 
 copy
 printf 'name: platform\nidp_group: platform-engineers\n' >"$dir/config/teams/platform.yaml"
-expect_failure "a team with an identity provider group" "plan-identity / .github/actions/terraform-plan / Plan -> terraform terraform/identity (data.github_external_groups, refresh): GET /orgs/{org}/external-groups needs {members:write}"
+expect_failure "a team with an identity provider group, with member files" "plan-identity / .github/actions/terraform-plan / Plan -> terraform terraform/identity (data.github_external_groups, refresh): GET /orgs/{org}/external-groups needs {members:write}"
+
+copy
+emu
+expect_success "membership: identity-provider and a team with a group: identity plans with the elevated App"
+
+# The identity plan's job and steps choose by needs.changes.outputs.identity-app; these copies undo that choice.
+wf_env="    environment: \${{ needs.changes.outputs.identity-app == 'elevated' \&\& 'identity-apply' || 'identity-plan' }}"
+copy
+emu
+sed -i.bak "s/^${wf_env}\$/    environment: identity-plan/" "$dir/.github/workflows/terraform.yml"
+expect_failure "identity-provider, the identity plan in identity-plan: its token cannot be made" \
+  "plan-identity / Get the App token: asks for members: write, but the read-only App holds read"
+
+copy
+emu
+sed -i.bak -e "s/^${wf_env}\$/    environment: identity-plan/" \
+  -e "s/^        if: needs.changes.outputs.identity-app == 'elevated'\$/        if: false/" \
+  -e "s/^        if: needs.changes.outputs.identity-app != 'elevated'\$/        if: true/" "$dir/.github/workflows/terraform.yml"
+expect_failure "identity-provider, the identity plan with the read-only App" \
+  "plan-identity / .github/actions/terraform-plan / Plan -> terraform terraform/identity (data.github_external_groups, refresh): GET /orgs/{org}/external-groups needs {members:write}"
+expect_failure "identity-provider, the identity plan with the read-only App: a team's link too" \
+  "plan-identity / .github/actions/terraform-plan / Plan -> terraform terraform/identity (github_emu_group_mapping, refresh): GET /orgs/{org}/teams/{team_slug}/external-groups needs {members:write}"
+
+copy
+printf 'organization:\n  membership: identity-provider\n' >"$dir/config/org/organization.yaml"
+sed -i.bak "s/^${wf_env}\$/    environment: \${{ needs.changes.outputs.identity-plan-app }}/" "$dir/.github/workflows/terraform.yml"
+expect_failure "an environment from an output the data does not list" "plan-identity / Get the App token: the job's environment"
 
 copy
 printf '#!/usr/bin/env bash\ngh api "orgs/$1/hooks"\n' >"$dir/scripts/active-members.sh"

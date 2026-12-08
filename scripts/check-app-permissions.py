@@ -9,6 +9,12 @@ Terraform runs of a root (every type the root declares: reads on a plan or read-
 call takes GH_TOKEN, else GITHUB_TOKEN; Terraform takes GITHUB_TOKEN; actions/github-script takes its github-token input, else
 the workflow's token. What each call needs, and which calls each file makes, is scripts/app-permissions.json.
 
+It checks the jobs as they run for this repository's files: the conditions the files meet (a team names an idp_group,
+membership: identity-provider) decide which provider calls count and the values of the job outputs the data lists under
+outputs (as scripts/changed-roots.sh sets them). With those values it evaluates a job's `if:`, its `environment:` and each
+step's `if:`: a job or step whose condition is false for these files is not checked, and one whose condition depends on
+anything else (the event, another step) is. An environment it cannot resolve is an error.
+
 It fails (exit 1) when a call's token holds none of the permission sets GitHub documents for it, when a token asks for a
 permission its App does not hold, or when a file the jobs run calls GitHub and has no entry in the data. A permission a token
 asks for that no call needs is printed as a warning and does not fail.
@@ -277,7 +283,198 @@ def conditions(root):
     for f in sorted((root / "config/teams").glob("*.yaml")):
         if re.search(r"^idp_group\s*:\s*\S", f.read_text(), re.M):
             on.add("idp_group")
+    organization = root / "config/org/organization.yaml"
+    if organization.is_file() and re.search(r"^\s+membership\s*:\s*[\"']?identity-provider[\"']?\s*(#.*)?$",
+                                            organization.read_text(), re.M):
+        on.add("identity_provider")
     return on
+
+
+def output_values(data, on):
+    """The value of each job output the data lists, for the conditions the files meet: the first entry whose `when` holds."""
+    values = {}
+    for name, entries in data.get("outputs", {}).items():
+        if name.startswith("_"):
+            continue
+        for entry in entries:
+            if entry.get("when") is None or entry["when"] in on:
+                values[name.lower()] = entry["value"]
+                break
+    return values
+
+
+# ---------------------------------------------------------------------------------------------------------------------------
+# Expressions: GitHub's ${{ }} language, enough to decide a job's or a step's condition and a job's environment. A context the
+# checker does not know is UNKNOWN, and so is anything computed from it, except where the known side decides (false && x).
+
+
+UNKNOWN = type("Unknown", (), {"__repr__": lambda self: "UNKNOWN"})()
+_EXPR_TOKEN = re.compile(r"\s*(?:(?P<str>'(?:[^']|'')*')|(?P<num>\d+(?:\.\d+)?)|(?P<op>==|!=|<=|>=|&&|\|\||[!<>()\[\],])"
+                         r"|(?P<id>[A-Za-z_][\w.*-]*))")
+
+
+def _truthy(value):
+    if value is UNKNOWN:
+        return UNKNOWN
+    return value not in (False, None, "", 0)
+
+
+def _number(value):
+    if value is None or value is False:
+        return 0.0
+    if value is True:
+        return 1.0
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return float("nan")
+
+
+def _equal(a, b):
+    if a is UNKNOWN or b is UNKNOWN:
+        return UNKNOWN
+    if isinstance(a, str) and isinstance(b, str):
+        return a.lower() == b.lower()
+    if type(a) is type(b):
+        return a == b
+    return _number(a) == _number(b)
+
+
+class _Expression:
+    """One expression, evaluated against known contexts ({lowercase dotted name: value})."""
+
+    def __init__(self, text, known):
+        self.tokens, pos = [], 0
+        text = text.strip()
+        while pos < len(text):
+            m = _EXPR_TOKEN.match(text, pos)
+            if not m or m.end() == pos:
+                raise YamlError(f"cannot read the expression {text!r}")
+            kind = m.lastgroup
+            self.tokens.append((kind, m.group(kind)))
+            pos = m.end()
+            while pos < len(text) and text[pos].isspace():
+                pos += 1
+        self.i = 0
+        self.known = known
+        self.text = text
+
+    def peek(self):
+        return self.tokens[self.i] if self.i < len(self.tokens) else (None, None)
+
+    def take(self, op=None):
+        token = self.peek()
+        if op is not None and token != ("op", op):
+            raise YamlError(f"expected {op!r} in the expression {self.text!r}")
+        self.i += 1
+        return token
+
+    def value(self):
+        result = self.disjunction()
+        if self.i != len(self.tokens):
+            raise YamlError(f"cannot read the expression {self.text!r}")
+        return result
+
+    def disjunction(self):
+        left = self.conjunction()
+        while self.peek() == ("op", "||"):
+            self.take()
+            right = self.conjunction()
+            t = _truthy(left)
+            left = left if t is True else right if t is False else UNKNOWN
+        return left
+
+    def conjunction(self):
+        left = self.comparison()
+        while self.peek() == ("op", "&&"):
+            self.take()
+            right = self.comparison()
+            t = _truthy(left)
+            if t is False:
+                continue
+            left = right if t is True else (right if _truthy(right) is False else UNKNOWN)
+        return left
+
+    def comparison(self):
+        left = self.unary()
+        while self.peek()[0] == "op" and self.peek()[1] in ("==", "!=", "<", ">", "<=", ">="):
+            op = self.take()[1]
+            right = self.unary()
+            if op in ("==", "!="):
+                eq = _equal(left, right)
+                left = eq if eq is UNKNOWN or op == "==" else not eq
+            else:
+                left = UNKNOWN
+        return left
+
+    def unary(self):
+        if self.peek() == ("op", "!"):
+            self.take()
+            t = _truthy(self.unary())
+            return UNKNOWN if t is UNKNOWN else not t
+        return self.primary()
+
+    def primary(self):
+        kind, text = self.take()
+        if kind == "str":
+            value = text[1:-1].replace("''", "'")
+        elif kind == "num":
+            value = float(text)
+        elif kind == "op" and text == "(":
+            value = self.disjunction()
+            self.take(")")
+        elif kind == "id":
+            if self.peek() == ("op", "("):
+                self.take()
+                while self.peek() != ("op", ")"):
+                    self.disjunction()
+                    if self.peek() == ("op", ","):
+                        self.take()
+                self.take(")")
+                value = UNKNOWN
+            elif text in ("true", "false", "null"):
+                value = {"true": True, "false": False, "null": None}[text]
+            else:
+                value = self.known.get(text.lower(), UNKNOWN)
+        else:
+            raise YamlError(f"cannot read the expression {self.text!r}")
+        while self.peek() == ("op", "["):
+            self.take()
+            self.disjunction()
+            self.take("]")
+            value = UNKNOWN
+        return value
+
+
+def evaluate(text, known):
+    return _Expression(text, known).value()
+
+
+def condition(value, known):
+    """An `if:` as True, False or UNKNOWN. No `if:` is true."""
+    if value is None:
+        return True
+    text = str(value).strip()
+    m = re.fullmatch(r"\$\{\{(.*)\}\}", text, re.S)
+    return _truthy(evaluate(m.group(1) if m else text, known))
+
+
+def render(value, known):
+    """A string with ${{ }} parts, as a string, or UNKNOWN when a part is."""
+    if value is None or "${{" not in str(value):
+        return value
+    parts, unknown = [], False
+
+    def part(m):
+        nonlocal unknown
+        result = evaluate(m.group(1), known)
+        if result is UNKNOWN:
+            unknown = True
+            return ""
+        return "" if result is None else str(result).lower() if isinstance(result, bool) else str(result)
+
+    text = re.sub(r"\$\{\{(.*?)\}\}", part, str(value), flags=re.S)
+    return UNKNOWN if unknown else text
 
 
 # ---------------------------------------------------------------------------------------------------------------------------
@@ -315,6 +512,7 @@ class Checker:
         self.endpoints = {k: v for k, v in data["endpoints"].items() if not k.startswith("_")}
         self.apps = app_tables(root, data)
         self.on = conditions(root)
+        self.known = output_values(data, self.on)
         self.errors = []
         self.warnings = []
         self.verbose = False
@@ -341,6 +539,11 @@ class Checker:
     def app_token(self, where, job, step):
         env = job.get("environment")
         env = env.get("name") if isinstance(env, dict) else env
+        env = render(env, self.known)
+        if env is UNKNOWN:
+            self.errors.append(f"{where}: the job's environment {job.get('environment')!r} depends on what the checker cannot know; "
+                               "list the output it reads under outputs in scripts/app-permissions.json")
+            return {"metadata": "read"}, None, set()
         app = next((a for a, spec in self.data["apps"].items() if isinstance(spec, dict) and env in spec["environments"]), None)
         if app is None:
             self.errors.append(f"{where}: an App token in environment {env!r}, which no App in the data is for")
@@ -495,6 +698,10 @@ class Checker:
         for n, step in enumerate(steps or [], 1):
             name = step.get("name") or step.get("id") or step.get("uses") or f"step {n}"
             here = f"{where} / {name}"
+            if condition(step.get("if"), self.known) is False:
+                if self.verbose:
+                    print(f"{here}: not run for these files ({step.get('if')})")
+                continue
             env = dict(outer_env or {})
             env.update(step.get("env") or {})
             uses = str(step.get("uses") or "")
@@ -529,6 +736,10 @@ class Checker:
 
     def job(self, wf_path, workflow, job_id, job):
         where = f"{wf_path.name}: {job_id}"
+        if condition(job.get("if"), self.known) is False:
+            if self.verbose:
+                print(f"{where}: not run for these files")
+            return
         held = self.workflow_token(workflow, job)
         wtok = (f"workflow token of {job_id}", held, {})
         state = {"job": job, "job_id": job_id, "workflow": wtok, "env": {}, "app_steps": {}, "minted": []}
@@ -547,7 +758,7 @@ class Checker:
                     self.warnings.append(f"{where}: the {label} asks for {perm}: {token[perm]}, which no call of the job needs")
                 elif level(used[perm]) < level(token[perm]):
                     self.warnings.append(f"{where}: the {label} asks for {perm}: {token[perm]}, the calls need {used[perm]}")
-            if not asked:
+            if not asked and app is not None:
                 self.app_use.setdefault(app, {})
                 for perm, lvl in used.items():
                     if level(lvl) > level(self.app_use[app].get(perm, "none")):

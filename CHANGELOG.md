@@ -7,6 +7,12 @@ that needs an adopter to edit their configuration is a major one.
 
 ## Unreleased
 
+### Upgrade
+
+- **With `membership: identity-provider`**, `identity` now plans in `identity-apply` with the elevated App, so that environment's
+  reviewers approve its plan as well as its apply. If you gave `identity-plan` an App with Members write to read the groups, put
+  the read-only App back there.
+
 ### Added
 
 - `scripts/check-app-permissions.py` checks, without a live organisation, that each job's tokens hold the permissions its GitHub
@@ -15,6 +21,13 @@ that needs an adopter to edit their configuration is a major one.
   read-back on it: a refreshing plan must propose no change. It runs in `task github-api` and CI.
 - `scripts/tests/doc-snippets-test.sh`: every shell block in the docs parses in bash and zsh.
 
+### Changed
+
+- With `membership: identity-provider` (Enterprise Managed Users), `identity` plans on `main` only, with the elevated App in
+  `identity-apply`, after an approval in reviewed mode, as `org` does: GitHub requires Members write to read the identity
+  provider's groups, which the read-only App does not hold. A pull request does not preview `identity` and its overview says so;
+  the nightly drift report says `identity` was not checked instead of failing. With member files nothing changes.
+
 ### Fixed
 
 - The `org` plan and apply tokens ask for Pages read: the provider reads the Pages settings of a repository the root looks up when
@@ -22,8 +35,8 @@ that needs an adopter to edit their configuration is a major one.
 - The org root no longer sends `sha_pinning_required = false`, which the provider never passes on: a file that turned SHA pinning
   off while GitHub had it on showed the same change on every plan and failed every read-back. Turning it off is a step in GitHub
   ([SHA pinning](docs/operations/known-limitations.md#sha-pinning)).
-- The pipeline setup no longer says that keeping the `identity` plan on `main` works around Enterprise Managed Users groups: every
-  plan of `identity` uses the read-only App, which cannot read them.
+- A change to `config/org/organization.yaml` plans `identity` and `repos`, which read it (the membership mode and
+  `secret_protection`); it planned neither.
 - Two commands in the runbooks had an unquoted placeholder (`r=<name>`), which the shell reads as a redirection.
 
 ## 0.2.0 - 2026-12-08

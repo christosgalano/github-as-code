@@ -1,10 +1,10 @@
 # The overview of a run over many units, as Markdown, for overview.sh.
 # In:  {rows: [{name, status, summary, mocks, environment, group}], groups: [{name, units: [{name, apply_environment}]}],
-#       deploy, destroy, plan_result, budget, where}
+#       not_planned: [{name, reason}], deploy, destroy, plan_result, budget, where}
 #      status is changes, no-changes, deferred, failed or missing (no status record). groups are the apply groups that
 #      this run applies, units in the order the apply job takes them: the first unit's environment is the one the group
-#      job waits on. budget is the most bytes the report may take; where says where the rest of a
-#      cut table is.
+#      job waits on. not_planned are the units the run leaves out on purpose, each with the caller's reason (Markdown).
+#      budget is the most bytes the report may take; where says where the rest of a cut table is.
 # Out: one section: heading, verdict, notes, the planned apply order of each group, a table of the units that need a
 #      look (failed, cancelled, no record, deferred, destructive, changes) and the units without changes as a collapsed
 #      list. Whole rows only; whatever is left out is counted ("Showing N of M units").
@@ -83,6 +83,7 @@ def plan_cell:
         else empty end ),
         ( if $applies and $changes > 0 then "Read the plan of each unit in its plan job before approving: a passed plan is not an approved one." else empty end ),
         ( if $in.deploy | not then "Plans only: nothing is applied and no approval is asked." else empty end ),
+        ( ($in.not_planned // [])[] | "Not planned in this run: " + (.name | clip_bytes(100) | md_code) + ". " + (.reason | clip_bytes(500)) ),
         ( if $applies and ([$in.rows[] | select(.status == "changes" and env_of == "")] | length) > 0 then
             "A unit with changes has no apply_environment: its apply is refused, because an apply without an environment would run without an approval."
           else empty end ) ]

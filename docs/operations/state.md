@@ -36,7 +36,7 @@ variables); `terraform-setup` writes it, so the roots hold no backend block and 
 | Who | State | Saved plans (`plans/`) | Lock |
 | --- | --- | --- | --- |
 | The plan identity (`identity-plan`, `repos-plan`), pull requests and `main` | read | write, `plans/` only | does not take it |
-| The apply identity (`identity-apply`, `repos-apply`, `org-plan`, `org-apply`), `main` after an approval | read and write | read by recorded version; write, for the `org` plan | takes it |
+| The apply identity (`identity-apply`, `repos-apply`, `org-plan`, `org-apply`), `main` after an approval | read and write | read by recorded version; write, for the `org` plan and the `identity` plan with `membership: identity-provider` | takes it |
 | Anyone with read access to the store | read | read | - |
 | The store's administrators | read and write | read and write | can remove it |
 

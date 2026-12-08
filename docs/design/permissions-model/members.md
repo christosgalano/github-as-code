@@ -43,6 +43,9 @@ On an Enterprise Managed Users organisation the identity provider creates the ac
   The policy no longer checks that an external collaborator's `owner` is a member, since there are no member files to check.
 - A team file names its identity provider group with `idp_group`, and `terraform/identity` maps the team to it. A team without
   one has no members from this repository.
+- GitHub lets only an App with organisation Members write read the groups and a team's link to one, so `identity` is planned on
+  `main` only, with the elevated App, after an approval in reviewed mode; a pull request does not preview it
+  ([pipeline](../pipeline.md#one-run)).
 - Joining and leaving a team, and offboarding, happen in the identity provider. The rest of this page (who is a member, what
   a member file says) describes the `files` mode.
 - Teams, repository grants, externals and the organisation baseline work as in `files` mode.
