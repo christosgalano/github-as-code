@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=../../../schemas/org-ruleset.schema.json
+# Release tags on every repository: a v* tag can be created but never moved or deleted, so a released version stays what it was
+# released as. Only Owners bypass it, as the emergency path.
+name: release-tags
+enforcement: active
+target: tag
+branches:
+  - refs/tags/v*
+repositories:
+  all: true
+bypass:
+  - actor_type: OrganizationAdmin
+    bypass_mode: always
+rules:
+  update: true
+  deletion: true

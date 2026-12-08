@@ -1,0 +1,6 @@
+# yaml-language-server: $schema=../../../schemas/org-property.schema.json
+# The team that answers for a repository. The repository file sets it under `properties:`.
+type: string
+required: false
+description: The team that answers for this repository
+editable_by: org_actors

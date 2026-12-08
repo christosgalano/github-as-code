@@ -1,5 +1,6 @@
-# Tested against a mocked provider: nothing talks to GitHub. The valid cases read the committed config in config/org, through
-# fixtures/baseline (a link to it, plus one repository that runs Actions), so a change to it has to keep these passing.
+# Tested against a mocked provider: nothing talks to GitHub. The valid cases read fixtures/baseline: a copy of the organisation
+# baseline the template ships in config/org, plus one repository that runs Actions. It is a copy, not a link, so an organisation's
+# own changes to config/org never break these tests; config/org itself is checked by the schemas and the policy.
 mock_provider "github" {
   mock_data "github_repository" {
     defaults = {

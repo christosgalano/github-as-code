@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=../../../schemas/org-ruleset.schema.json
+# The organisation's baseline branch protection, on the default branch of every repository: no deletion, no force push, and
+# a pull request with one approval from a code owner. Only Owners bypass it, as the emergency path. New repositories start
+# with GitHub's initial commit and need no bypass.
+name: branch-protection
+enforcement: active
+target: branch
+branches:
+  - ~DEFAULT_BRANCH
+repositories:
+  all: true
+bypass:
+  - actor_type: OrganizationAdmin
+    bypass_mode: always
+rules:
+  deletion: true
+  non_fast_forward: true
+  pull_request:
+    approvals: 1
+    dismiss_stale_reviews: true
+    code_owner_review: true
