@@ -7,9 +7,16 @@ that needs an adopter to edit their configuration is a major one.
 
 ## Unreleased
 
+## 0.2.0 - 2026-12-08
+
 ### Added
 
 - zizmor audits the security of the workflows and actions in the commit hooks and CI.
+
+### Changed
+
+- `task check` and the docs run the script tests as CI does, so a test that is not executable fails locally too, and the
+  docs say to `git add` a new file before the hooks check it.
 
 ### Fixed
 
