@@ -36,6 +36,9 @@ who leaves the company loses their session to the organisation even before the f
 
 ## Enterprise Managed Users
 
+> **Experimental.** This mode is tested against a simulated GitHub only, not yet a live Enterprise Managed Users organisation.
+> Run its first plans with care, and send a [field report](https://github.com/christosgalano/github-as-code/issues/new?template=field-report.yml) of how it went.
+
 On an Enterprise Managed Users organisation the identity provider creates the accounts and owns membership, so
 `config/org/organization.yaml` says `membership: identity-provider`. Then:
 
@@ -51,6 +54,9 @@ On an Enterprise Managed Users organisation the identity provider creates the ac
 - Teams, repository grants, externals and the organisation baseline work as in `files` mode.
 
 ## Team synchronization
+
+> **Experimental.** This mode is tested against a simulated GitHub only, not yet a live organisation with team sync.
+> Run its first plans with care, and send a [field report](https://github.com/christosgalano/github-as-code/issues/new?template=field-report.yml) of how it went.
 
 With SAML single sign-on through Entra ID or Okta (GitHub Enterprise Cloud, not Enterprise Managed Users), GitHub can fill a
 team from up to five identity provider groups. `config/org/organization.yaml` then says `team_sync: true`, next to

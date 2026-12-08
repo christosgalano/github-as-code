@@ -24,6 +24,11 @@ access:
 - **Contribute upstream.** Open a pull request from a fork with a fix, feature or documentation update.
   The checks work with sample data and no organisation credentials. See [contributing](CONTRIBUTING.md).
 
+People join through member files, the path the template is built and tested around. Enterprise Managed Users and SAML team
+sync are supported and tested against a simulated GitHub, but no live organisation has run them yet: if yours does, a
+[field report](https://github.com/christosgalano/github-as-code/issues/new?template=field-report.yml) tells the next one what
+holds. [Members](docs/design/permissions-model/members.md).
+
 Private deployments need GitHub Enterprise for required environment reviewers. On GitHub Team, set
 `TF_APPLY_MODE=on-merge` explicitly if you want the approved pull request to be the approval for applying.
 [Deployment modes](docs/operations/pipeline.md#deployment-modes).

@@ -5,7 +5,9 @@ pipeline for your own organisation. Everyone taking part follows the [code of co
 
 ## Report a bug or ask
 
-Open an issue with the bug, feature or question form. Use made-up organisation data, and leave out tokens, member lists, state
+Open an issue with the bug, feature or question form. Running the template in an organisation? The field report form says
+what held and what did not; reports from Enterprise Managed Users and SAML team sync organisations are most wanted, as those
+modes have run only against a simulated GitHub. Use made-up organisation data, and leave out tokens, member lists, state
 and plans. A security problem goes to private vulnerability reporting ([SECURITY.md](SECURITY.md)), never an issue.
 
 ## Open a pull request

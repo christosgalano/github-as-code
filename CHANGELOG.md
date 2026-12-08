@@ -7,6 +7,11 @@ that needs an adopter to edit their configuration is a major one.
 
 ## Unreleased
 
+### Added
+
+- A field report issue form, for organisations to say how the template ran. Enterprise Managed Users and SAML team sync are
+  marked experimental until a live organisation reports on them.
+
 ## 0.3.0 - 2026-12-08
 
 ### Upgrade
