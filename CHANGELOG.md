@@ -7,6 +7,25 @@ that needs an adopter to edit their configuration is a major one.
 
 ## Unreleased
 
+### Added
+
+- `scripts/check-app-permissions.py` checks, without a live organisation, that each job's tokens hold the permissions its GitHub
+  calls need (scripts, actions and the provider's calls per root), as part of the script tests.
+- `tests/github-api/converge.py` applies each root with the pinned provider to a fake GitHub API on loopback and runs the
+  read-back on it: a refreshing plan must propose no change. It runs in `task github-api` and CI.
+- `scripts/tests/doc-snippets-test.sh`: every shell block in the docs parses in bash and zsh.
+
+### Fixed
+
+- The `org` plan and apply tokens ask for Pages read: the provider reads the Pages settings of a repository the root looks up when
+  it has Pages on, and a private one was refused.
+- The org root no longer sends `sha_pinning_required = false`, which the provider never passes on: a file that turned SHA pinning
+  off while GitHub had it on showed the same change on every plan and failed every read-back. Turning it off is a step in GitHub
+  ([SHA pinning](docs/operations/known-limitations.md#sha-pinning)).
+- The pipeline setup no longer says that keeping the `identity` plan on `main` works around Enterprise Managed Users groups: every
+  plan of `identity` uses the read-only App, which cannot read them.
+- Two commands in the runbooks had an unquoted placeholder (`r=<name>`), which the shell reads as a redirection.
+
 ## 0.2.0 - 2026-12-08
 
 ### Added
