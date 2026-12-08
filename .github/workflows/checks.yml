@@ -54,8 +54,9 @@ jobs:
           fi
           files="$(git diff --no-renames --name-only "$BASE_SHA" HEAD)"
           changed() { if grep -qE "$1" <<<"$files"; then echo true; else echo false; fi; }
+          tf_paths='^(terraform/|tests/github-api/|config/org/|policy/github/plan/identity/|[.]terraform-version$|[.]tflint[.]hcl$|[.]github/)'
           {
-            echo "tf=$(changed '^(terraform/|tests/github-api/|config/org/|[.]terraform-version$|[.]tflint[.]hcl$|[.]github/)')"
+            echo "tf=$(changed "$tf_paths")"
             echo "scan=$(changed '^(terraform/|[.]github/|trivy[.]yaml$)')"
             echo "actions=$(changed '^([.]github/|tests/actions/|[.]terraform-version$)')"
           } >> "$GITHUB_OUTPUT"
@@ -88,6 +89,11 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
+
+      - name: Install conftest
+        env:
+          VERSION: ${{ env.CONFTEST_VERSION }}
+        run: .github/actions/conftest/install.sh
 
       - name: Plan the org root against a stub GitHub API
         run: python3 tests/github-api/plan.py

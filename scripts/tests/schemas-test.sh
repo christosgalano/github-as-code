@@ -20,7 +20,7 @@ valid() { # directory, schema
   passes "$2" "$1" "${files[@]}"
 }
 
-for fixture in base plus-additions ignored-team invalid-member-direct-grant environments org-roles dependabot identity-provider; do
+for fixture in base plus-additions ignored-team invalid-member-direct-grant environments org-roles dependabot identity-provider team-sync; do
   f="terraform/tests/fixtures/${fixture}"
   valid "$f/members" member
   valid "$f/teams" team
@@ -35,6 +35,7 @@ valid config/org/repository-roles org-repository-role
 valid terraform/org/tests/fixtures/roles-and-actions/org/repository-roles org-repository-role
 valid terraform/repos/tests/fixtures/standard template-repository
 check-jsonschema --schemafile schemas/organization.schema.json config/org/organization.yaml >/dev/null 2>&1 || { echo "schemas test failed: config/org/organization.yaml should pass organization"; status=1; }
+passes organization "the team-sync fixture" terraform/tests/fixtures/team-sync/org/organization.yaml
 passes org-settings "the settings fixture" terraform/org/tests/fixtures/settings/org/settings.yaml
 passes org-actions "the actions fixture" terraform/org/tests/fixtures/roles-and-actions/org/actions.yaml
 [ ! -f config/org/actions.yaml ] || passes org-actions config/org/actions.yaml config/org/actions.yaml

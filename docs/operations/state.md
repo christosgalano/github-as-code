@@ -2,8 +2,11 @@
 
 Where the Terraform state and the saved plans live, who can read and write them, and what to do when something goes wrong. Only
 the pipeline writes either. Nobody runs `apply`, `import` or a `terraform state` command from a laptop: a change to state is a
-pull request, like any other change. The one exception is a repository an apply created and then failed on
-([when something goes wrong](#when-something-goes-wrong)), because no block in a pull request can untaint an object.
+pull request, like any other change. The exceptions are the [state commands](#state-commands) a store administrator runs, each
+for one case no block in a pull request can reach: a repository an apply created and then failed on, which no block can untaint
+([when something goes wrong](#when-something-goes-wrong)), and an Enterprise Managed Users team whose group was changed in GitHub,
+whose link the provider then fails to read, so every plan fails before a block could act
+([change a team's groups](team-changes.md#change-a-teams-groups)).
 
 ## What has state
 
@@ -36,7 +39,7 @@ variables); `terraform-setup` writes it, so the roots hold no backend block and 
 | Who | State | Saved plans (`plans/`) | Lock |
 | --- | --- | --- | --- |
 | The plan identity (`identity-plan`, `repos-plan`), pull requests and `main` | read | write, `plans/` only | does not take it |
-| The apply identity (`identity-apply`, `repos-apply`, `org-plan`, `org-apply`), `main` after an approval | read and write | read by recorded version; write, for the `org` plan and the `identity` plan with `membership: identity-provider` | takes it |
+| The apply identity (`identity-apply`, `repos-apply`, `org-plan`, `org-apply`), `main` after an approval | read and write | read by recorded version; write, for the `org` plan and the `identity` plan with `membership: identity-provider` or `team_sync: true` | takes it |
 | Anyone with read access to the store | read | read | - |
 | The store's administrators | read and write | read and write | can remove it |
 
@@ -79,49 +82,20 @@ A pull request, planned and approved like any change:
   stops every `repos` plan with "Instance cannot be destroyed". Fix the cause first, in a pull request: what GitHub refused, and why,
   is in the apply's log. Then one of the two below, depending on whether anyone has used the repository.
 
-  **A new repository nobody has used yet** (only its first commit, no pull requests): check its commits
-  and pull requests, then an Owner deletes it in GitHub and a store administrator removes it from state with the commands below,
-  ending in `terraform state rm`. Both steps are needed: the plan gate refuses to create again a repository that was in state and is
-  gone in GitHub, and a plan with only that drift changes nothing, so no apply clears it. The next run creates the repository whole,
-  settings and owner pull request included.
+  **A new repository nobody has used yet** (only its first commit, no pull requests): check its commits and pull requests, then
+  an Owner deletes it in GitHub and a store administrator removes it from state (`terraform state rm`). Both steps are needed:
+  the plan gate refuses to create again a repository that was in state and is gone in GitHub, and a plan with only that drift
+  changes nothing, so no apply clears it. The next run creates the repository whole, settings and owner pull request included.
 
-  **A repository already in use:** a store administrator untaints it with the commands below, ending in `terraform untaint`. The
-  next plan must keep the repository and create only what the failed apply did not reach (grants, properties, environments). The
-  settings the refused call carried were never set, and the root does not set them on a repository that exists
-  ([roots](../design/roots.md#repositories)), so a repository admin sets them in GitHub to match `terraform/repos/variables.tf` and
-  the file's `settings:`. The owner pull request is opened only after an apply that created the repository succeeds:
+  **A repository already in use:** a store administrator untaints it (`terraform untaint`). The next plan must keep the
+  repository and create only what the failed apply did not reach (grants, properties, environments). The settings the refused
+  call carried were never set, and the root does not set them on a repository that exists
+  ([roots](../design/roots.md#repositories)), so a repository admin sets them in GitHub to match `terraform/repos/variables.tf`
+  and the file's `settings:`. The owner pull request is opened only after an apply that created the repository succeeds:
   [open it by hand](new-repository.md#recover-a-missing-owner-pull-request).
 
-  The commands, at the `main` that holds the fix, signed in to the store as its administrator (`aws` or `az`), after checking in
-  the Actions tab that no run is in progress. `<key>` is the repository's file name in lowercase, and `[<prefix>/]` is
-  `TF_STATE_PREFIX` when it is set. For S3:
+  Both are [state commands](#state-commands) on `repos`, run at the `main` that holds the fix.
 
-  ```sh
-  cd terraform/repos
-  printf 'terraform {\n  backend "s3" {}\n}\n' >_backend.tf
-  terraform init -backend-config="bucket=<TF_STATE_BUCKET>" -backend-config="region=<TF_STATE_REGION>" \
-    -backend-config="key=[<prefix>/]repos.tfstate" -backend-config="encrypt=true" -backend-config="use_lockfile=true"
-  ```
-
-  For Azure Blob Storage:
-
-  ```sh
-  cd terraform/repos
-  printf 'terraform {\n  backend "azurerm" {}\n}\n' >_backend.tf
-  terraform init -backend-config="storage_account_name=<TF_STATE_STORAGE_ACCOUNT>" \
-    -backend-config="container_name=<TF_STATE_CONTAINER>" -backend-config="key=[<prefix>/]repos.tfstate" \
-    -backend-config="use_azuread_auth=true"   # and resource_group_name=<TF_STATE_RESOURCE_GROUP> when it is set
-  ```
-
-  Then one command:
-
-  ```sh
-  terraform untaint 'github_repository.this["<key>"]'    # a repository in use
-  terraform state rm 'github_repository.this["<key>"]'   # an unused one, after an Owner deleted it
-  ```
-
-  These are the backend settings the pipeline writes ([`backend.sh`](../../.github/actions/terraform-setup/backend.sh)), with the
-  administrator's own sign-in in place of the pipeline's OIDC. Delete `_backend.tf` and `.terraform/` afterwards.
 - **An apply did something wrong:** fix forward. Revert the commit in a pull request and let the pipeline apply it.
 - **The state is damaged** (a partial write, or a change made outside the pipeline): a store administrator restores the last good
   version of the state object, then a pull request with no change shows the plan, which must match the files. If no version is good,
@@ -129,6 +103,39 @@ A pull request, planned and approved like any change:
   change.
 - **A change was made in GitHub's pages:** the next plan shows it as drift. [Write it back](sync-from-live.md), or let the next apply
   undo it.
+
+## State commands
+
+Only for the cases above, by a store administrator, signed in to the store (`aws` or `az`), after checking in the Actions tab
+that no run is in progress. `<root>` is `identity` or `repos`, and `[<prefix>/]` is `TF_STATE_PREFIX` when it is set. For S3:
+
+```sh
+cd 'terraform/<root>'
+printf 'terraform {\n  backend "s3" {}\n}\n' >_backend.tf
+terraform init -backend-config="bucket=<TF_STATE_BUCKET>" -backend-config="region=<TF_STATE_REGION>" \
+  -backend-config="key=[<prefix>/]<root>.tfstate" -backend-config="encrypt=true" -backend-config="use_lockfile=true"
+```
+
+For Azure Blob Storage:
+
+```sh
+cd 'terraform/<root>'
+printf 'terraform {\n  backend "azurerm" {}\n}\n' >_backend.tf
+terraform init -backend-config="storage_account_name=<TF_STATE_STORAGE_ACCOUNT>" \
+  -backend-config="container_name=<TF_STATE_CONTAINER>" -backend-config="key=[<prefix>/]<root>.tfstate" \
+  -backend-config="use_azuread_auth=true"   # and resource_group_name=<TF_STATE_RESOURCE_GROUP> when it is set
+```
+
+Then the one command the case names, and nothing else:
+
+| Case | Root | Command |
+| --- | --- | --- |
+| A repository in use that an apply created and then failed on (`<key>`: its file name in lowercase) | `repos` | `terraform untaint 'github_repository.this["<key>"]'` |
+| An unused one, after an Owner deleted it | `repos` | `terraform state rm 'github_repository.this["<key>"]'` |
+| An Enterprise Managed Users team linked to another group in GitHub ([change a team's groups](team-changes.md#change-a-teams-groups)) | `identity` | `terraform state rm 'github_emu_group_mapping.this["<slug>"]'` |
+
+These are the backend settings the pipeline writes ([`backend.sh`](../../.github/actions/terraform-setup/backend.sh)), with the
+administrator's own sign-in in place of the pipeline's OIDC. Delete `_backend.tf` and `.terraform/` afterwards.
 
 ## Look at it
 

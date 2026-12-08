@@ -5,8 +5,8 @@
 #   - the roots run identity, repos, org, each plan after the apply before it
 #   - the org job names that scripts/synced-commit.sh reads
 #   - the cloud sign-in happens only in the six environments, and the elevated App token never reaches a pull request
-#   - with membership: identity-provider, identity plans on main only, with the elevated App in identity-apply after its recheck;
-#     a pull request or a drift run holds it back and says so
+#   - with membership: identity-provider or team_sync: true, identity plans on main only, with the elevated App in identity-apply
+#     after its recheck; a pull request or a drift run holds it back and says so
 #   - the owner pull request is opened only for repositories the applied plan created, and reopened after the org apply
 #   - the repos apply token can set a property only the organisation may set; the org apply token can reopen a pull request
 #   - the identity and repos plans read with the provider's new client; the applies and the org plan keep the legacy one
@@ -99,9 +99,10 @@ check "preview and drift jobs ask for no expanded App permission" '
     select((.if // "") != "needs.changes.outputs.identity-app == '"'elevated'"'") |
     .with | keys - ["client-id", "private-key", "owner"]] | all(length == 0)'
 
-# membership: identity-provider. GitHub requires Members write to read the identity provider's groups, so scripts/changed-roots.sh
-# sets identity-app=elevated, and the identity plan runs in identity-apply with the elevated App, on main only, after the same
-# recheck as the applies; a pull request or a drift run holds it back (identity-held) and the overview and the drift report say so.
+# membership: identity-provider or team_sync: true. GitHub requires Members write to read the identity provider's groups and a
+# team's links to them, so scripts/changed-roots.sh sets identity-app=elevated, and the identity plan runs in identity-apply with
+# the elevated App, on main only, after the same recheck as the applies; a pull request or a drift run holds it back
+# (identity-held) and the overview and the drift report say so.
 check "changes says which App identity plans with, and whether it was held back" '
   .jobs.changes.outputs["identity-app"] == "${{ steps.roots.outputs.identity-app }}" and
   .jobs.changes.outputs["identity-held"] == "${{ steps.roots.outputs.identity-held }}"'

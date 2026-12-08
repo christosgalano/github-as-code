@@ -1,0 +1,6 @@
+# expect: 'description' is a required property
+slug: acme-web-developers
+name: Acme Web Developers
+team_sync_groups:
+  - id: 9f1c2d3e-0000-4000-8000-000000000001
+    name: Acme Web Developers

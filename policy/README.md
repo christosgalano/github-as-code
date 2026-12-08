@@ -20,7 +20,7 @@ policy/github/
                   ignores.rego       known debt: the ignore matching, `deny` and the `warn` for ignored and stale entries
                   structure.rego     unique and well-named files, and the limits being set
                   identity.rego      who a member is, who may be an Owner, and ids that belong to one file
-                  teams.rego         team membership, leads and maintainers, identity provider groups, ignored teams, teams with an organisation role
+                  teams.rego         team membership, leads and maintainers, identity provider groups and team synchronization, ignored teams, teams with an organisation role
                   grants.rego        a repository's grants to teams and to people (`users`), and the permissions they use
                   environments.rego  a repository's environments and their reviewers
                   externals.rego     reason, owner and limits for an external, and the owner who has left

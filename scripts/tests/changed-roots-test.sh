@@ -161,5 +161,61 @@ commit config/teams/web.yaml >/dev/null
 check "member files again, once identity synced after the change" \
   "identity=true repos=true org=false identity-app=read-only identity-held=false" "$(all push)"
 
+# Team synchronization: GitHub requires Members write to read a team's group mappings too, so team_sync: true is planned like
+# identity-provider, and so is the change that turns it off.
+sync_base="$(g rev-parse HEAD)"
+sync_all "$sync_base"
+printf 'organization:\n  membership: files\n  team_sync: false\n' >"$repo/config/org/organization.yaml"
+g add -A && g commit -q -m sync-off
+check "team_sync: false plans with the read-only App" "identity-app=read-only" "$(all push | grep -oE 'identity-app=[a-z-]+')"
+sync_all "$(g rev-parse HEAD)"
+printf 'organization:\n  membership: files\n  team_sync: true  # Entra ID\n' >"$repo/config/org/organization.yaml"
+g add -A && g commit -q -m team-sync
+sync_head="$(commit config/teams/web.yaml)"
+check "team_sync: on main identity plans with the elevated App" \
+  "identity=true repos=true org=true identity-app=elevated identity-held=false" "$(all push)"
+check "team_sync: a pull request holds identity back and still plans repos" \
+  "identity=false repos=true org=false identity-app=elevated identity-held=true" "$(all pull_request "$sync_base")"
+check "team_sync: the nightly drift check holds identity back" \
+  "identity=false repos=true org=false identity-app=elevated identity-held=true" "$(all schedule)"
+sync_all "$sync_head"
+printf 'organization:\n  membership: files\n  team_sync: false\n' >"$repo/config/org/organization.yaml"
+g add -A && g commit -q -m sync-off-again
+check "leaving team_sync: the pull request holds identity back, as the base still reads the mappings" \
+  "identity=false repos=true org=false identity-app=elevated identity-held=true" "$(all pull_request "$sync_head")"
+check "leaving team_sync: on main the elevated App plans it" \
+  "identity=true repos=true org=true identity-app=elevated identity-held=false" "$(all push)"
+# The change that left team_sync is merged, but its identity apply failed or still waits: identity's synced commit still says
+# team_sync: true, and its state still holds links. Later pull requests, nightly and drift runs hold identity back.
+sync_off="$(g rev-parse HEAD)"
+after_off="$(commit config/teams/web.yaml)"
+check "left team_sync, not applied: a later pull request holds identity back" \
+  "identity=false repos=true org=false identity-app=elevated identity-held=true" "$(all pull_request "$sync_off")"
+check "left team_sync, not applied: the nightly drift check holds identity back" \
+  "identity=false repos=true org=false identity-app=elevated identity-held=true" "$(all schedule)"
+check "left team_sync, not applied: a drift run by hand too" \
+  "identity=false repos=true org=false identity-app=elevated identity-held=true" "$(DRIFT_ONLY=true all workflow_dispatch)"
+sync_all "$after_off"
+check "left team_sync and applied: a pull request plans identity with the read-only App" \
+  "identity=true repos=true org=false identity-app=read-only identity-held=false" "$(all pull_request "$sync_off")"
+check "left team_sync and applied: and at night" \
+  "identity=true repos=true org=false identity-app=read-only identity-held=false" "$(all schedule)"
+
+# org/organization.yaml is read by scripts/org-mode.sh: another indentation is read; a form it cannot read stops the run rather
+# than plan with the read-only App.
+printf 'organization:\n    membership: identity-provider\n' >"$repo/config/org/organization.yaml"
+g add -A && g commit -q -m four-spaces
+check "identity-provider, indented by four" "identity-app=elevated" "$(all push | grep -oE 'identity-app=[a-z-]+')"
+flow="$(put config/org/organization.yaml 'other: {membership: identity-provider}')"
+printf 'organization: {membership: identity-provider}\n' >"$repo/config/org/organization.yaml"
+g add -A && g commit -q -m flow
+for event in push pull_request schedule; do
+  code=0
+  out="$(cd "$repo" && SYNCED_COMMIT="$tmp/synced" "$root/scripts/changed-roots.sh" example-org/example-repo "$event" "$flow" 2>&1)" ||
+    code=$?
+  check "organization.yaml in flow style stops a ${event} run (exit 2)" "2" "$code"
+  case "$out" in *"cannot read config/org/organization.yaml"*) ;; *) check "a ${event} run names the file it cannot read" "a message" "$out" ;; esac
+done
+
 if [ "$status" -eq 0 ]; then echo "changed-roots: a root plans when a file it reads changed"; fi
 exit "$status"

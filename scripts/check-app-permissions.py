@@ -10,7 +10,7 @@ call takes GH_TOKEN, else GITHUB_TOKEN; Terraform takes GITHUB_TOKEN; actions/gi
 the workflow's token. What each call needs, and which calls each file makes, is scripts/app-permissions.json.
 
 It checks the jobs as they run for this repository's files: the conditions the files meet (a team names an idp_group,
-membership: identity-provider) decide which provider calls count and the values of the job outputs the data lists under
+membership: identity-provider, team_sync: true) decide which provider calls count and the values of the job outputs the data lists under
 outputs (as scripts/changed-roots.sh sets them). With those values it evaluates a job's `if:`, its `environment:` and each
 step's `if:`: a job or step whose condition is false for these files is not checked, and one whose condition depends on
 anything else (the event, another step) is. An environment it cannot resolve is an error.
@@ -26,6 +26,7 @@ Usage: scripts/check-app-permissions.py [--root <repository root>] [--data <file
 import argparse
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -283,10 +284,17 @@ def conditions(root):
     for f in sorted((root / "config/teams").glob("*.yaml")):
         if re.search(r"^idp_group\s*:\s*\S", f.read_text(), re.M):
             on.add("idp_group")
+    # How people join, read as every script reads it (scripts/org-mode.sh, which refuses a form it cannot read).
     organization = root / "config/org/organization.yaml"
-    if organization.is_file() and re.search(r"^\s+membership\s*:\s*[\"']?identity-provider[\"']?\s*(#.*)?$",
-                                            organization.read_text(), re.M):
-        on.add("identity_provider")
+    if organization.is_file():
+        run = subprocess.run(["bash", str(Path(__file__).resolve().parent / "org-mode.sh"), str(organization)], capture_output=True, text=True)
+        if run.returncode != 0:
+            raise SystemExit(f"check-app-permissions: {run.stderr.strip() or 'cannot read ' + str(organization)}")
+        mode = dict(line.split("=", 1) for line in run.stdout.split())
+        if mode.get("membership") == "identity-provider":
+            on.add("identity_provider")
+        if mode.get("team_sync") == "true":
+            on.add("team_sync")
     return on
 
 

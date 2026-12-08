@@ -28,12 +28,13 @@ flowchart LR
   from the repository files only the Actions selection, so `config/repos/` plans `org` when the set of files that say
   `actions: true` changes. A grant, a new repository without Actions, a team, a policy, schema or script change asks for no
   `org-plan` approval.
-- With `membership: identity-provider` (Enterprise Managed Users), GitHub requires organisation Members write even to read the
-  identity provider's groups and a team's link to one, so `identity` plans as `org` does: on `main` only, as the elevated App, in
-  `identity-apply`, which in reviewed mode asks for an approval before the plan and again before the apply. The membership mode
-  decides it, not whether a team names a group, because the state can hold a link from an earlier file; a change that leaves the
-  mode still plans with the elevated App. A pull request does not preview `identity` and its overview says it is planned after
-  the merge; a drift run reports it as not checked. `repos` plans as with member files.
+- With `membership: identity-provider` (Enterprise Managed Users) or `team_sync: true` (team synchronization), GitHub requires
+  organisation Members write even to read the identity provider's groups and a team's link to them, so `identity` plans as `org`
+  does: on `main` only, as the elevated App, in `identity-apply`, which in reviewed mode asks for an approval before the plan and
+  again before the apply. The mode decides it, not whether a team names a group, because the state can hold a link from an
+  earlier file: the mode at the head, at a pull request's base and at the last commit `identity` applied all count, so a change
+  that leaves the mode plans with the elevated App until it is applied. A pull request does not preview `identity` and its
+  overview says it is planned after the merge; a drift run reports it as not checked. `repos` plans as with member files.
 - The `identity` and `repos` plans, previews and the saved plans on `main` alike, read GitHub with the provider's new client
   (`GITHUB_LEGACY_CLIENT=false`), which sends requests in parallel and handles the rate limits itself. An apply applies exactly the
   saved plan, so the client changes only how the plan reads; the applies, which write, and the `org` plan keep the legacy client,
@@ -53,7 +54,7 @@ Each root has its own state key (`identity.tfstate`, `repos.tfstate`, `org.tfsta
 | --- | --- | --- | --- |
 | `identity-plan` | the read-only plan of `identity`, on pull requests and `main` | all | none |
 | `repos-plan` | the read-only plan of `repos`, on pull requests and `main` | all | none |
-| `identity-apply` | applies `identity`; with `membership: identity-provider` also plans it, with the elevated App | `main` | the platform team |
+| `identity-apply` | applies `identity`; with `membership: identity-provider` or `team_sync: true` also plans it, with the elevated App | `main` | the platform team |
 | `repos-apply` | applies `repos` | `main` | the platform team |
 | `org-plan` | plans `org` with the elevated App | `main` | the platform team |
 | `org-apply` | applies the plan `org-plan` saved | `main` | the platform team |
@@ -150,7 +151,7 @@ Rulesets and organisation settings are not readable with the read-only App, so `
 
 ### Live drift
 
-A drift run takes unlocked, read-only plans of `identity` and `repos`; with `membership: identity-provider` it does not plan
+A drift run takes unlocked, read-only plans of `identity` and `repos`; with `membership: identity-provider` or `team_sync: true` it does not plan
 `identity`, whose plan needs the elevated App, and its report says `identity` was not checked. It compares the active ruleset rules on the default branch
 of each visible, unarchived repository with the previous snapshot on that branch. The report is available in the run summary
 and as an artifact. Enable the night schedule with `TF_DRIFT_ENABLED=true` to include the report in the

@@ -43,6 +43,26 @@ provider (`identity-provider`, Enterprise Managed Users; [members](../design/per
 With `identity-provider`, joining, leaving and offboarding happen there. Hygiene marks a team synced from a provider outside this
 repository "delegated/unknown". Establish the authority before claiming a complete offboarding.
 
+### Team synchronization
+
+A team's `team_sync_groups` carry each group exactly as GitHub returns it, the description included: GitHub keeps its own copy
+of the description, and one the file writes differently shows as a change on every plan
+([provider issue #2423](https://github.com/integrations/terraform-provider-github/issues/2423)). Copy the groups from
+`gh api orgs/acme/teams/<slug>/team-sync/group-mappings`. The pinned provider (integrations/github 6.13.0) can read a team's
+groups from a cached answer, so a plan may miss a change made to them in GitHub
+([#3519](https://github.com/integrations/terraform-provider-github/issues/3519)); `sync-from-live.py --check`, or the same call by
+an Owner, compares them with the file. It replaces a team's link when the number of groups changes, which empties the team until
+GitHub fills it again, and updates it in place otherwise; either way the groups of an existing team are changed in GitHub first
+([change a team's groups](team-changes.md#change-a-teams-groups)).
+
+### Enterprise Managed Users groups
+
+The pinned provider replaces a team's link to change its group (unlinking first), and fails to read a link that GitHub holds with
+another group than its state (`group id mismatch`), whatever the file says. So a team's group is changed in GitHub, the old link
+removed from the state by a store administrator, and the record imports the new one
+([change a team's groups](team-changes.md#change-a-teams-groups)); between the change and the state command, every `identity`
+plan fails.
+
 ### Enterprise derived access
 
 Removing direct access does not remove enterprise or visibility-derived reach, such as read on an `internal` repository. The

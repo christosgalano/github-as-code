@@ -12,7 +12,14 @@ org fixtures; the settings and Actions policies imported, as the org plan gate r
 repositories from the template, team and user grants, a custom role, properties, Dependabot, environments with reviewers and
 branch policies, a merge ruleset). identity-provider is the identity root once more, with membership: identity-provider
 (identity/tests/fixtures/identity-provider: two teams that each name an identity provider group, among other groups of the
-enterprise): no membership and no team members, each team linked to its group, found by name.
+enterprise): no membership and no team members, each team linked to its group, found by name; then an Owner links a team to
+another group in GitHub, every plan fails on the stale link until it is removed from the state, and the record imports it with no
+change. team-sync is the identity root with team synchronization (tests/fixtures/team-sync: membership from the member files,
+team_sync: true, one team linked to two identity provider groups and the others filled from the member files): memberships and
+the other teams' members as usual, the synchronized team linked to its groups, and no membership of it written. team-sync-move
+starts that team from the member files, moves it to its groups (its members removed before the link is made, which GitHub
+requires; the fake answers the removals slowly so the order is tested), records groups an Owner changed in GitHub (no change),
+and goes back to the member files once an Owner cleared its groups in GitHub. The later stages of a run pass the identity plan gate (conftest), as the pipeline's plan must.
 
 The fake is a store-and-echo of the REST and GraphQL endpoints these roots use, with the response shapes of go-github v88 (what
 provider 6.13.0 decodes). It keeps what the provider writes and returns it on reads, with the fields GitHub adds (ids, node ids,
@@ -33,13 +40,19 @@ slugs, default branch). Where the provider or this repository depends on a GitHu
   is linked to at most one group, and linking another replaces it; the link answers with the group, its teams and its members, and
   the group's members become the team's members; a team's groups read {"groups": []} without a link; an unknown team is a 404 and
   an unknown group is refused (422).
+- team synchronization (GitHub's REST docs for teams/team-sync): a team's group mappings read {"groups": [{group_id, group_name,
+  group_description}]}, {"groups": []} without any; a PATCH replaces the whole list with the one sent (each group needs the three
+  fields, else 422) and answers with it, keeping the description as sent; the groups' members who are members of the
+  organisation become the team's members (team synchronization invites nobody), and an empty list unlinks the team and removes
+  them (sent to a team with no link, it changes nothing); a synchronized team's members cannot be changed through the API (403).
+  An unknown team is a 404.
 What it does not model (store-and-echo): how GitHub rewrites a ruleset, a custom property or an environment beyond what was sent
 (defaults it adds to a rule's parameters, the actor_id it reports for OrganizationAdmin), what a team's `permission` says for a
 custom repository role (it echoes the role's name), ETags (no 304 reads), pagination (one page), rate limits, and who may set a
 property value (org_actors versus the token's permissions). A green run means our Terraform converges against GitHub as modelled
 here; the read-back after a real apply is still the check against GitHub itself.
 
-Run by `task github-api` and in CI next to plan.py. Exit 1 when a root fails to converge.
+Run by `task github-api` and in CI next to plan.py; needs terraform and conftest. Exit 1 when a root fails to converge.
 """
 
 import copy
@@ -127,12 +140,18 @@ class FakeGitHub:
         # Identity provider groups (Enterprise Managed Users): id -> group with its members' logins; the team each links to.
         self.groups = {g["group_id"]: dict(g) for g in seed.get("external_groups", [])}
         self.team_groups = {}  # team slug -> group id
+        # Team synchronization: the identity provider's groups (id -> members' logins), and each team's mappings as sent.
+        self.sync_groups = {g["group_id"]: g.get("members", []) for g in seed.get("sync_groups", [])}
+        self.team_sync = {}  # team slug -> [{group_id, group_name, group_description}]
         self.org_role_teams, self.org_role_users = {}, {}
         self.rulesets = {}
         self.actions = {"enabled_repositories": "all", "allowed_actions": "all", "sha_pinning_required": False}
         self.selected_actions = {"github_owned_allowed": True, "verified_allowed": False, "patterns_allowed": []}
         self.enabled_repo_ids = []
         self.workflow = {"default_workflow_permissions": "read", "can_approve_pull_request_reviews": False}
+        # (method, path fragment, seconds): a request that is slow to answer, as a busy API can be. It waits before it is
+        # handled, without holding the lock, so a request sent meanwhile is handled first.
+        self.delays = []
 
     # Helpers ---------------------------------------------------------------------------------------------------------------
 
@@ -269,6 +288,8 @@ class FakeGitHub:
             ("GET", rf"orgs/{o}/teams/(?P<slug>[^/]+)/external-groups", self.list_team_groups),
             ("PATCH", rf"orgs/{o}/teams/(?P<slug>[^/]+)/external-groups", self.link_team_group),
             ("DELETE", rf"orgs/{o}/teams/(?P<slug>[^/]+)/external-groups", self.unlink_team_group),
+            ("GET", rf"orgs/{o}/teams/(?P<slug>[^/]+)/team-sync/group-mappings", self.list_sync_groups),
+            ("PATCH", rf"orgs/{o}/teams/(?P<slug>[^/]+)/team-sync/group-mappings", self.set_sync_groups),
             ("GET", rf"orgs/{o}/organization-roles", self.list_org_roles),
             ("PUT", rf"orgs/{o}/organization-roles/teams/(?P<slug>[^/]+)/(?P<id>\d+)", self.assign_role_team),
             ("PUT", rf"orgs/{o}/organization-roles/users/(?P<login>[^/]+)/(?P<id>\d+)", self.assign_role_user),
@@ -301,6 +322,9 @@ class FakeGitHub:
         ]
 
     def handle(self, method, path, query, body):
+        for verb, fragment, seconds in list(self.delays):
+            if verb == method and fragment in path:
+                time.sleep(seconds)
         with self.lock:
             self.requests.append((method, path))
             if path == "/api/graphql" and method == "POST":
@@ -473,8 +497,13 @@ class FakeGitHub:
                 out.append(dict(state["repo"], role_name=state["teams"][team["slug"]]))
         return 200, out
 
+    def _not_synced(self, team):
+        if self.team_sync.get(team["slug"]):
+            raise Reply(403, "This team is synchronized with an identity provider: its membership is managed there")
+
     def put_team_membership(self, m, q, b):
         team = self._team(m["slug"])
+        self._not_synced(team)
         user = self._user(m["login"])
         role = b.get("role", "member")
         if role not in ("member", "maintainer"):
@@ -488,6 +517,7 @@ class FakeGitHub:
 
     def delete_team_membership(self, m, q, b):
         team = self._team(m["slug"])
+        self._not_synced(team)
         self.team_members[team["slug"]].pop(m["login"].lower(), None)
         return 204, None
 
@@ -526,6 +556,33 @@ class FakeGitHub:
         team = self._team(m["slug"])
         self.team_groups.pop(team["slug"], None)
         return 204, None
+
+    # Team synchronization ------------------------------------------------------------------------------------------------
+
+    def list_sync_groups(self, m, q, b):
+        team = self._team(m["slug"])
+        return 200, {"groups": copy.deepcopy(self.team_sync.get(team["slug"], []))}
+
+    def set_sync_groups(self, m, q, b):
+        team = self._team(m["slug"])
+        groups = b.get("groups")
+        if not isinstance(groups, list):
+            raise Reply(422, "Validation Failed: groups is required")
+        for group in groups:
+            if not all(isinstance(group.get(k), str) for k in ("group_id", "group_name", "group_description")):
+                raise Reply(422, "Validation Failed: each group needs group_id, group_name and group_description")
+        mapped = [{k: g[k] for k in ("group_id", "group_name", "group_description")} for g in groups]
+        if not mapped and team["slug"] not in self.team_sync:
+            return 200, {"groups": []}  # nothing linked: the team's members stay as they are
+        if mapped:
+            self.team_sync[team["slug"]] = mapped
+        else:
+            self.team_sync.pop(team["slug"], None)
+        # GitHub fills the team from the groups, with the people who are already members of the organisation.
+        self.team_members[team["slug"]] = {
+            login.lower(): "member" for g in mapped for login in self.sync_groups.get(g["group_id"], []) if self._active(login)
+        }
+        return 200, {"groups": copy.deepcopy(mapped)}
 
     def list_org_roles(self, m, q, b):
         roles = list(self.org_roles.values())
@@ -908,16 +965,42 @@ def changes(plan):
     return out
 
 
-def converge(name, fixture, variables, seed, base_env, imports="", expect=None, root_name=None):
+def gate(root, env, plan_file):
+    """The identity plan gate (policy/github/plan/identity) on a saved plan, as the plan job runs it: its denials, as lines."""
+    shown = run(["terraform", "show", "-json", plan_file], root, env).stdout
+    (root / "gate.json").write_text(shown)
+    result = run(["conftest", "test", "--no-color", "--policy", str(REPO / "policy"), "--namespace", "github.plan.identity",
+                  "--output", "json", str(root / "gate.json")], root, env, check=False)
+    try:
+        report = json.loads(result.stdout)
+    except json.JSONDecodeError:
+        raise SystemExit(f"conftest failed on the identity plan:\n{result.stdout}{result.stderr}")
+    return [f["msg"] for r in report for f in (r.get("failures") or [])]
+
+
+def converge(name, fixture, variables, seed, base_env, imports="", expect=None, root_name=None, stages=None):
     """root_name is the root under terraform/ (default: name). expect, when given, reads the fake after the apply and returns
-    what is wrong with it, as lines."""
-    started = time.monotonic()
+    what is wrong with it, as lines.
+
+    stages, when given, replaces fixture, imports and expect: the root is applied once per stage, in order, against the same
+    fake GitHub and the same state, as merged pull requests are. Each stage is a dict:
+      label     what the stage is
+      fixture   the files of that commit
+      imports   import blocks the commit carries (absent: none)
+      github    a change an Owner makes in GitHub before the plan: called with the fake
+      stale     text a plan made now must fail with (the state still holds what GitHub no longer has)
+      forget    addresses a store administrator removes from the state before the plan (terraform state rm)
+      slow      [(method, path fragment, seconds)]: requests the fake answers slowly during the apply
+      planned   called with the first plan's JSON; returns what is wrong with it, as lines
+      gate      true: the identity plan gate (policy/github/plan/identity, with conftest) must pass the plan, as the
+                pipeline's would (a first stage creates what the seed says already exists, which the gate refuses)
+      expect    as above, after the apply"""
+    stages = stages or [{"label": None, "fixture": fixture, "imports": imports, "expect": expect}]
+    root_name = root_name or name
+    ok = True
     with TemporaryDirectory(prefix=f"converge-{name}-") as temp:
         work = Path(temp)
-        root = copy_root(root_name or name, work)
-        shutil.copytree(fixture, root / "fixture")
-        if imports:
-            (root / "converge_imports.tf").write_text(imports)
+        root = copy_root(root_name, work)
         variables = dict(variables, organization=ORG, data_dir="fixture")
         env = dict(base_env)
         env.update({f"TF_VAR_{k}": v if isinstance(v, str) else json.dumps(v) for k, v in variables.items()})
@@ -931,63 +1014,99 @@ def converge(name, fixture, variables, seed, base_env, imports="", expect=None, 
         env.update({"GITHUB_BASE_URL": f"http://127.0.0.1:{server.server_port}/api/v3/", "GITHUB_TOKEN": TOKEN,
                     "TF_CLI_CONFIG_FILE": str(work / "terraform.rc")})
         (work / "terraform.rc").touch()
-        failures = []
         try:
-            first = run(["terraform", "plan", "-input=false", "-no-color", "-out=first.tfplan"], root, env, check=False)
-            if first.returncode != 0:
-                raise SystemExit(f"{name}: first plan failed\n{first.stdout}{first.stderr}\n{fake.unexpected}")
-            planned = json.loads(run(["terraform", "show", "-json", "first.tfplan"], root, env).stdout)
-            created = [c["address"] for c in planned.get("resource_changes", []) if c["change"]["actions"] == ["create"]]
-            writes_before = sum(1 for m, _ in fake.requests if m != "GET")
-            applied = run(["terraform", "apply", "-input=false", "-no-color", "first.tfplan"], root, env, check=False)
-            if applied.returncode != 0:
-                raise SystemExit(f"{name}: apply failed\n{applied.stdout}{applied.stderr}\nunmodelled: {fake.unexpected}")
-            writes = sum(1 for m, _ in fake.requests if m != "GET") - writes_before
-            if expect is not None:
-                failures.extend(expect(fake))
-
-            # The pipeline's own read-back step, as the workflow runs it after an apply.
-            readback = run(["bash", str(READBACK)], root, dict(env, NAME=name, ATTEMPTS="1", WAIT="0"), check=False)
-            second = run(["terraform", "plan", "-input=false", "-no-color", "-detailed-exitcode", "-out=second.tfplan"],
-                         root, env, check=False)
-            if second.returncode not in (0, 2):
-                raise SystemExit(f"{name}: read-back plan failed\n{second.stdout}{second.stderr}")
-            replan = json.loads(run(["terraform", "show", "-json", "second.tfplan"], root, env).stdout)
-            remaining = changes(replan)
-            drift = [(d["address"], list(walk_diff(d["change"].get("before"), d["change"].get("after"))))
-                     for d in replan.get("resource_drift", [])]
+            for stage in stages:
+                ok &= converge_stage(name, stage, root, env, fake)
         finally:
             server.shutdown()
             server.server_close()
+    return ok
 
-        print(f"== {name}: {len(created)} resources created with {writes} writes, "
-              f"{len(fake.requests)} requests in {time.monotonic() - started:.0f}s")
-        if os.environ.get("CONVERGE_SHOW_WRITES"):
-            for method, path in fake.requests:
-                if method != "GET":
-                    print(f"   {method} {path}")
-        for address, diffs in drift:
-            # GitHub returned something other than what the apply stored, on an attribute the configuration does not
-            # compare (computed, or ignore_changes). Not a failure; shown so a normalisation is visible.
-            for path, before, after in diffs:
-                print(f"   drift (not compared): {address} {path}: {json.dumps(before)} -> {json.dumps(after)}")
-        if fake.unexpected:
-            failures.append(f"requests converge.py does not model: {fake.unexpected}")
-        for address, actions, diffs, unknown in remaining:
-            failures.append(f"{address}: {', '.join(actions)}")
-            for path, before, after in diffs:
-                failures.append(f"   {path}: {json.dumps(before)} -> {json.dumps(after)}")
-            if unknown:
-                failures.append(f"   known after apply: {json.dumps(unknown)}")
-        if readback.returncode != 0:
-            failures.append(f"readback.sh exit {readback.returncode}:\n{readback.stdout}{readback.stderr}")
-        if failures:
-            print(f"   {name} does not converge:")
-            for line in failures:
-                print(f"   {line}")
-        else:
-            print(f"   {name} converges: the read-back plan proposes no resource change and readback.sh passes")
-        return not failures
+
+def converge_stage(name, stage, root, env, fake):
+    started = time.monotonic()
+    label = f"{name} ({stage['label']})" if stage.get("label") else name
+    requests_before = len(fake.requests)
+    shutil.rmtree(root / "fixture", ignore_errors=True)
+    shutil.copytree(stage["fixture"], root / "fixture")
+    imports = root / "converge_imports.tf"
+    if stage.get("imports"):
+        imports.write_text(stage["imports"])
+    elif imports.exists():
+        imports.unlink()
+    failures = []
+    if stage.get("github"):
+        with fake.lock:
+            stage["github"](fake)
+    if stage.get("stale"):
+        stale = run(["terraform", "plan", "-input=false", "-no-color"], root, env, check=False)
+        if stale.returncode == 0 or stage["stale"] not in stale.stdout + stale.stderr:
+            failures.append(f"a plan before the state is fixed should fail with '{stage['stale']}', got exit "
+                            f"{stale.returncode}:\n{stale.stdout[-1500:]}{stale.stderr[-1500:]}")
+    for address in stage.get("forget", []):
+        run(["terraform", "state", "rm", "-no-color", address], root, env)
+
+    first = run(["terraform", "plan", "-input=false", "-no-color", "-out=first.tfplan"], root, env, check=False)
+    if first.returncode != 0:
+        raise SystemExit(f"{label}: first plan failed\n{first.stdout}{first.stderr}\n{fake.unexpected}")
+    planned = json.loads(run(["terraform", "show", "-json", "first.tfplan"], root, env).stdout)
+    created = [c["address"] for c in planned.get("resource_changes", []) if c["change"]["actions"] == ["create"]]
+    if stage.get("gate"):
+        failures += [f"the identity plan gate refuses the plan: {msg}" for msg in gate(root, env, "first.tfplan")]
+    if stage.get("planned"):
+        failures += stage["planned"](planned)
+    writes_before = sum(1 for m, _ in fake.requests if m != "GET")
+    fake.delays = stage.get("slow", [])
+    try:
+        applied = run(["terraform", "apply", "-input=false", "-no-color", "first.tfplan"], root, env, check=False)
+    finally:
+        fake.delays = []
+    if applied.returncode != 0:
+        raise SystemExit(f"{label}: apply failed\n{applied.stdout}{applied.stderr}\nunmodelled: {fake.unexpected}")
+    writes = sum(1 for m, _ in fake.requests if m != "GET") - writes_before
+    if stage.get("expect") is not None:
+        failures.extend(stage["expect"](fake))
+
+    # The pipeline's own read-back step, as the workflow runs it after an apply.
+    readback = run(["bash", str(READBACK)], root, dict(env, NAME=name, ATTEMPTS="1", WAIT="0"), check=False)
+    second = run(["terraform", "plan", "-input=false", "-no-color", "-detailed-exitcode", "-out=second.tfplan"],
+                 root, env, check=False)
+    if second.returncode not in (0, 2):
+        raise SystemExit(f"{label}: read-back plan failed\n{second.stdout}{second.stderr}")
+    replan = json.loads(run(["terraform", "show", "-json", "second.tfplan"], root, env).stdout)
+    remaining = changes(replan)
+    drift = [(d["address"], list(walk_diff(d["change"].get("before"), d["change"].get("after"))))
+             for d in replan.get("resource_drift", [])]
+
+    print(f"== {label}: {len(created)} resources created with {writes} writes, "
+          f"{len(fake.requests) - requests_before} requests in {time.monotonic() - started:.0f}s")
+    if os.environ.get("CONVERGE_SHOW_WRITES"):
+        for method, path in fake.requests[requests_before:]:
+            if method != "GET":
+                print(f"   {method} {path}")
+    for address, diffs in drift:
+        # GitHub returned something other than what the apply stored, on an attribute the configuration does not
+        # compare (computed, or ignore_changes). Not a failure; shown so a normalisation is visible.
+        for path, before, after in diffs:
+            print(f"   drift (not compared): {address} {path}: {json.dumps(before)} -> {json.dumps(after)}")
+    if fake.unexpected:
+        failures.append(f"requests converge.py does not model: {fake.unexpected}")
+        fake.unexpected = []
+    for address, actions, diffs, unknown in remaining:
+        failures.append(f"{address}: {', '.join(actions)}")
+        for path, before, after in diffs:
+            failures.append(f"   {path}: {json.dumps(before)} -> {json.dumps(after)}")
+        if unknown:
+            failures.append(f"   known after apply: {json.dumps(unknown)}")
+    if readback.returncode != 0:
+        failures.append(f"readback.sh exit {readback.returncode}:\n{readback.stdout}{readback.stderr}")
+    if failures:
+        print(f"   {label} does not converge:")
+        for line in failures:
+            print(f"   {line}")
+    else:
+        print(f"   {label} converges: the read-back plan proposes no resource change and readback.sh passes")
+    return not failures
 
 
 def main():
@@ -996,7 +1115,7 @@ def main():
     for key in ("TF_CLI_CONFIG_FILE", "TF_PLUGIN_CACHE_DIR"):
         if key in os.environ:
             base_env[key] = os.environ[key]
-    selected = sys.argv[1:] or ["org", "identity", "identity-provider", "repos"]
+    selected = sys.argv[1:] or ["org", "identity", "identity-provider", "team-sync", "team-sync-move", "repos"]
     ok = True
     with TemporaryDirectory(prefix="converge-") as temp:
         base_env.setdefault("TF_PLUGIN_CACHE_DIR", str(Path(temp, "plugins")))
@@ -1064,8 +1183,170 @@ def main():
                              if method != "GET" and ("/memberships/" in path)]
                 return problems
 
-            ok &= converge("identity-provider", fixture, {"active_members": seed["active_members"]}, seed, base_env,
-                           expect=linked, root_name="identity")
+            # Then the group of a team changes the way team-changes.md#change-a-teams-groups says: an Owner links the team to
+            # another group in GitHub (one call), every identity plan fails on the stale link in the state until a store
+            # administrator removes it from the state, and the pull request that records the new group imports the link: its
+            # plan imports and changes nothing, and the gate passes it. The next pull request drops the import block.
+            regrouped = Path(temp, "identity-provider-regrouped")
+            shutil.copytree(fixture, regrouped)
+            team_file = regrouped / "teams" / "acme-web-developers.yaml"
+            team_file.write_text(team_file.read_text().replace(
+                "idp_group: Acme Web Developers\n", "idp_group: Acme Web Developers (contractors)\n"))
+            mapping = 'github_emu_group_mapping.this["acme-web-developers"]'
+
+            def relink(fake):
+                fake.link_team_group({"slug": "acme-web-developers"}, {}, {"group_id": 103})
+
+            def writes_nothing(plan):
+                return [f"{c['address']}: {', '.join(c['change']['actions'])} (the record should change nothing)"
+                        for c in plan.get("resource_changes", []) if c["change"]["actions"] not in (["no-op"], ["read"])]
+
+            def imported(plan):
+                found = [c for c in plan.get("resource_changes", []) if c["address"] == mapping and c["change"].get("importing")]
+                return writes_nothing(plan) + ([] if found else [f"{mapping} is not imported"])
+
+            def relinked(fake):
+                gid = fake.team_groups.get("acme-web-developers")
+                return [] if gid == 103 else [f"team acme-web-developers is linked to group {gid}, not 103"]
+
+            ok &= converge("identity-provider", None, {"active_members": seed["active_members"]}, seed, base_env,
+                           root_name="identity", stages=[
+                               {"label": "linked", "fixture": fixture, "expect": linked},
+                               {"label": "group changed in GitHub, recorded with an import", "fixture": regrouped,
+                                "github": relink, "stale": "group id mismatch: 103 != 101", "forget": [mapping],
+                                "imports": f'import {{\n  to = {mapping}\n  id = "103:acme-web-developers"\n}}\n',
+                                "planned": imported, "gate": True, "expect": relinked},
+                               {"label": "import block removed", "fixture": regrouped, "planned": writes_nothing, "gate": True,
+                                "expect": relinked},
+                           ])
+
+        if "team-sync" in selected:
+            # Team synchronization: the member files make the members, and GitHub fills one team from two groups.
+            fixture = TERRAFORM / "tests" / "fixtures" / "team-sync"
+            files = read_fixture(fixture, yaml_env)
+            seed = seed_from(files)
+            seed["teams"] = []  # identity creates them
+            seed["users"].append({"login": "example-outsider", "id": 1201})  # in a group, not in the organisation
+            synced = {t["slug"]: t["team_sync_groups"] for f, t in files.items() if f.startswith("teams/") and t.get("team_sync_groups")}
+            group_ids = sorted(g["id"] for groups in synced.values() for g in groups)
+            members_of = [["example-qa-1"], ["Example-Mixed-Case", "example-outsider"]]
+            seed["sync_groups"] = [{"group_id": gid, "members": members} for gid, members in zip(group_ids, members_of)]
+
+            def mapped(fake):
+                problems = []
+                for slug, wanted in sorted(synced.items()):
+                    want = sorted((g["id"], g["name"], g["description"]) for g in wanted)
+                    got = sorted((g["group_id"], g["group_name"], g["group_description"]) for g in fake.team_sync.get(slug, []))
+                    if got != want:
+                        problems.append(f"team {slug} is linked to {got}, not {want}")
+                    if sorted(fake.team_members[slug]) != ["example-mixed-case", "example-qa-1"]:
+                        problems.append(f"team {slug} has {sorted(fake.team_members[slug])}, not its groups' organisation members")
+                problems += [f"{method} {path}: a synchronized team's membership is written" for method, path in fake.requests
+                             if method != "GET" and any(f"/teams/{slug}/memberships/" in path for slug in synced)]
+                if not any(method == "PUT" and "/memberships/" in path and "/teams/" not in path for method, path in fake.requests):
+                    problems.append("no organisation membership was written: the member files are the membership")
+                if not [s for s in fake.team_members if s not in synced and fake.team_members[s]]:
+                    problems.append("no other team has members from the member files")
+                return problems
+
+            ok &= converge("team-sync", fixture, {"active_members": seed["active_members"]}, seed, base_env,
+                           expect=mapped, root_name="identity")
+
+        if "team-sync-move" in selected:
+            # A team moves from the member files to its groups, and back. Moving to the groups, the apply removes the team's
+            # members (github_team_members) before it links the groups: GitHub refuses a change to a synchronized team's
+            # members. The fake answers each member removal slowly, so without that order (depends_on in
+            # terraform/identity/main.tf) the link is made first and the removals are refused. Back to the member files, an
+            # Owner clears the groups in GitHub first (team-changes.md#change-a-teams-groups); the plan then removes a link
+            # that holds no group, which the gate passes, and fills the team from the member files again.
+            fixture = TERRAFORM / "tests" / "fixtures" / "team-sync"
+            files = read_fixture(fixture, yaml_env)
+            seed = seed_from(files)
+            seed["teams"] = []
+            qa = next(t for f, t in files.items() if f == "teams/acme-web-qa.yaml")
+            group_ids = sorted(g["id"] for g in qa["team_sync_groups"])
+            seed["sync_groups"] = [{"group_id": gid, "members": members}
+                                   for gid, members in zip(group_ids, [["example-qa-1"], ["Example-Mixed-Case"]])]
+            testers = {"group_id": "0c5e8b7a-1d2f-4e3a-9b8c-7d6e5f4a3b2c", "group_name": "Acme Web QA (testers)",
+                       "group_description": "Testers"}
+            seed["sync_groups"].append({"group_id": testers["group_id"], "members": ["example-qa-1"]})
+            from_files = Path(temp, "team-sync-from-files")
+            shutil.copytree(fixture, from_files)
+            team_file = from_files / "teams" / "acme-web-qa.yaml"
+            team_file.write_text(team_file.read_text().split("team_sync_groups:")[0])
+            for login in ("example-qa-1", "Example-Mixed-Case"):
+                member_file = from_files / "members" / f"{login}.yaml"
+                text = member_file.read_text()
+                member_file.write_text(text + "  acme-web-qa: member\n" if "teams:" in text else text + "teams:\n  acme-web-qa: member\n")
+            # The groups changed in GitHub (one group swapped for another), and the file that records them.
+            regrouped = Path(temp, "team-sync-regrouped")
+            shutil.copytree(fixture, regrouped)
+            team_file = regrouped / "teams" / "acme-web-qa.yaml"
+            kept = next(g for g in qa["team_sync_groups"] if g["description"])
+            team_file.write_text(team_file.read_text().split("team_sync_groups:")[0] + "team_sync_groups:\n" + "".join(
+                f'  - id: {g["id"]}\n    name: {g["name"]}\n    description: {g["description"]}\n'
+                for g in (kept, {"id": testers["group_id"], "name": testers["group_name"], "description": testers["group_description"]})))
+            member_path = "/teams/acme-web-qa/memberships/"
+            mapping = 'github_team_sync_group_mapping.this["acme-web-qa"]'
+
+            def members_from_files(fake):
+                got = sorted(fake.team_members["acme-web-qa"])
+                problems = [] if got == ["example-mixed-case", "example-qa-1"] else [f"team acme-web-qa has {got}"]
+                return problems + ([f"team acme-web-qa is still linked to {fake.team_sync['acme-web-qa']}"]
+                                   if fake.team_sync.get("acme-web-qa") else [])
+
+            def moves(plan):
+                actions = {c["address"]: c["change"]["actions"] for c in plan.get("resource_changes", [])}
+                want = {'github_team_members.this["acme-web-qa"]': ["delete"], mapping: ["create"]}
+                return [f"{a}: planned {actions.get(a)}, not {w}" for a, w in want.items() if actions.get(a) != w]
+
+            def linked_after_removals(fake):
+                problems = []
+                if sorted(g["group_id"] for g in fake.team_sync.get("acme-web-qa", [])) != group_ids:
+                    problems.append(f"team acme-web-qa is linked to {fake.team_sync.get('acme-web-qa')}")
+                if sorted(fake.team_members["acme-web-qa"]) != ["example-mixed-case", "example-qa-1"]:
+                    problems.append(f"team acme-web-qa has {sorted(fake.team_members['acme-web-qa'])}, not its groups' members")
+                writes = [(m, p) for m, p in fake.requests if m != "GET" and ("/teams/acme-web-qa/" in p)]
+                link = [i for i, (m, p) in enumerate(writes) if p.endswith("/team-sync/group-mappings")]
+                removals = [i for i, (m, p) in enumerate(writes) if m == "DELETE" and member_path in p]
+                if link and removals and max(removals) > link[-1]:
+                    problems.append("a member was removed after the groups were linked")
+                return problems
+
+            def swap(fake):
+                fake.set_sync_groups({"slug": "acme-web-qa"}, {}, {"groups": [
+                    {"group_id": kept["id"], "group_name": kept["name"], "group_description": kept["description"]}, testers]})
+
+            def writes_nothing(plan):
+                return [f"{c['address']}: {', '.join(c['change']['actions'])} (the record should change nothing)"
+                        for c in plan.get("resource_changes", []) if c["change"]["actions"] not in (["no-op"], ["read"])]
+
+            def swapped(fake):
+                got = sorted(g["group_id"] for g in fake.team_sync.get("acme-web-qa", []))
+                return [] if got == sorted([kept["id"], testers["group_id"]]) else [f"team acme-web-qa is linked to {got}"]
+
+            def clear(fake):
+                fake.set_sync_groups({"slug": "acme-web-qa"}, {}, {"groups": []})
+
+            def back(plan):
+                actions = {c["address"]: (c["change"]["actions"], c["change"].get("before")) for c in plan.get("resource_changes", [])}
+                got = actions.get(mapping)
+                problems = [] if got and got[0] == ["delete"] and not got[1].get("group") else \
+                    [f"{mapping}: planned {got}, not the removal of a link that holds no group"]
+                if (actions.get('github_team_members.this["acme-web-qa"]') or [None])[0] != ["create"]:
+                    problems.append("the team's members are not created from the member files")
+                return problems
+
+            ok &= converge("team-sync-move", None, {"active_members": seed["active_members"]}, seed, base_env,
+                           root_name="identity", stages=[
+                               {"label": "from member files", "fixture": from_files, "expect": members_from_files},
+                               {"label": "moved to its groups", "fixture": fixture, "planned": moves, "gate": True,
+                                "slow": [("DELETE", member_path, 1.5)], "expect": linked_after_removals},
+                               {"label": "groups changed in GitHub, recorded", "fixture": regrouped, "github": swap,
+                                "planned": writes_nothing, "gate": True, "expect": swapped},
+                               {"label": "groups cleared in GitHub, back to member files", "fixture": from_files,
+                                "github": clear, "planned": back, "gate": True, "expect": members_from_files},
+                           ])
 
         if "repos" in selected:
             fixture = TERRAFORM / "repos" / "tests" / "fixtures" / "converge"

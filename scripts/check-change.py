@@ -11,10 +11,16 @@ The policy (policy/) judges one state of config/. These checks judge a step betw
   reviewer-team-before-use  a team file added in head is not yet an environment reviewer in a repository file in head (the
                         repos plan looks each reviewer team up in GitHub, and identity creates the team only after the merge)
   internal-needs-an-exception  a repository file added as internal, or changed to internal, has an `exception` that says why
-  debt-only-shrinks     policy/data/ignores.yaml and legacy.yaml lose entries and never gain one (needs the two policy data directories)
+  group-change-alone    a team file that changes or removes the identity provider groups it had (team_sync_groups, idp_group)
+                        changes nothing else, and no other file changes with it (members, externals and org/ included): the link
+                        is changed in GitHub first, and the pull request only records it (the identity plan gate refuses a plan
+                        that would change, replace or remove a link). A team whose groups are removed goes back to the member
+                        files: member files that change only by naming it under `teams:` are part of the record
+  debt-only-shrinks    policy/data/ignores.yaml and legacy.yaml lose entries and never gain one (needs the two policy data directories)
 
 Usage: scripts/check-change.py <base-config-dir> <head-config-dir> [--base-policy-data <dir> --head-policy-data <dir>]
-The first two are directories shaped like config/ (repos/, teams/, org/properties/, org/repository-roles/; a missing one is empty).
+The first two are directories shaped like config/ (repos/, teams/, members/, externals/, org/properties/, org/repository-roles/,
+org/settings.yaml, org/organization.yaml; a missing one is empty).
 The two policy data directories are shaped like policy/data/ (ignores.yaml, legacy.yaml; a missing file is empty); give both or
 neither, and debt-only-shrinks runs only when both are given.
 Prints one line per finding on stdout. Exits 0 with none, 1 with findings, 2 when it cannot read its input.
@@ -29,6 +35,8 @@ import sys
 KINDS = {
     "repos": "repos",
     "teams": "teams",
+    "members": "members",
+    "externals": "externals",
     "properties": os.path.join("org", "properties"),
     "roles": os.path.join("org", "repository-roles"),
 }
@@ -55,20 +63,21 @@ def load(config):
     if not os.path.isdir(config):
         die(f"{config} is not a directory")
     paths, found = [], {kind: {} for kind in KINDS}
-    found["settings"] = {}
+    singles = {"settings": os.path.join(config, "org", "settings.yaml"),
+               "organization": os.path.join(config, "org", "organization.yaml")}
+    found.update({kind: {} for kind in singles})
     for kind, sub in KINDS.items():
         d = os.path.join(config, sub)
         if os.path.isdir(d):
             paths += [os.path.join(d, f) for f in sorted(os.listdir(d)) if f.endswith(".yaml")]
-    settings = os.path.join(config, "org", "settings.yaml")
-    if os.path.isfile(settings):
-        paths.append(settings)
+    paths += [path for path in singles.values() if os.path.isfile(path)]
     if not paths:
         return found
     by_dir = {os.path.join(config, sub): kind for kind, sub in KINDS.items()}
+    by_path = {os.path.normpath(path): kind for kind, path in singles.items()}
     for entry in parse(paths, config):
-        if os.path.normpath(entry["path"]) == os.path.normpath(settings):
-            found["settings"] = entry["contents"] or {}
+        if os.path.normpath(entry["path"]) in by_path:
+            found[by_path[os.path.normpath(entry["path"])]] = entry["contents"] or {}
             continue
         kind = by_dir[os.path.dirname(entry["path"])]
         found[kind][os.path.basename(entry["path"])[:-5]] = entry["contents"] or {}
@@ -231,6 +240,59 @@ def check(base, head, base_debt=None, head_debt=None):
             f"repos/{name}.yaml is {how} without an `exception`. Internal shows the repository to every member of the "
             "organisation: say why in `exception`, or keep it private.",
         ))
+
+    # The groups an existing team is linked to are changed in GitHub first, and the pull request records them: the provider makes
+    # some such changes by clearing the team's groups and setting the new ones, and GitHub removes the people it no longer finds
+    # in the team's groups (from the team, and under Enterprise Managed Users from the organisation) before it adds them again;
+    # recorded after the fact, the plan changes nothing. Only the plan can tell whether GitHub already holds the new groups, so the
+    # identity plan gate refuses one that would change, replace or remove a link; this check keeps the record alone, so that a
+    # refused plan holds back nothing else. A team whose groups are removed goes back to the member files, so the member files
+    # that only name it under `teams:` belong to the record.
+    group_fields = ("team_sync_groups", "idp_group")
+
+    def groups_of(team):
+        return {field: team.get(field) for field in group_fields if team.get(field)}
+
+    regrouped = sorted(
+        team for team in set(base["teams"]) & set(head["teams"])
+        if groups_of(base["teams"][team]) and groups_of(base["teams"][team]) != groups_of(head["teams"][team])
+    )
+    unlinked = {team for team in regrouped if not groups_of(head["teams"][team])}
+
+    def without_unlinked_teams(member):
+        teams = {k: v for k, v in (member.get("teams") or {}).items() if k not in unlinked}
+        return dict(member, teams=teams or None)
+
+    if regrouped:
+        others = []
+        for team in regrouped:
+            old = {k: v for k, v in base["teams"][team].items() if k not in group_fields}
+            new = {k: v for k, v in head["teams"][team].items() if k not in group_fields}
+            if old != new:
+                others.append(f"teams/{team}.yaml ({', '.join(differing(old, new))})")
+        for kind, prefix in (("repos", "repos"), ("teams", "teams"), ("members", "members"), ("externals", "externals"),
+                             ("properties", "org/properties"), ("roles", "org/repository-roles")):
+            for name in sorted(set(base[kind]) | set(head[kind])):
+                old, new = base[kind].get(name), head[kind].get(name)
+                if kind == "teams" and name in regrouped or old == new:
+                    continue
+                if kind == "members" and old is not None and new is not None and \
+                        without_unlinked_teams(old) == without_unlinked_teams(new):
+                    continue
+                others.append(f"{prefix}/{name}.yaml")
+        for kind in ("settings", "organization"):
+            if base.get(kind) != head.get(kind):
+                others.append(f"org/{kind}.yaml")
+        if others:
+            back = (" A team whose groups are removed is named under `teams:` in its people's member files in the same pull "
+                    "request, and nothing else in them changes.") if unlinked else ""
+            findings.append((
+                "group-change-alone",
+                f"{', '.join(f'teams/{t}.yaml' for t in regrouped)} "
+                f"{'changes its' if len(regrouped) == 1 else 'change their'} identity provider groups, and the pull request "
+                f"also changes {', '.join(others)}. Change the groups in GitHub first, then record them in a pull request that "
+                f"changes nothing else (docs/operations/team-changes.md#change-a-teams-groups).{back}",
+            ))
 
     if base_debt is not None and head_debt is not None:
         for entry in sorted(head_debt - base_debt):

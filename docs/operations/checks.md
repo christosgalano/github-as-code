@@ -83,8 +83,10 @@ environment, which GitHub does not accept):
 
 | Rule | Fails when | Fix |
 | --- | --- | --- |
-| `team-has-members` | no member file names the team (`membership: files` only) | add a member, or retire the team |
-| `team-lead-is-a-member` | a lead is not a member of the team (`membership: files` only) | pick a member |
+| `team-has-members` | no member file names the team (`membership: files` only; a team with `team_sync_groups` is filled by its groups) | add a member, or retire the team |
+| `team-lead-is-a-member` | a lead is not a member of the team, or, for a team filled from `team_sync_groups`, has no member file (`membership: files` only) | pick a member |
+| `team-sync-needs-team-sync` *(also a Terraform check)* | a team names `team_sync_groups` while `config/org/organization.yaml` does not say `team_sync: true` with `membership: files` | drop the groups, or turn team synchronization on ([members](../design/permissions-model/members.md#team-synchronization)) |
+| `synced-team-takes-no-member-files` | a member file names a team that takes its members from `team_sync_groups` | remove the line: the person joins one of the team's groups in the identity provider |
 | `idp-group-needs-identity-provider` | a team names an `idp_group` while the member files are the membership | drop the group, or set `membership: identity-provider` ([members](../design/permissions-model/members.md#enterprise-managed-users)) |
 | `idp-group-is-known` *(Terraform check)* | with `membership: identity-provider`, a team's `idp_group` is not a group GitHub knows | correct the group name |
 | `team-has-a-lead` *(warns)* | a team names no `leads:` | name one ([who confirms](../design/permissions-model/README.md#who-confirms-a-request)) |
@@ -153,6 +155,7 @@ environment, which GitHub does not accept):
 | `definition-before-use` | a property or repository role added in this pull request is used by a repository file in it | define it in its own pull request first |
 | `reviewer-team-before-use` | a team added in this pull request is an environment reviewer in it | the repos plan looks the reviewer up in GitHub, and the team exists only after `identity` applies: add the team in its own pull request first |
 | `internal-needs-an-exception` | a new repository file is `internal` with no `exception` | use `private`, or give the reason |
+| `group-change-alone` | a team's existing identity provider groups (`team_sync_groups` or `idp_group`) change or go, and the pull request changes anything else in `config/` (another field of that team, another team, a member file, an external, a repository, a property, a role, `org/settings.yaml`, `org/organization.yaml`). A team whose groups go returns to the member files: member files that change only by naming it under `teams:` belong to the record | change the groups in GitHub first, then record them in a pull request of their own ([change a team's groups](team-changes.md#change-a-teams-groups)) |
 | `org-setting-before-new-repository` | `config/org/settings.yaml` stops enforcing sign-off or starts allowing private forks (a field the file leaves out counts as enforced), and a new repository file (no `id`; for forking, a private or internal one) is added in the same pull request | `repos` applies before `org`, so the new repository would be sent a setting GitHub still enforces and its creation fails halfway: change the setting in its own pull request first, and add the repository after `org` applies |
 | `debt-only-shrinks` | an entry is added to `policy/data/ignores.yaml` or `legacy.yaml` | fix the file instead; those lists only shrink |
 
@@ -166,6 +169,7 @@ a root before it may already have applied. The reviewer is told why.
 
 | It refuses | Why | Do |
 | --- | --- | --- |
+| A team's link to identity provider groups changed, replaced or removed while the team stays (`github_team_sync_group_mapping`, `github_emu_group_mapping`): an update to other group ids, a replace, a delete. A link GitHub already holds empty may go; a first link, an update that keeps the groups (a description) and an import pass | the provider makes some of these changes by clearing the team's groups before it sets the new ones, and GitHub removes the team's people before the groups fill it again (under Enterprise Managed Users, from the organisation too); the groups are changed in GitHub first, so a plan that still changes them means the file and GitHub differ | change the groups in GitHub first, then let the file match ([change a team's groups](team-changes.md#change-a-teams-groups)); when they already match, the provider read a cached answer ([limits](known-limitations.md#team-synchronization)): run again later |
 | A team replaced (deleted, then created) | the new team has a new id: every grant, environment reviewer and organisation role that names it is lost until `repos` applies, and CODEOWNERS lines naming it stop counting | change it in place, or rename it in GitHub first |
 | An Owner's membership removed | removing an Owner is two reviewed steps | make them a member in one pull request, remove them in the next |
 | A membership created for someone who is already an active member | the membership exists but is not in state: it needs an import | add the import ([adopt the organisation](adopt-the-organisation.md)) |

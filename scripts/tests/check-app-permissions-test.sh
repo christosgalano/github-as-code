@@ -2,8 +2,8 @@
 # Tests scripts/check-app-permissions.py: the real workflows pass, and copies of the repository with one permission taken away (from
 # an App token's inputs, from a workflow token, from an App in docs/operations/pipeline.md), with a call the data does not know, or
 # with a team that names an identity provider group while the member files are the membership, each fail with an ::error:: that
-# names the call or the gap. With membership: identity-provider and a team that names a group, the real workflow passes, because
-# it plans identity with the elevated App; a workflow that still plans it with the read-only App fails.
+# names the call or the gap. With membership: identity-provider and a team that names a group, or with team_sync: true, the real
+# workflow passes, because it plans identity with the elevated App; a workflow that still plans it with the read-only App fails.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -120,6 +120,38 @@ expect_failure "identity-provider, the identity plan with the read-only App" \
   "plan-identity / .github/actions/terraform-plan / Plan -> terraform terraform/identity (data.github_external_groups, refresh): GET /orgs/{org}/external-groups needs {members:write}"
 expect_failure "identity-provider, the identity plan with the read-only App: a team's link too" \
   "plan-identity / .github/actions/terraform-plan / Plan -> terraform terraform/identity (github_emu_group_mapping, refresh): GET /orgs/{org}/teams/{team_slug}/external-groups needs {members:write}"
+
+# team_sync: true reads each synchronized team's group mappings, which needs Members write as the identity provider's groups do.
+team_sync() {
+  printf 'organization:\n  membership: files\n  team_sync: true\n' >"$dir/config/org/organization.yaml"
+}
+
+copy
+team_sync
+expect_success "team_sync: identity plans with the elevated App"
+
+copy
+team_sync
+sed -i.bak -e "s/^${wf_env}\$/    environment: identity-plan/" \
+  -e "s/^        if: needs.changes.outputs.identity-app == 'elevated'\$/        if: false/" \
+  -e "s/^        if: needs.changes.outputs.identity-app != 'elevated'\$/        if: true/" "$dir/.github/workflows/terraform.yml"
+expect_failure "team_sync, the identity plan with the read-only App" \
+  "plan-identity / .github/actions/terraform-plan / Plan -> terraform terraform/identity (github_team_sync_group_mapping, refresh): GET /orgs/{org}/teams/{team_slug}/team-sync/group-mappings needs {members:write}"
+
+# org/organization.yaml is read by scripts/org-mode.sh, as the routing reads it: four spaces are read, flow style is refused.
+copy
+printf 'organization:\n    membership: files\n    team_sync: true\n' >"$dir/config/org/organization.yaml"
+expect_success "team_sync, indented by four: identity plans with the elevated App"
+
+copy
+printf 'organization: {membership: files, team_sync: true}\n' >"$dir/config/org/organization.yaml"
+code=0
+out="$(python3 "$check" --root "$dir" 2>&1)" || code=$?
+if [ "$code" -ne 0 ] && grep -qF "org-mode.sh:" <<<"$out"; then
+  pass "organization.yaml in flow style stops the check"
+else
+  fail "organization.yaml in flow style stops the check (exit $code): $out"
+fi
 
 copy
 printf 'organization:\n  membership: identity-provider\n' >"$dir/config/org/organization.yaml"

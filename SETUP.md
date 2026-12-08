@@ -27,6 +27,7 @@ identities in AWS or Azure. **Plan**: read the requirements at the top of
 | environment | a named set of secrets and variables in a repository, released to a job only from allowed branches and after approval |
 | OIDC | how a workflow proves to AWS or Azure which repository and environment it runs for, so no cloud key is stored |
 | Enterprise Managed Users (EMU) | an enterprise whose accounts are created by the identity provider; single sign-on (SAML) alone is not EMU |
+| team synchronization | with SAML single sign-on through Entra ID or Okta, GitHub fills a team from identity provider groups; not EMU |
 
 ## 1. Get the repository
 
@@ -72,8 +73,12 @@ Update `docs/design/conventions/naming.md` to match the policy if the naming cha
 - `organization.yaml`: `membership` is `files` (members and team memberships come from this repository) or
   `identity-provider` (Enterprise Managed Users: the identity provider owns them, and a team names an `idp_group`). Keep
   `files` unless the organisation is in an EMU enterprise ([members](docs/design/permissions-model/members.md#enterprise-managed-users)).
-  With `identity-provider`, `config/members/` is not applied. `secret_protection` is `true` only when the organisation has GitHub
-  Secret Protection or Advanced Security for private repositories; without it GitHub refuses secret scanning there
+  With `identity-provider`, `config/members/` is not applied. `team_sync` is `true` only with `files` on an organisation that uses
+  team synchronization (SAML single sign-on with Entra ID or Okta): a team can then name the identity provider groups GitHub fills
+  it from, and `identity` plans with the elevated App, on `main` only
+  ([team synchronization](docs/design/permissions-model/members.md#team-synchronization)). `secret_protection` is `true` only
+  when the organisation has GitHub Secret Protection or Advanced Security for private repositories; without it GitHub refuses
+  secret scanning there
   ([secret scanning](docs/design/permissions-model/org-baseline.md#secret-scanning)).
 - `settings.yaml`: the organisation's settings, shipped with the defaults in the
   [org baseline](docs/design/permissions-model/org-baseline.md#settings). **Set `billing_email` before the first apply** (a placeholder

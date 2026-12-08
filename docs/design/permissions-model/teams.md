@@ -18,10 +18,12 @@ whether it grants that repository ([access requests](../../operations/access-req
 - **Closed teams, no nesting.** A child team inherits its parent's access, which makes a grant hard to read from one file.
 - **A team has members.** The policy (`team-has-members`) and the provider both need at least one. With membership from the
   identity provider ([members](members.md#enterprise-managed-users)) a team names an `idp_group` instead, and the group fills it
-  (`idp-group-needs-identity-provider` refuses the field when the member files are the membership).
+  (`idp-group-needs-identity-provider` refuses the field when the member files are the membership). With team synchronization
+  ([members](members.md#team-synchronization)) a team can name `team_sync_groups` instead, and GitHub fills it from them.
 - **Every team names its lead** in `leads:` in its team file. The lead confirms who joins the team and what it is granted
   ([who confirms a request](README.md#who-confirms-a-request)), and is one of its members (`team-lead-is-a-member`). The lead is
-  ours, not a GitHub role: in GitHub the lead is a member like the others.
+  ours, not a GitHub role: in GitHub the lead is a member like the others. A team filled from identity provider groups has no
+  member files, so its lead is a member of the organisation, a member file.
 - **Owners hold the GitHub maintainer role by default.** A maintainer can add and remove members and drop
   the team's repositories in GitHub's pages, outside a pull request. Membership changes only through this repository, so only an
   Owner can hold the role when their file says `role: admin`. An Owner can also approve an exception for one login on one team
@@ -35,6 +37,7 @@ whether it grants that repository ([access requests](../../operations/access-req
 | --- | --- | --- |
 | New team | `config/teams/<slug>.yaml` with its `leads:`, and at least one member file naming it | naming policy, `team-has-members`, `team-lead-is-a-member` |
 | New member | a line in the member's file | `member-joins-known-teams` |
+| Synchronized team (`team_sync: true`) | `team_sync_groups` in the team file, and no member file names the team; its groups change in GitHub first ([team changes](../../operations/team-changes.md#change-a-teams-groups)) | `team-sync-needs-team-sync`, `synced-team-takes-no-member-files`, `group-change-alone` and the identity plan gate |
 | Rename | not supported in place: create the new team, move members and grants, delete the old one | - |
 | Remove a team | first move every repository grant and member away, and replace it wherever it is an owner team or an environment reviewer; merge that; then delete the file | `repository-grants-known-teams` fails while a repository still grants it; `staged-team-removal` ([checks](../../operations/checks.md#change-checks)) |
 

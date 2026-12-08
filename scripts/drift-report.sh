@@ -6,9 +6,9 @@
 #
 # Usage: scripts/drift-report.sh <last night's effective-rules.json, may be missing> <today's effective-rules.json>
 # Environment: IDENTITY and REPOS (the plan jobs' results: success, failure, ...), IDENTITY_CHANGES and REPOS_CHANGES (true when the
-#   plan has changes), IDENTITY_HELD (true when the run did not plan identity on purpose: with membership: identity-provider its
-#   plan needs the elevated App, which a read-only run does not use; scripts/changed-roots.sh), RUN_URL (optional, linked in the
-#   report). A root held back is reported as not checked and leaves the marker as the rest makes it.
+#   plan has changes), IDENTITY_HELD (true when the run did not plan identity on purpose: with membership: identity-provider or
+#   team_sync: true its plan needs the elevated App, which a read-only run does not use; scripts/changed-roots.sh), RUN_URL
+#   (optional, linked in the report). A root held back is reported as not checked and leaves the marker as the rest makes it.
 set -euo pipefail
 
 previous="${1:?usage: drift-report.sh <previous.json> <today.json>}"
@@ -18,7 +18,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 state=none
 plan_line() { # root, job result, has changes, held back: one line of the report
   if [ "${4:-false}" = true ]; then
-    echo "- \`$1\`: not checked: with \`membership: identity-provider\` its plan needs the elevated App, which a read-only run does not use. Each run on \`main\` that plans it compares it with GitHub."
+    echo "- \`$1\`: not checked: with \`membership: identity-provider\` or \`team_sync: true\` its plan needs the elevated App, which a read-only run does not use. Each run on \`main\` that plans it compares it with GitHub."
   elif [ "$2" != success ]; then
     echo "- \`$1\`: the plan did not finish (${2:-not run}); nothing can be said about its drift."
   elif [ "$3" = true ]; then

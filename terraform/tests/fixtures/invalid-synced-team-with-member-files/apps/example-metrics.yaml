@@ -1,0 +1,8 @@
+slug: example-metrics
+publisher: Example Metrics Inc
+team: acme-web-developers
+reason: Reads the repositories to chart the team's pull request metrics.
+repositories: all
+permissions:
+  metadata: read
+  pull_requests: read

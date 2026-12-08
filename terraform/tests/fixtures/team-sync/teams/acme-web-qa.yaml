@@ -1,0 +1,13 @@
+slug: acme-web-qa
+name: Acme Web QA
+description: Acme Web QA
+notifications: notifications_disabled
+leads:
+  - example-qa-1
+team_sync_groups:
+  - id: 4b1f6c2e-8d3a-4f6e-9c51-2a7d0e3b9f10
+    name: Acme Web QA
+    description: Quality assurance for the web products
+  - id: 7e2a9d41-3c5b-4a8f-b6d2-1f0c8e7a5b33
+    name: Acme Web QA (contractors)
+    description: ""

@@ -33,11 +33,13 @@
   "conditions": {
     "_comment": "A call marked with one of these is made only when its files say so; any other call is always counted.",
     "idp_group": "a file in config/teams/ names an idp_group (membership: identity-provider)",
-    "identity_provider": "config/org/organization.yaml says membership: identity-provider (the state can hold a team's link to a group even when no file names one)"
+    "identity_provider": "config/org/organization.yaml says membership: identity-provider (the state can hold a team's link to a group even when no file names one)",
+    "team_sync": "config/org/organization.yaml says team_sync: true (the state can hold a team's group mappings even when no file names one)"
   },
   "outputs": {
     "_comment": "Job outputs that depend on the files, as scripts/changed-roots.sh sets them: the first entry whose `when` the files meet gives the value the checker uses in a job's if:, its environment and a step's if:. Any other context is unknown.",
-    "needs.changes.outputs.identity-app": [{"when": "identity_provider", "value": "elevated"}, {"value": "read-only"}]
+    "needs.changes.outputs.identity-app": [{"when": "identity_provider", "value": "elevated"}, {"when": "team_sync", "value": "elevated"},
+                                           {"value": "read-only"}]
   },
   "endpoints": {
     "GET /orgs/{org}": {"needs": []},
@@ -61,6 +63,8 @@
     "GET /orgs/{org}/teams/{team_slug}/external-groups": {"needs": [["members:write"]]},
     "PATCH /orgs/{org}/teams/{team_slug}/external-groups": {"needs": [["members:write"]]},
     "DELETE /orgs/{org}/teams/{team_slug}/external-groups": {"needs": [["members:write"]]},
+    "GET /orgs/{org}/teams/{team_slug}/team-sync/group-mappings": {"needs": [["members:write"]]},
+    "PATCH /orgs/{org}/teams/{team_slug}/team-sync/group-mappings": {"needs": [["members:write"]]},
     "GET /orgs/{org}/organization-roles": {"needs": [["organization_custom_org_roles:read"]]},
     "GET /orgs/{org}/organization-roles/{role_id}/teams": {"needs": [["members:read"]]},
     "GET /orgs/{org}/organization-roles/{role_id}/users": {"needs": [["members:read"]]},
@@ -175,6 +179,12 @@
         "when": "identity_provider",
         "read": ["GET /orgs/{org}/teams/{team_slug}/external-groups", "GET /orgs/{org}/teams/{team_slug}"],
         "write": ["PATCH /orgs/{org}/teams/{team_slug}/external-groups", "DELETE /orgs/{org}/teams/{team_slug}/external-groups"]
+      },
+      "github_team_sync_group_mapping": {
+        "_comment": "Removing the mapping is a PATCH with no groups.",
+        "when": "team_sync",
+        "read": ["GET /orgs/{org}/teams/{team_slug}/team-sync/group-mappings"],
+        "write": ["PATCH /orgs/{org}/teams/{team_slug}/team-sync/group-mappings"]
       },
       "github_organization_role_team": {
         "read": ["GET /orgs/{org}/organization-roles/{role_id}/teams"],

@@ -6,3 +6,10 @@ name: <Domain Role>              # GitHub makes the slug from this name, so it m
 description: <what the team does>
 leads:                           # who confirms requests to join it or for its repositories; members of the team
   - <login>
+# With team_sync: true in org/organization.yaml, GitHub can fill the team from up to five identity provider groups instead of
+# the member files (then no member file names the team). Copy each group exactly as
+# gh api orgs/<org>/teams/<slug>/team-sync/group-mappings returns it.
+# team_sync_groups:
+#   - id: <group_id>
+#     name: <group_name>
+#     description: <group_description>

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Team",
-  "description": "A team. Its members come from the member files, or, when the identity provider owns membership (org/organization.yaml), from idp_group. The file name is the slug.",
+  "description": "A team. Its members come from the member files; with team synchronization (org/organization.yaml), from team_sync_groups; when the identity provider owns membership, from idp_group. The file name is the slug.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -39,6 +39,38 @@
       "type": "string",
       "minLength": 1,
       "description": "The identity provider group whose members fill the team (Enterprise Managed Users only: membership: identity-provider in org/organization.yaml)."
+    },
+    "team_sync_groups": {
+      "type": "array",
+      "description": "The identity provider groups GitHub fills the team from with team synchronization (team_sync: true in org/organization.yaml; not Enterprise Managed Users). No member file names the team then. Each group exactly as GET /orgs/{org}/teams/{team_slug}/team-sync/group-mappings returns it: GitHub keeps its own copy of the description, and one that differs shows as a change on every plan.",
+      "minItems": 1,
+      "maxItems": 5,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "description"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The group's id in the identity provider (group_id), as a string: an Entra ID object id or an Okta group id."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The group's name (group_name)."
+          },
+          "description": {
+            "type": "string",
+            "description": "The group's description as GitHub stores it (group_description); it may be empty."
+          }
+        }
+      }
     },
     "org_roles": {
       "type": "array",

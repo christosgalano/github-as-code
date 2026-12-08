@@ -49,3 +49,30 @@ On an Enterprise Managed Users organisation the identity provider creates the ac
 - Joining and leaving a team, and offboarding, happen in the identity provider. The rest of this page (who is a member, what
   a member file says) describes the `files` mode.
 - Teams, repository grants, externals and the organisation baseline work as in `files` mode.
+
+## Team synchronization
+
+With SAML single sign-on through Entra ID or Okta (GitHub Enterprise Cloud, not Enterprise Managed Users), GitHub can fill a
+team from up to five identity provider groups. `config/org/organization.yaml` then says `team_sync: true`, next to
+`membership: files` (the schema refuses it with `identity-provider`, where a team names an `idp_group` instead). Then:
+
+- The member files are still the organisation's members. Team synchronization invites nobody: it adds a person to a team only
+  once they are a member of the organisation.
+- A team file names its groups in `team_sync_groups` (each with `id`, `name` and `description`), and `terraform/identity` links
+  the team to them. GitHub then owns the team's members and refuses any change to them through the API, so Terraform manages
+  none, no member file names the team (`synced-team-takes-no-member-files`), and joining or leaving it happens in the identity
+  provider. A team without groups works as in `files` mode; a team file with groups and no `team_sync: true` is refused
+  (`team-sync-needs-team-sync`).
+- Each group is written exactly as GitHub returns it: `gh api orgs/acme/teams/<slug>/team-sync/group-mappings` for a linked team,
+  `gh api 'orgs/acme/team-sync/groups?per_page=100'` for every group of the identity provider. Both need organisation Members
+  write (an Owner's token). The `id` is the identity provider's own (an Entra ID object id), and GitHub keeps its own copy of the
+  description: one that differs from it shows as a change on every plan.
+- The team's `leads:` stay contacts here, not a GitHub role, as for every team. Each lead has a member file
+  (`team-lead-is-a-member`), and need not be in the groups.
+- Reading a team's groups needs organisation Members write, so `identity` is planned on `main` only, with the elevated App, as
+  with Enterprise Managed Users ([pipeline](../pipeline.md#one-run)).
+- The groups of an existing team are changed or removed in GitHub first, and a pull request records them: the provider makes
+  some such changes by clearing the team's groups, which empties the team until GitHub fills it again, and the identity plan
+  gate refuses a plan that would change them
+  ([change a team's groups](../../operations/team-changes.md#change-a-teams-groups)).
+- GitHub does not synchronize a parent team; teams here are never nested ([teams](teams.md#target)).

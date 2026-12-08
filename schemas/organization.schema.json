@@ -22,6 +22,27 @@
         "secret_protection": {
           "type": "boolean",
           "description": "true when the organisation has GitHub Secret Protection (or GitHub Advanced Security) for private and internal repositories. Then a new private or internal repository is created with secret scanning and push protection as its file and the defaults say; without it (the default) GitHub refuses them there, so they are left out, and only public repositories get them."
+        },
+        "team_sync": {
+          "type": "boolean",
+          "description": "true when the organisation uses team synchronization (SAML single sign-on with Entra ID or Okta, not Enterprise Managed Users): a team can then name team_sync_groups, and GitHub fills it from those identity provider groups. Only with membership: files, whose member files still make the organisation's members. Without it (the default) no team is synchronized."
+        }
+      },
+      "if": {
+        "properties": {
+          "membership": {
+            "const": "identity-provider"
+          }
+        },
+        "required": [
+          "membership"
+        ]
+      },
+      "then": {
+        "properties": {
+          "team_sync": {
+            "const": false
+          }
         }
       }
     }

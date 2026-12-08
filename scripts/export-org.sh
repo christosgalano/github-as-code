@@ -9,6 +9,9 @@
 #
 # An Owner's token reads everything. With less, the organisation settings, Actions permissions, organisation roles and
 # rulesets are left out and the report says so; members, teams and repositories need only read access to the organisation.
+# A team's team synchronization groups need organisation Members write (an Owner's token): when the first read is refused (so
+# in an organisation without team synchronization too), no other team is read and the report says so in one line; a team whose
+# groups cannot be read after another's could is named in the report. Nothing is guessed for either.
 #
 # Usage: scripts/export-org.sh <org> <out-dir>
 # Needs: gh (authenticated, or GITHUB_TOKEN set), jq, opa.
@@ -68,6 +71,7 @@ say "teams"
 need "orgs/${org}/teams?per_page=100" list
 jq -c '[.[] | {id, slug, name, description, privacy, notification_setting, parent: (.parent.slug // null)}]' <<<"$GOT" >"$work/teams-list.json"
 : >"$work/teams.ndjson"
+team_sync_read=unknown
 for slug in $(jq -r '.[].slug' "$work/teams-list.json"); do
   need "orgs/${org}/teams/${slug}/members?role=maintainer&per_page=100" list
   maintainers="$GOT"
@@ -77,8 +81,23 @@ for slug in $(jq -r '.[].slug' "$work/teams-list.json"); do
   if [ "$identity_provider" = true ] && fetch "orgs/${org}/teams/${slug}/external-groups"; then
     group="$(jq -c '.groups[0].group_name // null' <<<"$GOT")"
   fi
-  jq -c --arg slug "$slug" --argjson m "$maintainers" --argjson p "$plain" --argjson g "$group" \
-    '.[] | select(.slug == $slug) | . + {idp_group: $g, members: ([$m[] | {login, role: "maintainer"}] + [$p[] | {login, role: "member"}])}' \
+  # Team synchronization (not Enterprise Managed Users): the groups GitHub fills the team from, as the files write them. An
+  # organisation without team synchronization, or a token without Members write, refuses the read for every team, so a refusal
+  # before any read succeeded stops the reads (team_sync_read=refused, one line in the report); a team whose read is refused
+  # after another's succeeded is named. An enterprise team is not exported, so it is not read.
+  sync=null
+  if [ "$identity_provider" = false ] && [ "$team_sync_read" != refused ] && [[ "$slug" != ent:* ]]; then
+    if fetch "orgs/${org}/teams/${slug}/team-sync/group-mappings"; then
+      team_sync_read=yes
+      sync="$(jq -c '[.groups[]? | {id: (.group_id | tostring), name: .group_name, description: (.group_description // "")}]' <<<"$GOT")"
+    elif [ "$team_sync_read" = unknown ]; then
+      team_sync_read=refused
+    else
+      sync='"unreadable"'
+    fi
+  fi
+  jq -c --arg slug "$slug" --argjson m "$maintainers" --argjson p "$plain" --argjson g "$group" --argjson s "$sync" \
+    '.[] | select(.slug == $slug) | . + {idp_group: $g, team_sync_groups: $s, members: ([$m[] | {login, role: "maintainer"}] + [$p[] | {login, role: "member"}])}' \
     "$work/teams-list.json" >>"$work/teams.ndjson"
 done
 
@@ -152,14 +171,14 @@ fi
 
 jq -n \
   --arg org "$org" \
-  --argjson identity_provider "$identity_provider" \
+  --argjson identity_provider "$identity_provider" --arg team_sync_read "$team_sync_read" \
   --slurpfile admins "$work/admins.json" --slurpfile plain "$work/plain.json" \
   --slurpfile teams "$work/teams.ndjson" --slurpfile repos "$work/repos.ndjson" \
   --argjson properties_schema "$properties_schema" --argjson property_values "$property_values" \
   --argjson org_role_teams "$org_role_teams" --argjson rulesets "$rulesets" \
   --argjson settings "$settings" --argjson actions "$actions" --argjson selected_actions "$selected_actions" \
   --argjson actions_repositories "$actions_repositories" --argjson workflow "$workflow" \
-  '{org: $org, identity_provider: $identity_provider, members: ($admins[0] + $plain[0]), teams: $teams, repos: $repos,
+  '{org: $org, identity_provider: $identity_provider, team_sync_read: $team_sync_read, members: ($admins[0] + $plain[0]), teams: $teams, repos: $repos,
     properties_schema: $properties_schema, property_values: $property_values, org_role_teams: $org_role_teams,
     rulesets: $rulesets, settings: $settings, actions: $actions, selected_actions: $selected_actions,
     actions_repositories: $actions_repositories, workflow: $workflow}' >"$work/raw.json"

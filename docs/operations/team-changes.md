@@ -20,6 +20,77 @@ With `membership: identity-provider` the team names its group (`idp_group:`) ins
 the group's ([members](../design/permissions-model/members.md#enterprise-managed-users)). Joining and leaving a team then happen
 in the identity provider.
 
+With `team_sync: true` a team can name its identity provider groups (`team_sync_groups:`) instead of members, each written as
+GitHub returns it ([team synchronization](../design/permissions-model/members.md#team-synchronization)). No member file names the
+team, and its lead has a member file. The plan shows the team and its link to the groups; GitHub then fills it with the groups'
+people who are members of the organisation. An existing team moves to its groups the same way: one pull request adds
+`team_sync_groups:` and removes the team from its member files. The apply removes the team's members, then links the groups, and
+the team is empty until GitHub's next synchronization fills it.
+
+## Change a team's groups
+
+A team filled from identity provider groups keeps its link in GitHub (`team_sync_groups:`, or `idp_group:` under Enterprise
+Managed Users). The groups of an existing team are never changed by a plan: the provider makes some changes by replacing the
+link (it clears the team's groups, then sets the new ones), and GitHub removes everyone it no longer finds in the team's groups
+before the new groups fill it again (under Enterprise Managed Users, from the organisation too). So an Owner changes or removes
+them in GitHub first, where it is one step, and a pull request records what GitHub holds. The identity plan gate refuses a plan
+that would still change, replace or remove a link while the team stays ([checks](checks.md#identity)).
+
+With team synchronization (`team_sync_groups:`):
+
+1. An Owner changes the link in GitHub, in the team's settings, or in one call that sends the whole new list, every group the
+   team keeps included (`groups.json` holds `{"groups": [{"group_id": ..., "group_name": ..., "group_description": ...}]}`; an
+   empty list removes the link):
+
+   ```sh
+   gh api -X PATCH 'orgs/acme/teams/<slug>/team-sync/group-mappings' --input groups.json
+   ```
+
+2. A pull request records what GitHub now holds, read with `gh api 'orgs/acme/teams/<slug>/team-sync/group-mappings'`, and
+   changes nothing else (`group-change-alone`, [checks](checks.md#change-checks)).
+   [`sync-from-live.py`](sync-from-live.md) writes it, and its `--check` finds groups changed in GitHub and never recorded.
+3. After the merge, the `identity` plan on `main` shows no change to the link. Until then, a plan on `main` would put the old
+   groups back, and the gate refuses it.
+
+Removing the groups gives the team back to the member files: after the Owner sends the empty list, which empties the team, the
+same pull request removes `team_sync_groups:` and names the team under `teams:` in its people's member files, with no other change
+to them. The plan removes the link GitHub already holds empty, which the gate lets through, and fills the team from the files.
+A plan made before the merge would link the groups again, which the gate also lets through (a link GitHub holds empty): until
+the record is applied, approve no other `identity` apply.
+
+Under Enterprise Managed Users (`idp_group:`), the provider cannot read a link that GitHub holds with another group than its
+state: once the group changes in GitHub, every `identity` plan fails with `group id mismatch` until the link is taken out of the
+state and imported again. So:
+
+1. A pull request changes `idp_group:` to the new group's name, changes nothing else, and adds `terraform/identity/imports.tf`
+   with the link's import, the new group's id first (`gh api 'orgs/acme/external-groups?display_name=<name>'` gives it). A pull
+   request does not plan `identity` here ([pipeline](../design/pipeline.md#one-run)), so it is reviewed on the files.
+
+   ```hcl
+   import {
+     to = github_emu_group_mapping.this["<slug>"]
+     id = "<group id>:<slug>"
+   }
+   ```
+
+2. Once it is approved, an Owner links the team to the new group in GitHub, in the team's settings or with
+   `gh api -X PATCH 'orgs/acme/teams/<slug>/external-groups' -F 'group_id=<id>'`.
+3. At once, a store administrator removes the old link from the state ([state commands](state.md#state-commands)):
+   `terraform state rm 'github_emu_group_mapping.this["<slug>"]'`.
+4. Merge. The `identity` plan on `main` imports the link and changes nothing; approve its apply, which records the import.
+   Until then approve no other `identity` apply: a plan made before the merge would link the old group again. A later pull
+   request deletes `imports.tf`.
+
+Removing `idp_group:` needs no state command: once an Owner unlinks the team in GitHub, the provider drops the link from the state,
+and the pull request that removes the line plans no change.
+
+If the plan on `main` is still refused after the record is merged, the file and GitHub differ: compare the file with the `gh api`
+call above, and fix whichever is wrong. The pinned provider can also read a team synchronization link from a cached answer and
+see the groups as they were ([limits](known-limitations.md#team-synchronization)): when the file already matches GitHub, run the
+workflow again later, or plan from a fresh runner.
+
+Adding groups to a team that has none, or a new team with groups, replaces nothing: it is an ordinary pull request.
+
 ## Add a member to a team
 
 An existing person joins another team. The change is in the person's file, never in the team's. The team's whole reach comes with
