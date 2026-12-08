@@ -7,6 +7,15 @@ that needs an adopter to edit their configuration is a major one.
 
 ## Unreleased
 
+### Added
+
+- zizmor audits the security of the workflows and actions in the commit hooks and CI.
+
+### Fixed
+
+- The org root's tests read a copy of the shipped baseline, not `config/org/`, so an organisation's own changes to its
+  configuration no longer break them.
+
 ## 0.1.0 - 2026-12-08
 
 The first release: the three roots, the policy and the pipeline, with the fixes learned from running them in two organisations.

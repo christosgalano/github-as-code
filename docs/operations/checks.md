@@ -12,7 +12,7 @@ the file, never the policy, and never add to `legacy.yaml` or `ignores.yaml` to 
 ## Run checks locally
 
 Install the [tools for contributors](../../CONTRIBUTING.md#run-the-checks), run `pre-commit install --install-hooks` once per clone and
-use `task check` for the full local suite. The commit hooks check YAML, JSON Schema, workflows and Rego formatting. They run the policy
+use `task check` for the full local suite. The commit hooks check YAML, JSON Schema, Markdown, workflows (actionlint, and zizmor for their security; what it ignores and why is in `.github/zizmor.yml`) and Rego formatting. They run the policy
 over all of `config/` so a deletion can still surface a broken reference. CI evaluates the proposed config against the pull request's
 base policy and runs the change checks against the base config. [Pipeline checks](../design/pipeline.md#what-runs)
 

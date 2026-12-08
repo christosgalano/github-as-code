@@ -44,7 +44,7 @@ README (`terraform/<root>/README.md`) only for what that root does.
 
 ```sh
 pre-commit install --install-hooks       # once: enable and prepare the commit hooks
-pre-commit run --all-files               # YAML, JSON Schema, Markdown, actionlint, Rego format and config policy
+pre-commit run --all-files               # YAML, JSON Schema, Markdown, actionlint, zizmor, Rego format and config policy
 scripts/check-config.sh                  # the policy over the real files in config/
 python3 scripts/check-change.py <base-config> config \
   --base-policy-data <base-policy-data> --head-policy-data policy/data   # the change checks against the base branch

@@ -7,3 +7,6 @@ MD041: false
 # Inline HTML only for a folded section (the pull request template).
 MD033:
   allowed_elements: [details, summary]
+# A heading may repeat under another parent: each release in CHANGELOG.md has its own Added and Fixed.
+MD024:
+  siblings_only: true

@@ -114,7 +114,9 @@ runs:
       with:
         client-id: ${{ inputs.client-id }}
         private-key: ${{ inputs.private-key }}
-        owner: ${{ inputs.owner }}
+        # The pipeline manages the whole organisation, so the token reaches every repository of the installation; each job narrows
+        # what it may do with the permission inputs below.
+        owner: ${{ inputs.owner }} # zizmor: ignore[github-app]
         permission-members: ${{ steps.permissions.outputs.members }}
         permission-administration: ${{ steps.permissions.outputs.administration }}
         permission-actions: ${{ steps.permissions.outputs.actions }}
