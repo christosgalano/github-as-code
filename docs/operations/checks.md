@@ -31,7 +31,7 @@ regal lint policy                                         # the Rego linter
 scripts/check-providers.sh                                # only the GitHub provider
 for t in scripts/tests/*.sh; do "$t"; done                # the script tests, run as CI runs them (each must be executable)
 tests/actions/run.sh                                      # the tests of the actions, with stub aws and az
-task github-api                                           # the org plan with the pinned provider and a loopback API
+task github-api                                           # the org plan, and each root applied and read back, against a loopback API
 shellcheck -x -S warning scripts/*.sh scripts/tests/*.sh .github/actions/*/*.sh .github/scripts/*.sh
 ```
 
@@ -178,7 +178,7 @@ a root before it may already have applied. The reviewer is told why.
 | A ruleset or a repository role replaced | a ruleset is briefly gone and returns with a new id; a role's new id drops it from every team that holds it | change it in place |
 | The custom properties, the settings or the Actions policy destroyed | each resets to GitHub's default for the whole organisation | keep the file; change values, not the resource |
 | The organisation's base permission set to anything but `none` | every member, present and future, would reach every repository without a reviewed grant | keep `none`; grant a team or a person, or give an organisation role |
-| The settings or an Actions policy created | they always exist in GitHub: a create means the import was left out, and the apply would overwrite the live setting unseen | import it ([adopt the organisation](adopt-the-organisation.md)) |
+| The settings or an Actions policy created | they always exist in GitHub: a create means the import was left out, and the apply would overwrite the live setting unseen. The provider's create of the settings also skips every field the file sets to `false`, so the apply would not converge; an imported resource is updated, which sends them | import it ([adopt the organisation](adopt-the-organisation.md)) |
 | A settings update that takes a profile field (`name`, `company`, `email`, `blog`, `location`, `twitter_username`, `description`) from a value to empty | a field `config/org/settings.yaml` leaves out is planned as empty, which would clear the public profile or show the same change on every plan | write the live value into `settings.yaml`; to clear a field on purpose, clear it in GitHub first |
 
 ### repos

@@ -157,7 +157,10 @@ Narrowing the allowed actions is a global decision that needs evidence of who us
 ### SHA pinning
 
 Requiring full commit SHAs also stops an organisation action that a workflow calls by tag, so it is turned on only when every
-action in use is pinned ([Actions](actions.md#change-the-defaults)).
+action in use is pinned ([Actions](actions.md#change-the-defaults)). The `org` root turns it on but never off: the provider
+(integrations/github 6.13.0) does not send `sha_pinning_required: false`, so the root leaves the setting out and GitHub keeps its
+value. Turning it off is an Owner's step in the organisation's Actions settings, and `config/org/actions.yaml` then says `false`
+to match.
 
 ### App installations
 

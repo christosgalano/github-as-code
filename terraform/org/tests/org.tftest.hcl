@@ -397,3 +397,25 @@ run "a_billing_email_change_plans_nothing" {
     error_message = "the billing email stays as the state has it: a refreshed plan would otherwise always show it changing"
   }
 }
+
+# The provider never sends sha_pinning_required = false, so a file that turns it off leaves it out: GitHub's value stays (here on,
+# as the override says GitHub has it), and no plan shows a change the apply cannot make. A false sent would be configured, and
+# would win over the override.
+run "sha_pinning_off_is_left_to_github" {
+  command = plan
+
+  variables {
+    data_dir = "tests/fixtures/sha-pinning-off"
+  }
+
+  override_resource {
+    target          = github_actions_organization_permissions.this
+    override_during = plan
+    values          = { sha_pinning_required = true }
+  }
+
+  assert {
+    condition     = one(github_actions_organization_permissions.this).sha_pinning_required == true
+    error_message = "a file with sha_pinning_required: false sends nothing, so GitHub's value stays"
+  }
+}
