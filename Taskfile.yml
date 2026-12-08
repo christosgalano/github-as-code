@@ -61,7 +61,7 @@ tasks:
       - |
         for test in scripts/tests/*.sh; do
           echo "== $test"
-          bash "$test"
+          "$test"
         done
 
   terraform:

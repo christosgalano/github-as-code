@@ -16,6 +16,9 @@ use `task check` for the full local suite. The commit hooks check YAML, JSON Sch
 over all of `config/` so a deletion can still surface a broken reference. CI evaluates the proposed config against the pull request's
 base policy and runs the change checks against the base config. [Pipeline checks](../design/pipeline.md#what-runs)
 
+The commit hooks see only the files git knows: a new file in `config/` is not checked until it is added. Run `git add -N <file>`
+(or `git add`) first, so `pre-commit run --all-files` and `task check` check its shape too.
+
 ```sh
 pre-commit run --all-files                                # every hook, including actionlint and config policy
 scripts/check-config.sh                                   # the policy over config/
@@ -26,7 +29,7 @@ opa test policy && conftest verify --policy policy        # the policy tests
 scripts/check-fixtures.sh && scripts/check-examples.sh    # the policy over the fixtures and the examples
 regal lint policy                                         # the Rego linter
 scripts/check-providers.sh                                # only the GitHub provider
-for t in scripts/tests/*.sh; do bash "$t"; done           # the script tests
+for t in scripts/tests/*.sh; do "$t"; done                # the script tests, run as CI runs them (each must be executable)
 tests/actions/run.sh                                      # the tests of the actions, with stub aws and az
 task github-api                                           # the org plan with the pinned provider and a loopback API
 shellcheck -x -S warning scripts/*.sh scripts/tests/*.sh .github/actions/*/*.sh .github/scripts/*.sh

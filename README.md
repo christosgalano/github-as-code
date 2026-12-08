@@ -52,7 +52,8 @@ files are authoritative for team membership and repository collaborators. [Pipel
 ## Change your organisation
 
 1. Copy the template for the kind of thing from [`config/templates/`](config/templates/) into `config/`, named after it, and fill it in.
-2. Run the [local checks](docs/operations/checks.md#run-checks-locally) with `task check`.
+2. `git add` the file, then run the [local checks](docs/operations/checks.md#run-checks-locally) with `task check`: the hooks check only
+   files git knows.
 3. Open a pull request. A platform team member other than you reviews it; the approvals after the merge are in
    [review and approve](docs/operations/review-and-approve.md).
 
