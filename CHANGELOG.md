@@ -7,6 +7,8 @@ that needs an adopter to edit their configuration is a major one.
 
 ## Unreleased
 
+## 0.3.0 - 2026-12-08
+
 ### Upgrade
 
 - **With `membership: identity-provider`**, `identity` now plans in `identity-apply` with the elevated App, so that environment's
