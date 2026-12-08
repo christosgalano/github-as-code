@@ -1,0 +1,3 @@
+organization:
+  membership: files
+  secret_protection: true

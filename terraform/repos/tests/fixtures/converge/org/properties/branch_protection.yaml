@@ -1,0 +1,6 @@
+type: single_select
+required: true
+default: standard
+allowed_values:
+  - standard
+  - strict

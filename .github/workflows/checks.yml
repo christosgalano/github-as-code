@@ -92,6 +92,9 @@ jobs:
       - name: Plan the org root against a stub GitHub API
         run: python3 tests/github-api/plan.py
 
+      - name: Apply each root against a fake GitHub API and read it back
+        run: python3 tests/github-api/converge.py
+
   trivy:
     name: trivy
     needs: scope
