@@ -34,7 +34,7 @@ flowchart LR
 | `apply (identity)` | `identity-apply` | apply: reads and writes the state, reads `plans/` | elevated App: members write, organisation custom roles read |
 | `plan (repos)` on a pull request and on `main` | `repos-plan` | plan | read-only App, all it holds |
 | `apply (repos)` | `repos-apply` | apply | elevated App: administration, contents, pull requests, repository and organisation custom properties write; actions, members and pages read |
-| `plan (org)`, `main` only, when what it reads changed | `org-plan` | apply (it saves the plan under `plans/`) | elevated App: organisation administration and custom roles write, organisation custom properties admin, actions and members read |
+| `plan (org)`, `main` only, when what it reads changed | `org-plan` | apply (it saves the plan under `plans/`) | elevated App: organisation administration and custom roles write, organisation custom properties admin, actions, members and pages read |
 | `apply (org)` | `org-apply` | apply | the same token as `plan (org)`, and pull requests write to reopen a new repository's owner pull request |
 
 The roots run in the order `identity`, `repos`, `org`. The `org` plan uses organisation administration write to read rulesets.
@@ -171,7 +171,7 @@ Terraform acts on the organisation as a GitHub App, never as a person. Make two:
 | Repository permissions: **Pull requests** | No access | Read and write | the owner pull request |
 | Repository permissions: **Actions** | Read-only | Read-only | read environment policies and let the org-scoped token look up repositories |
 | Repository permissions: **Custom properties** | Read-only | Read and write | a repository's property values |
-| Repository permissions: **Pages** | Read-only | Read-only | the provider reads a repository's Pages settings on every refresh |
+| Repository permissions: **Pages** | Read-only | Read-only | the provider reads the Pages settings of a repository with Pages on, on every refresh |
 | Repository permissions: **Metadata** | Read-only | Read-only | set by GitHub, cannot be removed |
 | Organization permissions: **Members** | Read-only | Read and write | members, the Owner role, teams and their members, the teams a ruleset lets bypass |
 | Organization permissions: **Administration** | No access | Read and write | rulesets, organisation settings and Actions policy (GitHub has no read-only level for rulesets) |
@@ -188,10 +188,12 @@ the `org` apply Pull requests, only when the organisation has a template reposit
 and there is no owner pull request to reopen. The `repos` apply asks for organisation Custom properties write, within the App's
 Admin, to set the values of properties only the organisation may set.
 
-With `membership: identity-provider` (Enterprise Managed Users), GitHub requires Members **Read and write** even to list the
-identity provider's groups. The read-only App does not get it, so on a pull request `plan (identity)` fails once a team names an
-`idp_group`. Keep that root's plan on `main` only in that case (drop `pull_request` from the workflow's trigger and review the
-plan on `main` before approving the apply).
+With `membership: identity-provider` (Enterprise Managed Users), GitHub requires Members **Read and write** even to read the
+identity provider's groups: to list them, and to read a team's link to one on every refresh. The read-only App does not get it,
+so once a team names an `idp_group`, `plan (identity)` fails on every run that plans it, on a pull request, on `main` and at night
+alike, because each of them uses the read-only App; `scripts/check-app-permissions.py` reports it. Running `identity` then needs
+an App with Members write in `identity-plan`, which a pull request must not reach: a decision for the platform team before
+adopting `identity-provider`.
 
 Changing an App's permissions later makes GitHub ask an Owner to approve the new ones on the installation; until then tokens
 get only the old ones.

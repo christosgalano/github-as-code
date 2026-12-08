@@ -25,6 +25,7 @@ script is linked where there is one.
 | `daily-check.sh` | Read-only. The daily check: the policy, the dates ([dates](../docs/design/permissions-model/dates.md)), and a Markdown report |
 | `daily-issue.sh` | Keeps the one issue labelled `daily-check` in step with that report ([daily check](../docs/operations/daily-check.md)); the weekly stale-repositories check uses it with its own label |
 | `stale-repos.sh` | Read-only. Repositories not archived with no push in a number of days: owner team, and, with a token that reads contents, last committer and whether still a member; a repository or member list it cannot read exits 2 and prints nothing ([stale repositories](../docs/operations/stale-repositories.md)) |
+| `check-app-permissions.py` (with `app-permissions.json`) | No network. For each job of the workflows, compares the permissions its tokens hold (the job's `permissions:`, the App token's inputs, the Apps in `docs/operations/pipeline.md`) with what each GitHub call it makes needs, Terraform's included; exit 1 on a missing permission or a call the data does not know, a warning for a permission no call needs. The data says where each permission comes from |
 | `owner-read.sh` | Read-only, for an Owner, not a pipeline. Collects what a member's token cannot see (privileges, 2FA, roles, rulesets, Apps) into one archive to keep out of git |
 
 `tests/` tests the scripts against a stub `gh` or made-up roots and files (`daily-issue.sh` inside `daily-check-test.sh`; `check-config.sh`,

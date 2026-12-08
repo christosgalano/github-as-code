@@ -1,0 +1,301 @@
+{
+  "_comment": [
+    "The GitHub API calls the pipeline makes and the permission each needs, read by scripts/check-app-permissions.py.",
+    "endpoints: the permission sets GitHub documents for each call; any one set is enough. REST sets are the progAccess.permissions",
+    "of each operation in github/docs src/rest/data/ghec-2022-11-28/<category>.json (the same data as the fpt variant and as",
+    "src/github-apps/data/ghec-2022-11-28/server-to-server-permissions.json, which lists them without saying which are alternatives).",
+    "A GRAPHQL entry needs what the REST call on the same object needs. An entry with source 'observed' is a refusal GitHub gives",
+    "that its table does not show. An empty needs list is public data, which any token reads.",
+    "provider: what integrations/github (the version in the roots' lock files) calls for each type, from its github/<type>.go and the",
+    "//meta:operation comments of the go-github version it pins: read on every refresh (plan, read-back), write on apply.",
+    "callers: the calls of each script and action file the workflows run; terraform names the run it makes in its root."
+  ],
+  "levels": ["none", "read", "write", "admin"],
+  "app_permission_names": {
+    "Repository permissions: Administration": "administration",
+    "Repository permissions: Contents": "contents",
+    "Repository permissions: Pull requests": "pull_requests",
+    "Repository permissions: Actions": "actions",
+    "Repository permissions: Custom properties": "repository_custom_properties",
+    "Repository permissions: Pages": "pages",
+    "Repository permissions: Metadata": "metadata",
+    "Organization permissions: Members": "members",
+    "Organization permissions: Administration": "organization_administration",
+    "Organization permissions: Custom properties": "organization_custom_properties",
+    "Organization permissions: Custom repository roles": "organization_custom_roles",
+    "Organization permissions: Custom organization roles": "organization_custom_org_roles"
+  },
+  "apps": {
+    "_comment": "Which App a job's github-app-token step mints from, by the job's environment; what each App holds is the App table of docs/operations/pipeline.md.",
+    "read-only": {"column": "Read-only App", "environments": ["identity-plan", "repos-plan"]},
+    "elevated": {"column": "Elevated App", "environments": ["identity-apply", "repos-apply", "org-plan", "org-apply"]}
+  },
+  "conditions": {
+    "_comment": "A call marked with one of these is made only when its files say so; any other call is always counted.",
+    "idp_group": "a file in config/teams/ names an idp_group (membership: identity-provider)"
+  },
+  "endpoints": {
+    "GET /orgs/{org}": {"needs": []},
+    "PATCH /orgs/{org}": {"needs": [["organization_administration:write"]]},
+    "GET /orgs/{org}/repos": {"needs": [["metadata:read"]]},
+    "GET /orgs/{org}/members": {"needs": [["members:read"]], "note": "without it GitHub answers with the public members only"},
+    "GET /orgs/{org}/memberships/{username}": {"needs": [["members:read"]]},
+    "PUT /orgs/{org}/memberships/{username}": {"needs": [["members:write"]]},
+    "DELETE /orgs/{org}/memberships/{username}": {"needs": [["members:write"]]},
+    "POST /orgs/{org}/teams": {"needs": [["members:write"]]},
+    "GET /orgs/{org}/teams/{team_slug}": {"needs": [["members:read"]]},
+    "PATCH /orgs/{org}/teams/{team_slug}": {"needs": [["members:write"]]},
+    "DELETE /orgs/{org}/teams/{team_slug}": {"needs": [["members:write"]]},
+    "GET /orgs/{org}/teams/{team_slug}/members": {"needs": [["members:read"]]},
+    "GET /orgs/{org}/teams/{team_slug}/repos": {"needs": [["members:read"]]},
+    "PUT /orgs/{org}/teams/{team_slug}/memberships/{username}": {"needs": [["members:write"]]},
+    "DELETE /orgs/{org}/teams/{team_slug}/memberships/{username}": {"needs": [["members:write"]]},
+    "PUT /orgs/{org}/teams/{team_slug}/repos/{owner}/{repo}": {"needs": [["administration:write", "members:read", "metadata:read"]]},
+    "DELETE /orgs/{org}/teams/{team_slug}/repos/{owner}/{repo}": {"needs": [["administration:write", "members:read", "metadata:read"]]},
+    "GET /orgs/{org}/external-groups": {"needs": [["members:write"]]},
+    "GET /orgs/{org}/teams/{team_slug}/external-groups": {"needs": [["members:write"]]},
+    "PATCH /orgs/{org}/teams/{team_slug}/external-groups": {"needs": [["members:write"]]},
+    "DELETE /orgs/{org}/teams/{team_slug}/external-groups": {"needs": [["members:write"]]},
+    "GET /orgs/{org}/organization-roles": {"needs": [["organization_custom_org_roles:read"]]},
+    "GET /orgs/{org}/organization-roles/{role_id}/teams": {"needs": [["members:read"]]},
+    "GET /orgs/{org}/organization-roles/{role_id}/users": {"needs": [["members:read"]]},
+    "PUT /orgs/{org}/organization-roles/teams/{team_slug}/{role_id}": {"needs": [["members:write"]]},
+    "DELETE /orgs/{org}/organization-roles/teams/{team_slug}/{role_id}": {"needs": [["members:write"]]},
+    "PUT /orgs/{org}/organization-roles/users/{username}/{role_id}": {"needs": [["members:write"]]},
+    "DELETE /orgs/{org}/organization-roles/users/{username}/{role_id}": {"needs": [["members:write"]]},
+    "GET /orgs/{org}/properties/schema/{custom_property_name}": {"needs": [["organization_custom_properties:read"]]},
+    "PUT /orgs/{org}/properties/schema/{custom_property_name}": {"needs": [["organization_custom_properties:admin"]]},
+    "DELETE /orgs/{org}/properties/schema/{custom_property_name}": {"needs": [["organization_custom_properties:admin"]]},
+    "POST /orgs/{org}/custom-repository-roles": {"needs": [["organization_custom_roles:write"]]},
+    "GET /orgs/{org}/custom-repository-roles/{role_id}": {"needs": [["organization_custom_roles:read"], ["organization_administration:read"]]},
+    "PATCH /orgs/{org}/custom-repository-roles/{role_id}": {"needs": [["organization_custom_roles:write"]]},
+    "DELETE /orgs/{org}/custom-repository-roles/{role_id}": {"needs": [["organization_custom_roles:write"]]},
+    "POST /orgs/{org}/rulesets": {"needs": [["organization_administration:write"]]},
+    "GET /orgs/{org}/rulesets/{ruleset_id}": {"needs": [["organization_administration:write"]]},
+    "PUT /orgs/{org}/rulesets/{ruleset_id}": {"needs": [["organization_administration:write"]]},
+    "DELETE /orgs/{org}/rulesets/{ruleset_id}": {"needs": [["organization_administration:write"]]},
+    "GET /orgs/{org}/actions/permissions": {"needs": [["organization_administration:read"]]},
+    "PUT /orgs/{org}/actions/permissions": {"needs": [["organization_administration:write"]]},
+    "GET /orgs/{org}/actions/permissions/selected-actions": {"needs": [["organization_administration:read"]]},
+    "PUT /orgs/{org}/actions/permissions/selected-actions": {"needs": [["organization_administration:write"]]},
+    "GET /orgs/{org}/actions/permissions/repositories": {"needs": [["organization_administration:read"]]},
+    "PUT /orgs/{org}/actions/permissions/repositories": {"needs": [["organization_administration:write"]]},
+    "GET /orgs/{org}/actions/permissions/workflow": {"needs": [["organization_administration:read"]]},
+    "PUT /orgs/{org}/actions/permissions/workflow": {"needs": [["organization_administration:write"]]},
+    "GET /users/{username}": {"needs": []},
+    "GET /users/{username}/gpg_keys": {"needs": []},
+    "GET /users/{username}/keys": {"needs": [], "note": "GitHub lists the account permission Git SSH keys, which an installation cannot hold, and allows public read: a user's public keys are public"},
+    "GET /apps/{app_slug}": {"needs": []},
+    "POST /orgs/{org}/repos": {"needs": [["administration:write"], ["repository_creation:write"]]},
+    "POST /repos/{template_owner}/{template_repo}/generate": {"needs": [["administration:write", "contents:read"], ["contents:read", "repository_creation:write"]]},
+    "GET /repos/{owner}/{repo}": {"needs": [["metadata:read"]]},
+    "PATCH /repos/{owner}/{repo}": {"needs": [["administration:write"]]},
+    "PUT /repos/{owner}/{repo}/topics": {"needs": [["administration:write"]]},
+    "GET /repos/{owner}/{repo}/pages": {"needs": [["pages:read"]], "note": "a public repository's Pages read without it"},
+    "GET /repos/{owner}/{repo}/license": {"needs": [["metadata:read"]]},
+    "GET /repos/{owner}/{repo}/vulnerability-alerts": {"needs": [["administration:read"]]},
+    "PUT /repos/{owner}/{repo}/vulnerability-alerts": {"needs": [["administration:write"]]},
+    "DELETE /repos/{owner}/{repo}/vulnerability-alerts": {"needs": [["administration:write"]]},
+    "GET /repos/{owner}/{repo}/automated-security-fixes": {"needs": [["administration:read"]]},
+    "PUT /repos/{owner}/{repo}/automated-security-fixes": {"needs": [["administration:write"]]},
+    "DELETE /repos/{owner}/{repo}/automated-security-fixes": {"needs": [["administration:write"]]},
+    "GET /repos/{owner}/{repo}/collaborators": {"needs": [["metadata:read"]]},
+    "PUT /repos/{owner}/{repo}/collaborators/{username}": {"needs": [["administration:write"]]},
+    "DELETE /repos/{owner}/{repo}/collaborators/{username}": {"needs": [["administration:write"]]},
+    "GET /repos/{owner}/{repo}/invitations": {"needs": [["administration:read"]]},
+    "PATCH /repos/{owner}/{repo}/invitations/{invitation_id}": {"needs": [["administration:write"]]},
+    "DELETE /repos/{owner}/{repo}/invitations/{invitation_id}": {"needs": [["administration:write"]]},
+    "GET /repos/{owner}/{repo}/teams": {"needs": [["administration:read"]]},
+    "GET /repos/{owner}/{repo}/properties/values": {"needs": [["metadata:read"]]},
+    "PATCH /repos/{owner}/{repo}/properties/values": {"needs": [["repository_custom_properties:write"]]},
+    "PATCH /repos/{owner}/{repo}/properties/values (editable_by org_actors)": {"needs": [["organization_custom_properties:write"]], "source": "observed", "note": "GitHub refuses a repository-level token: 422 Actor doesn't have permissions to edit properties"},
+    "GET /repos/{owner}/{repo}/environments": {"needs": [["actions:read"]]},
+    "GET /repos/{owner}/{repo}/environments/{environment_name}": {"needs": [["actions:read"]]},
+    "PUT /repos/{owner}/{repo}/environments/{environment_name}": {"needs": [["administration:write"]]},
+    "DELETE /repos/{owner}/{repo}/environments/{environment_name}": {"needs": [["administration:write"]]},
+    "GET /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies": {"needs": [["actions:read"]]},
+    "POST /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies": {"needs": [["administration:write"]]},
+    "GET /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies/{branch_policy_id}": {"needs": [["actions:read"]]},
+    "PUT /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies/{branch_policy_id}": {"needs": [["administration:write"]]},
+    "DELETE /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies/{branch_policy_id}": {"needs": [["administration:write"]]},
+    "POST /repos/{owner}/{repo}/rulesets": {"needs": [["administration:write"]]},
+    "GET /repos/{owner}/{repo}/rulesets/{ruleset_id}": {"needs": [["metadata:read"]], "note": "bypass_actors only for a caller that can edit the ruleset"},
+    "PUT /repos/{owner}/{repo}/rulesets/{ruleset_id}": {"needs": [["administration:write"]]},
+    "DELETE /repos/{owner}/{repo}/rulesets/{ruleset_id}": {"needs": [["administration:write"]]},
+    "GET /repos/{owner}/{repo}/rules/branches/{branch}": {"needs": [["metadata:read"]]},
+    "GET /repos/{owner}/{repo}/commits": {"needs": [["contents:read"]]},
+    "GET /repos/{owner}/{repo}/contents/{path}": {"needs": [["contents:read"]]},
+    "PUT /repos/{owner}/{repo}/contents/{path}": {"needs": [["contents:write"], ["contents:write", "workflows:write"]]},
+    "GET /repos/{owner}/{repo}/branches/{branch}": {"needs": [["contents:read"]]},
+    "POST /repos/{owner}/{repo}/git/refs": {"needs": [["contents:write"], ["contents:write", "workflows:write"]]},
+    "GIT fetch": {"needs": [["contents:read"]]},
+    "GET /repos/{owner}/{repo}/pulls": {"needs": [["pull_requests:read"]]},
+    "POST /repos/{owner}/{repo}/pulls": {"needs": [["pull_requests:write"]]},
+    "GET /repos/{owner}/{repo}/commits/{commit_sha}/pulls": {"needs": [["pull_requests:read"]]},
+    "GET /repos/{owner}/{repo}/issues/{issue_number}/comments": {"needs": [["issues:read"], ["pull_requests:read"]]},
+    "POST /repos/{owner}/{repo}/issues/{issue_number}/comments": {"needs": [["issues:write"], ["pull_requests:write"]]},
+    "PATCH /repos/{owner}/{repo}/issues/comments/{comment_id}": {"needs": [["issues:write"], ["pull_requests:write"]]},
+    "POST /repos/{owner}/{repo}/labels": {"needs": [["issues:write"], ["pull_requests:write"]]},
+    "GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs": {"needs": [["actions:read"]]},
+    "GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs": {"needs": [["actions:read"]]},
+    "GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts": {"needs": [["actions:read"]]},
+    "GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/{archive_format}": {"needs": [["actions:read"]]},
+    "GRAPHQL organization.team.members": {"needs": [["members:read"]]},
+    "GRAPHQL repository.pullRequests": {"needs": [["pull_requests:read"]]},
+    "GRAPHQL closePullRequest": {"needs": [["pull_requests:write"]]},
+    "GRAPHQL reopenPullRequest": {"needs": [["pull_requests:write"]]},
+    "GRAPHQL repository.issues": {"needs": [["issues:read"]]},
+    "GRAPHQL createIssue": {"needs": [["issues:write"]]},
+    "GRAPHQL updateIssue": {"needs": [["issues:write"]]},
+    "GRAPHQL closeIssue": {"needs": [["issues:write"]]},
+    "GRAPHQL addComment": {"needs": [["issues:write"]]}
+  },
+  "provider": {
+    "version": "6.13.0",
+    "configure": ["GET /orgs/{org}"],
+    "types": {
+      "github_membership": {
+        "read": ["GET /orgs/{org}/memberships/{username}"],
+        "write": ["PUT /orgs/{org}/memberships/{username}", "DELETE /orgs/{org}/memberships/{username}"]
+      },
+      "github_team": {
+        "read": ["GET /orgs/{org}/teams/{team_slug}"],
+        "write": ["POST /orgs/{org}/teams", "PATCH /orgs/{org}/teams/{team_slug}", "DELETE /orgs/{org}/teams/{team_slug}"]
+      },
+      "github_team_members": {
+        "read": ["GRAPHQL organization.team.members", "GET /orgs/{org}/teams/{team_slug}"],
+        "write": ["PUT /orgs/{org}/teams/{team_slug}/memberships/{username}", "DELETE /orgs/{org}/teams/{team_slug}/memberships/{username}"]
+      },
+      "github_emu_group_mapping": {
+        "when": "idp_group",
+        "read": ["GET /orgs/{org}/teams/{team_slug}/external-groups", "GET /orgs/{org}/teams/{team_slug}"],
+        "write": ["PATCH /orgs/{org}/teams/{team_slug}/external-groups", "DELETE /orgs/{org}/teams/{team_slug}/external-groups"]
+      },
+      "github_organization_role_team": {
+        "read": ["GET /orgs/{org}/organization-roles/{role_id}/teams"],
+        "write": ["PUT /orgs/{org}/organization-roles/teams/{team_slug}/{role_id}", "DELETE /orgs/{org}/organization-roles/teams/{team_slug}/{role_id}"]
+      },
+      "github_organization_role_user": {
+        "read": ["GET /orgs/{org}/organization-roles/{role_id}/users"],
+        "write": ["PUT /orgs/{org}/organization-roles/users/{username}/{role_id}", "DELETE /orgs/{org}/organization-roles/users/{username}/{role_id}"]
+      },
+      "data.github_user": {"read": ["GET /users/{username}", "GET /users/{username}/gpg_keys", "GET /users/{username}/keys"]},
+      "data.github_external_groups": {"when": "idp_group", "read": ["GET /orgs/{org}/external-groups"]},
+      "data.github_organization_roles": {"read": ["GET /orgs/{org}/organization-roles"]},
+      "github_repository": {
+        "_comment": "Pages are read only when the resource sets pages, which the repos root does not.",
+        "read": ["GET /repos/{owner}/{repo}", "GET /repos/{owner}/{repo}/vulnerability-alerts"],
+        "write": ["POST /repos/{template_owner}/{template_repo}/generate", "POST /orgs/{org}/repos", "PATCH /repos/{owner}/{repo}",
+                  "PUT /repos/{owner}/{repo}/topics", "PUT /repos/{owner}/{repo}/vulnerability-alerts",
+                  "DELETE /repos/{owner}/{repo}/vulnerability-alerts"]
+      },
+      "github_repository_collaborators": {
+        "read": ["GET /repos/{owner}/{repo}", "GET /repos/{owner}/{repo}/collaborators", "GET /repos/{owner}/{repo}/invitations",
+                 "GET /repos/{owner}/{repo}/teams", "GET /orgs/{org}/teams/{team_slug}"],
+        "write": ["PUT /repos/{owner}/{repo}/collaborators/{username}", "DELETE /repos/{owner}/{repo}/collaborators/{username}",
+                  "PATCH /repos/{owner}/{repo}/invitations/{invitation_id}", "DELETE /repos/{owner}/{repo}/invitations/{invitation_id}",
+                  "PUT /orgs/{org}/teams/{team_slug}/repos/{owner}/{repo}", "DELETE /orgs/{org}/teams/{team_slug}/repos/{owner}/{repo}"]
+      },
+      "github_repository_custom_property": {
+        "read": ["GET /repos/{owner}/{repo}/properties/values"],
+        "write": ["GET /repos/{owner}/{repo}", "PATCH /repos/{owner}/{repo}/properties/values",
+                  "PATCH /repos/{owner}/{repo}/properties/values (editable_by org_actors)"]
+      },
+      "github_repository_vulnerability_alerts": {
+        "read": ["GET /repos/{owner}/{repo}", "GET /repos/{owner}/{repo}/vulnerability-alerts"],
+        "write": ["PUT /repos/{owner}/{repo}/vulnerability-alerts", "DELETE /repos/{owner}/{repo}/vulnerability-alerts"]
+      },
+      "github_repository_dependabot_security_updates": {
+        "read": ["GET /repos/{owner}/{repo}/automated-security-fixes"],
+        "write": ["PUT /repos/{owner}/{repo}/automated-security-fixes", "DELETE /repos/{owner}/{repo}/automated-security-fixes"]
+      },
+      "github_repository_environment": {
+        "read": ["GET /repos/{owner}/{repo}", "GET /repos/{owner}/{repo}/environments/{environment_name}"],
+        "write": ["PUT /repos/{owner}/{repo}/environments/{environment_name}", "DELETE /repos/{owner}/{repo}/environments/{environment_name}"]
+      },
+      "github_repository_environment_deployment_policy": {
+        "read": ["GET /repos/{owner}/{repo}", "GET /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies/{branch_policy_id}"],
+        "write": ["POST /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies",
+                  "PUT /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies/{branch_policy_id}",
+                  "DELETE /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies/{branch_policy_id}"]
+      },
+      "github_repository_ruleset": {
+        "read": ["GET /repos/{owner}/{repo}", "GET /repos/{owner}/{repo}/rulesets/{ruleset_id}"],
+        "write": ["POST /repos/{owner}/{repo}/rulesets", "PUT /repos/{owner}/{repo}/rulesets/{ruleset_id}", "DELETE /repos/{owner}/{repo}/rulesets/{ruleset_id}"]
+      },
+      "data.github_repository": {
+        "_comment": "Pages whenever the repository has Pages on, the licence whenever it has one.",
+        "read": ["GET /repos/{owner}/{repo}", "GET /repos/{owner}/{repo}/pages", "GET /repos/{owner}/{repo}/license"]
+      },
+      "data.github_team": {
+        "_comment": "Members and repositories unless summary_only.",
+        "read": ["GET /orgs/{org}/teams/{team_slug}", "GET /orgs/{org}/teams/{team_slug}/members", "GRAPHQL organization.team.members",
+                 "GET /orgs/{org}/teams/{team_slug}/repos"]
+      },
+      "data.github_app": {"read": ["GET /apps/{app_slug}"]},
+      "github_actions_organization_permissions": {
+        "read": ["GET /orgs/{org}/actions/permissions", "GET /orgs/{org}/actions/permissions/selected-actions",
+                 "GET /orgs/{org}/actions/permissions/repositories"],
+        "write": ["PUT /orgs/{org}/actions/permissions", "PUT /orgs/{org}/actions/permissions/selected-actions",
+                  "PUT /orgs/{org}/actions/permissions/repositories"]
+      },
+      "github_actions_organization_workflow_permissions": {
+        "read": ["GET /orgs/{org}/actions/permissions/workflow"],
+        "write": ["PUT /orgs/{org}/actions/permissions/workflow"]
+      },
+      "github_organization_custom_properties": {
+        "read": ["GET /orgs/{org}/properties/schema/{custom_property_name}"],
+        "write": ["PUT /orgs/{org}/properties/schema/{custom_property_name}", "DELETE /orgs/{org}/properties/schema/{custom_property_name}"]
+      },
+      "github_organization_repository_role": {
+        "read": ["GET /orgs/{org}/custom-repository-roles/{role_id}"],
+        "write": ["POST /orgs/{org}/custom-repository-roles", "PATCH /orgs/{org}/custom-repository-roles/{role_id}",
+                  "DELETE /orgs/{org}/custom-repository-roles/{role_id}"]
+      },
+      "github_organization_ruleset": {
+        "read": ["GET /orgs/{org}/rulesets/{ruleset_id}"],
+        "write": ["POST /orgs/{org}/rulesets", "PUT /orgs/{org}/rulesets/{ruleset_id}", "DELETE /orgs/{org}/rulesets/{ruleset_id}"]
+      },
+      "github_organization_settings": {
+        "read": ["GET /orgs/{org}"],
+        "write": ["PATCH /orgs/{org}"]
+      }
+    }
+  },
+  "callers": {
+    "scripts/active-members.sh": {"calls": ["GET /orgs/{org}/members"]},
+    "scripts/changed-roots.sh": {"runs": ["scripts/synced-commit.sh"]},
+    "scripts/synced-commit.sh": {"calls": ["GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs", "GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs"]},
+    "scripts/check-apply-mode.sh": {"calls": ["GET /repos/{owner}/{repo}/environments/{environment_name}"]},
+    "scripts/existing-envs.sh": {"calls": ["GET /repos/{owner}/{repo}/environments", "GET /repos/{owner}/{repo}/environments/{environment_name}/deployment-branch-policies"]},
+    "scripts/bootstrap-owner-pr.sh": {"calls": ["GET /repos/{owner}/{repo}", "GET /repos/{owner}/{repo}/contents/{path}", "GET /repos/{owner}/{repo}/pulls",
+      "GET /repos/{owner}/{repo}/branches/{branch}", "POST /repos/{owner}/{repo}/git/refs", "PUT /repos/{owner}/{repo}/contents/{path}",
+      "POST /repos/{owner}/{repo}/pulls"]},
+    "scripts/effective-rules.sh": {"calls": ["GET /orgs/{org}/repos", "GET /repos/{owner}/{repo}/rules/branches/{branch}"]},
+    "scripts/stale-repos.sh": {"calls": ["GET /orgs/{org}/repos", "GET /orgs/{org}/members",
+      {"call": "GET /repos/{owner}/{repo}/commits", "optional": "the last commit is extra: on a 403 the report says it is not readable with this token"}]},
+    "scripts/latest-artifact.sh": {"calls": ["GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs", "GET /repos/{owner}/{repo}/actions/runs/{run_id}/artifacts",
+      "GET /repos/{owner}/{repo}/actions/artifacts/{artifact_id}/{archive_format}"]},
+    "scripts/daily-issue.sh": {"calls": ["GET /repos/{owner}/{repo}", "GRAPHQL repository.issues", "GRAPHQL addComment", "GRAPHQL closeIssue",
+      "GRAPHQL updateIssue", "POST /repos/{owner}/{repo}/labels", "GRAPHQL createIssue"]},
+    ".github/scripts/change-checks.sh": {"token": "GH_TOKEN", "calls": ["GIT fetch"]},
+    ".github/scripts/base-policy.sh": {"token": "GH_TOKEN", "calls": ["GIT fetch"]},
+    ".github/actions/terraform-newest-run/newest-run.sh": {"calls": ["GET /repos/{owner}/{repo}/actions/workflows/{workflow_id}/runs", "GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs"]},
+    ".github/actions/terraform-overview/overview.sh": {"calls": ["GET /repos/{owner}/{repo}/actions/runs/{run_id}/jobs"]},
+    ".github/actions/terraform-report/find-pr.sh": {"calls": ["GET /repos/{owner}/{repo}/commits/{commit_sha}/pulls"]},
+    ".github/actions/terraform-report/post-comment.js": {"calls": [
+      {"call": "GET /repos/{owner}/{repo}/issues/{issue_number}/comments", "optional": "a refused comment warns; the job summary has the report"},
+      {"call": "POST /repos/{owner}/{repo}/issues/{issue_number}/comments", "optional": "a refused comment warns; the job summary has the report"},
+      {"call": "PATCH /repos/{owner}/{repo}/issues/comments/{comment_id}", "optional": "a refused comment warns; the job summary has the report"}]},
+    ".github/actions/terraform-plan/plan.sh": {"terraform": "read"},
+    ".github/actions/terraform-readback/readback.sh": {"terraform": "read"},
+    ".github/actions/terraform-apply/apply.sh": {"terraform": "write"}
+  },
+  "inline": {
+    "_comment": "gh commands written in a workflow's run: block, matched by their start.",
+    "gh api \"users/": ["GET /users/{username}"],
+    "gh pr list": ["GRAPHQL repository.pullRequests"],
+    "gh pr close": ["GRAPHQL repository.pullRequests", "GRAPHQL closePullRequest"],
+    "gh pr reopen": ["GRAPHQL repository.pullRequests", "GRAPHQL reopenPullRequest"]
+  }
+}

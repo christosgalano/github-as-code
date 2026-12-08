@@ -564,6 +564,8 @@ jobs:
           organization-custom-roles: write
           actions: read
           members: read
+          # The provider reads the Pages settings of a repository it looks up (data.github_repository) whenever it has Pages on.
+          pages: read
 
       - name: Set up Terraform (org)
         uses: ./.github/actions/terraform-setup
@@ -643,6 +645,7 @@ jobs:
           organization-custom-roles: write
           actions: read
           members: read
+          pages: read
           # To close and reopen a new repository's owner pull request after the apply (below).
           pull-requests: write
 
