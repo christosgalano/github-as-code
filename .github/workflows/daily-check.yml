@@ -1,13 +1,23 @@
-# The daily check: the policy over every file in config/, so a date passing or a rule changing is caught without a pull request.
-# It keeps one issue (label daily-check) up to date: opened when the policy fails or an end date is near (limits.warn_days in
-# policy/data/limits.yaml) or has passed (an external's review_due, a member's ends, a repository exception's exception_ends),
-# updated while that holds, closed with a comment when it passes again. It changes nothing in the organisation.
-# What to do about the issue: docs/operations/daily-check.md.
+# The daily check: the organisation's hygiene report. The policy over every file in config/, so a date passing or a rule changing is
+# caught without a pull request; with the pipeline's nightly drift run on, the drift of each root, the branch rules and the live checks
+# (repositories with no file, grants the files do not hold, Owners, stale repositories, ...) that the drift job read.
+# It keeps one issue (label daily-check) up to date: opened when the report fails or needs a look, updated while that holds, closed
+# with a comment when it passes again. It changes nothing in the organisation.
+# It runs when a scheduled or manual run of terraform.yml on main completes, so a late or slow drift run is still read, and every
+# morning at 06:17 UTC in any case (with drift off, the only run; with it on, a fallback that reads the night's reports or, when
+# the drift run has not reported in 26 hours, says so).
+# What each section means and what to do: docs/operations/daily-check.md.
 name: Daily check
 
 on:
+  # The completed run is never read here beyond its event: the reports come from the newest scheduled or manual run on main
+  # (scripts/latest-artifact.sh), and this workflow runs the default branch's files with its own read-only token.
+  workflow_run:  # zizmor: ignore[dangerous-triggers] no input of the triggering run reaches a step; its artifacts are filtered by event
+    workflows: [terraform]
+    types: [completed]
+    branches: [main]
   schedule:
-    - cron: '17 5 * * *'
+    - cron: '17 6 * * *'
   workflow_dispatch:
 
 concurrency:
@@ -20,9 +30,14 @@ env:
   CONFTEST_VERSION: v0.71.1
 
 jobs:
-  # Reads the files, holds no write permission, and does not fail on a failing policy: the result goes to `issue`.
+  # Reads the files, holds no write permission, and does not fail on a failing report: the result goes to `issue`.
   check:
     name: check
+    # After terraform.yml: only its nightly or manual runs, and only with the drift run on; a pull request's run never starts it.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      ((github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch') &&
+      vars.TF_DRIFT_ENABLED == 'true')
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
@@ -42,25 +57,34 @@ jobs:
           VERSION: ${{ env.CONFTEST_VERSION }}
         run: .github/actions/conftest/install.sh
 
-      - name: Download the latest drift report
+      # The drift job's two reports of the last 26 hours: the night's, or the night before's when tonight's is late. One that is
+      # not there is reported as a check that could not run.
+      - name: Download the latest drift and hygiene reports
         if: >-
           (vars.TF_BACKEND == 's3' || vars.TF_BACKEND == 'azurerm') && vars.GH_ORGANIZATION != '' && vars.TF_DRIFT_ENABLED == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ! run="$(scripts/latest-artifact.sh "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" drift-report "$RUNNER_TEMP/drift" 20)"; then
+          if ! run="$(scripts/latest-artifact.sh "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" drift-report "$RUNNER_TEMP/drift" 26)"; then
             echo "::warning::The drift report could not be downloaded."
           fi
-          echo "Drift report: ${run:-none in the last 20 hours}"
+          echo "Drift report: ${run:-none in the last 26 hours}"
+          if ! run="$(scripts/latest-artifact.sh "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" hygiene "$RUNNER_TEMP/hygiene" 26)"; then
+            echo "::warning::The hygiene report could not be downloaded."
+          fi
+          echo "Hygiene report: ${run:-none in the last 26 hours}"
 
-      - name: Policy over every file, and the end dates
+      - name: The hygiene report
         id: report
         env:
           EXPECT_DRIFT: >-
             ${{ (vars.TF_BACKEND == 's3' || vars.TF_BACKEND == 'azurerm') && vars.GH_ORGANIZATION != ''
             && vars.TF_DRIFT_ENABLED == 'true' }}
+          ORGANIZATION: ${{ vars.GH_ORGANIZATION }}
         run: |
-          if [ "$EXPECT_DRIFT" = true ]; then export DRIFT_REPORT="$RUNNER_TEMP/drift/drift-report.md"; fi
+          if [ "$EXPECT_DRIFT" = true ]; then
+            export DRIFT_REPORT="$RUNNER_TEMP/drift/drift-report.md" HYGIENE_REPORT="$RUNNER_TEMP/hygiene/hygiene.json"
+          fi
           status="$(scripts/daily-check.sh "$RUNNER_TEMP/report.md")"
           echo "status=${status}" >> "$GITHUB_OUTPUT"
           delimiter="report-$(openssl rand -hex 8)"
@@ -88,7 +112,7 @@ jobs:
           REPORT: ${{ needs.check.outputs.report }}
         run: scripts/daily-issue.sh
 
-      # A failing policy also turns the run red; an end date, near or past, does not.
-      - name: Fail when the policy fails
+      # A failed report (the policy fails, a root has drift, a check could not run) also turns the run red; findings to look at do not.
+      - name: Fail when the report fails
         if: needs.check.outputs.status == 'fail'
-        run: echo "::error::The policy fails; the report is in the job summary and in the daily-check issue." && exit 1
+        run: echo "::error::The hygiene report failed; it is in the job summary and in the daily-check issue." && exit 1

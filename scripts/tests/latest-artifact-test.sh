@@ -39,17 +39,22 @@ check() { # name, expected, actual
 
 cat >"$tmp/runs.json" <<'JSON'
 {"workflow_runs": [
-  {"id": 30, "created_at": "2026-11-28T05:00:00Z"},
-  {"id": 20, "created_at": "2026-11-28T04:47:00Z"},
-  {"id": 10, "created_at": "2026-11-27T04:47:00Z"}]}
+  {"id": 40, "event": "pull_request", "created_at": "2026-11-28T05:10:00Z"},
+  {"id": 30, "event": "workflow_dispatch", "created_at": "2026-11-28T05:00:00Z"},
+  {"id": 20, "event": "schedule", "created_at": "2026-11-28T04:47:00Z"},
+  {"id": 10, "event": "schedule", "created_at": "2026-11-27T04:47:00Z"}]}
 JSON
 echo '{"artifacts": [{"id": 1, "name": "drift-report", "expired": false}]}' >"$tmp/artifacts/20.json"
+# A pull request's run (a fork's branch can share the name) can upload an artifact of the same name: it never counts.
+echo '{"artifacts": [{"id": 9, "name": "drift-report", "expired": false}]}' >"$tmp/artifacts/40.json"
 echo '{"artifacts": [{"id": 2, "name": "drift-report", "expired": false}, {"id": 4, "name": "effective-rules", "expired": false}]}' \
   >"$tmp/artifacts/10.json"
 
 check "the newest run with the artifact, skipping one without" "20" "$(run drift-report 20)"
 check "it is downloaded" "drift-report of run 20" "$(cat "$tmp/out/drift-report.out")"
 check "a run outside the window does not count" "" "$(run effective-rules 20)"
+check "the night before, 24.5 hours ago, is within the daily check's 26 hours" "10" "$(run effective-rules 26)"
+check "and not within 24" "" "$(run effective-rules 24)"
 check "within a longer window it does" "10" "$(run effective-rules 840)"
 echo '{"artifacts": [{"id": 3, "name": "effective-rules", "expired": false}]}' >"$tmp/artifacts/30.json"
 check "the newest run that kept it" "30" "$(run effective-rules 840)"

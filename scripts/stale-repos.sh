@@ -2,11 +2,12 @@
 # Prints, as Markdown, the organisation's repositories that are not archived and have had no push in the given number of days:
 # when they were last pushed, their owner team (from config/repos), and, when the token can read repository contents, who made the
 # last commit on the default branch and whether that person is still a member. The pipeline's read-only App cannot read contents,
-# so the drift job's report has the push dates and owner teams only; an Owner who runs this with their own sign-in gets all of it.
-# The drift job of terraform.yml runs it with the read-only App and keeps the report as the artifact
-# `stale-repos`; the weekly stale-repos.yml puts it in one issue. Reads only (GET). It never archives anything.
+# so the hygiene report has the push dates and owner teams only; an Owner who runs this with their own sign-in gets all of it.
+# With --json it prints one JSON object instead, {days, total, stale: [{name, pushed_at, team}]} oldest first, and reads no member
+# and no commit: scripts/hygiene-live.py runs it so in the nightly drift job, for the stale repositories of the hygiene issue.
+# Reads only (GET). It never archives anything.
 #
-# Usage: scripts/stale-repos.sh <org> <days> [<config/repos directory>]
+# Usage: scripts/stale-repos.sh [--json] <org> <days> [<config/repos directory>]
 # Needs: gh (authenticated, or GH_TOKEN or GITHUB_TOKEN set), jq. Environment: NOW (seconds since the epoch, for tests; default
 # now).
 #
@@ -15,7 +16,9 @@
 # (403), the rest are not asked. A repository never pushed counts from its creation.
 set -euo pipefail
 
-usage="usage: scripts/stale-repos.sh <org> <days> [<config/repos directory>]"
+usage="usage: scripts/stale-repos.sh [--json] <org> <days> [<config/repos directory>]"
+json=false
+if [ "${1:-}" = --json ]; then json=true; shift; fi
 org="${1:?$usage}"
 days="${2:?$usage}"
 config="${3:-config/repos}"
@@ -32,6 +35,16 @@ if [ -z "$repos" ]; then
   echo "stale-repos: the repository list of ${org} is empty: the token cannot see them" >&2
   exit 2
 fi
+owner_of() { # repository name: its owner team from its file, or empty
+  awk '/^team:/ {print $2; exit}' "${config}/${1}.yaml" 2>/dev/null || true
+}
+if [ "$json" = true ]; then
+  awk -F'\t' '$3 == "true"' <<<"$repos" | sort -t$'\t' -k2,2 | while IFS=$'\t' read -r name pushed _; do
+    jq -cn --arg name "$name" --arg pushed "$pushed" --arg team "$(owner_of "$name")" \
+      '{name: $name, pushed_at: $pushed, team: (if $team == "" then null else $team end)}'
+  done | jq -cs --argjson days "$days" --argjson total "$(grep -c . <<<"$repos")" '{days: $days, total: $total, stale: .}'
+  exit 0
+fi
 if ! members="$(gh api --paginate "orgs/${org}/members" --jq '.[].login' 2>&1)"; then
   echo "stale-repos: could not read the members of ${org}: ${members}" >&2
   exit 2
@@ -46,14 +59,14 @@ read_on="$(date -u -r "$now" +%Y-%m-%d 2>/dev/null || date -u -d "@$now" +%Y-%m-
 echo "## Stale repositories"
 echo
 echo "${count} of ${total} repositories that are not archived have had no push in ${days} days (read ${read_on})."
-echo "Ask the owner team to archive each one or say why it stays: docs/operations/stale-repositories.md."
+echo "Ask the owner team to archive each one or say why it stays: docs/operations/daily-check.md#stale-repositories."
 [ "$count" -gt 0 ] || exit 0
 echo
 echo "| Repository | Last push | Owner team | Last commit | Committer still a member |"
 echo "| --- | --- | --- | --- | --- |"
 contents=readable
 while IFS=$'\t' read -r name pushed _; do
-  team="$(awk '/^team:/ {print $2; exit}' "${config}/${name}.yaml" 2>/dev/null || true)"
+  team="$(owner_of "$name")"
   [ -n "$team" ] || team="no file"
   if [ "$contents" != readable ]; then
     commit="not readable with this token"; member="-"

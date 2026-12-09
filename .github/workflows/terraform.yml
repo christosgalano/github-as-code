@@ -831,10 +831,11 @@ jobs:
 
   # The drift check: at night (schedule), or by hand with the drift input (on a branch it saves and applies nothing). The plans of
   # identity and repos above ran read-only and saved nothing (identity not at all with membership: identity-provider or team_sync:
-  # true, whose plan needs the elevated App: the report says it was not checked); this job adds the branch rules every repository has today
+  # true, whose plan needs the elevated App: the report says it was not planned); this job adds the branch rules every repository has today
   # (scripts/effective-rules.sh, with the read-only App), compares them with the last night's (scripts/rules-diff.py) and keeps both
-  # as artifacts. The daily check puts its report in the daily-check issue. It never fails on drift: a red run means the check
-  # itself could not run. It also keeps the list of stale repositories (scripts/stale-repos.sh) for the weekly stale-repos.yml.
+  # as artifacts. It then runs the live checks of the hygiene report with the same token (scripts/hygiene-live.py: repositories with
+  # no file, grants the files do not hold, Owners, stale repositories, ...). The daily check puts both reports in the daily-check
+  # issue. It never fails on drift or on a finding: a red run means the drift check itself could not run.
   drift:
     if: >-
       !cancelled() && (github.event_name == 'schedule' || inputs.drift == true) &&
@@ -878,9 +879,22 @@ jobs:
         run: |
           previous="$(scripts/latest-artifact.sh "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME" effective-rules "$RUNNER_TEMP/previous" 840)"
           echo "Compared with run ${previous:-none}."
+      # Reviewed mode: a run on main that waits for approval on <root>-apply. Its root's changes are then what that apply will make,
+      # which the report shows as pending approval and not as drift. Not readable: every change counts as drift.
+      - name: Applies waiting for approval
+        id: pending
+        if: "!cancelled()"
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          roots="$(scripts/pending-approval.sh "$GITHUB_REPOSITORY" main)"
+          echo "roots=$(tr '\n' ' ' <<<"$roots")" >>"$GITHUB_OUTPUT"
+          echo "Waiting for approval: ${roots:-none}."
       - name: Drift report
         if: "!cancelled()"
         env:
+          PENDING_ROOTS: ${{ steps.pending.outputs.roots }}
           IDENTITY: ${{ needs.plan-identity.result }}
           IDENTITY_CHANGES: ${{ needs.plan-identity.outputs.has-changes }}
           IDENTITY_HELD: ${{ needs.changes.outputs.identity-held }}
@@ -889,7 +903,8 @@ jobs:
           PREVIOUS_FAILED: ${{ steps.previous.outcome == 'failure' }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          scripts/drift-report.sh "$RUNNER_TEMP/previous/effective-rules.json" "$RUNNER_TEMP/effective-rules.json" \
+          DRIFT_JSON="$RUNNER_TEMP/drift-report.json" \
+            scripts/drift-report.sh "$RUNNER_TEMP/previous/effective-rules.json" "$RUNNER_TEMP/effective-rules.json" \
             >"$RUNNER_TEMP/drift-report.md"
           cat "$RUNNER_TEMP/drift-report.md" >>"$GITHUB_STEP_SUMMARY"
       - name: Upload effective branch rules
@@ -906,30 +921,43 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: drift-report
-          path: ${{ runner.temp }}/drift-report.md
+          path: |
+            ${{ runner.temp }}/drift-report.md
+            ${{ runner.temp }}/drift-report.json
           retention-days: 35
           if-no-files-found: error
           overwrite: true
 
-      # Repositories not archived with no push in STALE_REPOS_DAYS days (default 180), for the weekly stale-repositories issue
-      # (stale-repos.yml). It needs the organisation-wide read this job already holds. A failed read is a warning and leaves no
-      # report; it never fails the drift job.
-      - name: Stale repositories
+      # The live checks of the hygiene report (scripts/hygiene-live.py), with the read-only App, which reads every repository's
+      # grants and properties and the organisation's members; stale means no push in STALE_REPOS_DAYS days (default 180). A read
+      # GitHub refuses is "Not read" in its section. It reads for at most eight minutes (about three calls per repository on the
+      # App's rate limit): a rate limit or the end of that time leaves the sections still to read "Not read", inside the job's
+      # timeout. A run that cannot finish is a warning and leaves no report, which the daily check reports as a check that could
+      # not run; it never fails the drift job.
+      - name: Install conftest
         if: "!cancelled()"
+        env:
+          VERSION: ${{ env.CONFTEST_VERSION }}
+        run: .github/actions/conftest/install.sh
+      - name: Organisation hygiene
+        if: "!cancelled()"
+        timeout-minutes: 10
         env:
           STALE_DAYS: ${{ vars.STALE_REPOS_DAYS || '180' }}
         run: |
-          if report="$(scripts/stale-repos.sh "$TF_VAR_organization" "$STALE_DAYS")"; then
-            printf '%s\n' "$report" >"$RUNNER_TEMP/stale-repos.md"
+          mkdir -p "$RUNNER_TEMP/hygiene"
+          if live="$(scripts/hygiene-live.py --org "$TF_VAR_organization" --stale-days "$STALE_DAYS" --max-seconds 480)"; then
+            printf '%s\n' "$live" >"$RUNNER_TEMP/hygiene/hygiene.json"
+            scripts/hygiene-render.py "$RUNNER_TEMP/hygiene/hygiene.json" | tee "$RUNNER_TEMP/hygiene/hygiene.md" >>"$GITHUB_STEP_SUMMARY"
           else
-            echo "::warning::The stale-repositories report could not be read."
+            echo "::warning::The live checks of the hygiene report could not run; the daily check reports them as not run."
           fi
-      - name: Upload the stale-repositories report
+      - name: Upload the hygiene report
         if: "!cancelled()"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: stale-repos
-          path: ${{ runner.temp }}/stale-repos.md
+          name: hygiene
+          path: ${{ runner.temp }}/hygiene/
           retention-days: 35
           if-no-files-found: ignore
           overwrite: true

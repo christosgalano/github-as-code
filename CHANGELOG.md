@@ -7,10 +7,36 @@ that needs an adopter to edit their configuration is a major one.
 
 ## Unreleased
 
+### Upgrade
+
+- **With `TF_DRIFT_ENABLED=true`**, the weekly stale-repositories issue is gone: its list is a section of the `daily-check` issue.
+  Close any open issue labelled `stale-repositories`, and delete the label if nothing else uses it. The `daily-check` label stays,
+  so an open daily-check issue is updated in place.
+
 ### Added
 
 - A field report issue form, for organisations to say how the template ran. Enterprise Managed Users and SAML team sync are
   marked experimental until a live organisation reports on them.
+- Live checks in the nightly drift job, with the read-only App (`scripts/hygiene-live.py`, artifact `hygiene`): repositories with
+  no file or no `owner_team`, direct and outside collaborators and team grants the files do not hold, members in no team, Owners
+  against `policy/data/owners.yaml`, environments that allow self-review, and stale repositories
+  ([the hygiene report](docs/operations/daily-check.md#the-sections)). They read for at most eight minutes; a rate limit or the
+  end of that time leaves the rest "Not read".
+
+### Changed
+
+- The daily-check issue is the organisation's hygiene report: a verdict (**Failed**, **Needs a look**, **Passed**) and why, the
+  counts of what was checked, found and not read, then one section per check, ordered by severity. Drift on a root, or a check that
+  could not run (a missing drift report included), now fails the report and turns the run red; it used to be a warning. A changed
+  branch rule needs a look. A read GitHub refuses is "Not read", never "None". The titles are "Organisation hygiene: failed" and
+  "Organisation hygiene: needs a look".
+- The daily check runs when a nightly or manual `terraform` run on `main` completes, and daily at 06:17 UTC in any case (it ran at
+  05:17); it reads the reports of the last 26 hours (20 before), so a late drift run no longer fails it.
+- Stale repositories and environments that allow self-review off production are listed for information and never keep the
+  issue open; self-review on a production-looking environment is a finding.
+- In reviewed mode, changes whose apply waits for approval on `main` show as "changes pending approval" and need a look; they
+  no longer count as drift.
+- `stale-repos.yml` is removed; the drift job no longer keeps the `stale-repos` artifact.
 
 ### Fixed
 
@@ -18,6 +44,9 @@ that needs an adopter to edit their configuration is a major one.
   environments, so the nightly drift run reported a change where none was.
 - The secret scan warning fires only where the scan can run (a repository with `actions: true` that is not archived).
 - The daily-check test no longer writes its test report into the runner's job summary.
+- The daily check read a folder with one dated file (one member, one external) as having no dates.
+- The drift job and the daily check read an artifact only from a scheduled or manual run, never from a pull request's run on a
+  branch of the same name.
 
 ## 0.3.0 - 2026-12-08
 

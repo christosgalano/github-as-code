@@ -92,6 +92,11 @@ sed -i.bak 's/^| Repository permissions: \*\*Pages\*\* | Read-only |/| Repositor
 expect_failure "a read-only App without Pages" "plan-repos / .github/actions/terraform-plan / Plan -> terraform terraform/repos (data.github_repository, refresh): GET /repos/{owner}/{repo}/pages"
 
 copy
+sed -i.bak 's/^| Organization permissions: \*\*Members\*\* | Read-only |/| Organization permissions: **Members** | No access |/' "$dir/docs/operations/pipeline.md"
+expect_failure "a read-only App without Members: the live checks cannot list the outside collaborators" \
+  "drift / Organisation hygiene -> scripts/hygiene-live.py: GET /orgs/{org}/outside_collaborators needs {members:read}"
+
+copy
 sed -i.bak 's/^          organization-custom-roles: write$/          organization-custom-roles: admin/' "$dir/.github/workflows/terraform.yml"
 expect_failure "a token that asks for more than its App holds" "asks for organization_custom_roles: admin, but the elevated App holds write"
 

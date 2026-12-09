@@ -141,10 +141,14 @@ switch off the control plane unnoticed. An Owner's recovery route is in
 
 ## Hygiene
 
-A scheduled workflow, `daily-check.yml`, is read-only: it applies nothing, commits nothing, opens no pull request and reads no secret
-value. It runs the policy over all of `config/` and checks the dates ([dates](permissions-model/dates.md)), and one issue (label
-`daily-check`) is kept up to date with the latest status; a separate job with `issues: write` writes it, so the check never holds that
-permission ([the daily check](../operations/daily-check.md)).
+A workflow, `daily-check.yml`, that runs when the nightly drift run completes and daily in any case, is read-only: it applies nothing, commits nothing, opens no pull request and reads no secret
+value. It writes the organisation's hygiene report: the policy over all of `config/`, the dates ([dates](permissions-model/dates.md)),
+and, with live drift on, the night's drift and live checks. One issue (label `daily-check`) is kept up to date with it; a separate
+job with `issues: write` writes it, so the check never holds that permission. The report fails on what breaks the model (a failing
+policy, drift, a repository list the live checks cannot read, a check that could not run) and asks for a look at the rest; a
+read the token is refused is reported as not read, never as clean. What a person keeps on purpose (a quiet repository,
+self-review off production) is listed for information and never keeps the issue open
+([the hygiene report](../operations/daily-check.md)).
 
 Rulesets and organisation settings are not readable with the read-only App, so `org` drift appears only when `org` inputs change and
 `org-plan` runs.
@@ -152,12 +156,16 @@ Rulesets and organisation settings are not readable with the read-only App, so `
 ### Live drift
 
 A drift run takes unlocked, read-only plans of `identity` and `repos`; with `membership: identity-provider` or `team_sync: true` it does not plan
-`identity`, whose plan needs the elevated App, and its report says `identity` was not checked. It compares the active ruleset rules on the default branch
+`identity`, whose plan needs the elevated App, and its report says `identity` was not planned. A root whose apply waits for
+approval on `main` (reviewed mode) has changes that are that apply, not drift: the report says they are pending approval. It compares the active ruleset rules on the default branch
 of each visible, unarchived repository with the previous snapshot on that branch. The report is available in the run summary
 and as an artifact. Enable the night schedule with `TF_DRIFT_ENABLED=true` to include the report in the
 [daily check](../operations/daily-check.md#live-drift).
 
-The same job lists the repositories that are not archived and have had no push in `STALE_REPOS_DAYS` days (default 180), with
-their owner team and last committer (`scripts/stale-repos.sh`, artifact `stale-repos`; a failed read only warns). Every Monday
-`stale-repos.yml` puts that list in its own issue, labelled `stale-repositories`, with only the workflow's own token
-(`actions: read`, `issues: write`); it archives nothing ([stale repositories](../operations/stale-repositories.md)).
+The same job, with the same read-only App, runs the live checks of the hygiene report (`scripts/hygiene-live.py`, artifact
+`hygiene`): what GitHub has against the files, beside the plans and in a form a person acts on. Repositories with no file or no owner team,
+direct and outside collaborators and team grants the files do not hold, Owners against `policy/data/owners.yaml`, and the
+repositories with no push in `STALE_REPOS_DAYS` days (default 180; `scripts/stale-repos.sh`). Each check makes only calls the
+read-only App can make (`scripts/check-app-permissions.py` holds them to it), reads every page, and is reported as not read when
+GitHub refuses a call, rate limits the run or the run's time for them ends. A run that cannot finish only warns, and the daily check reports it as a check that could not run. Nothing
+is changed: the owner team archives a repository, a pull request records a grant.

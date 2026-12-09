@@ -109,8 +109,7 @@ it and fails on anything new, and those lists only shrink.
 | --- | --- | --- |
 | [`checks.yml`](.github/workflows/checks.yml) | Validates every pull request, including forks, and pushes to `main` | GitHub Actions |
 | [`terraform.yml`](.github/workflows/terraform.yml) | Previews affected roots and applies saved plans on `main` | [State, cloud identities and two GitHub Apps](docs/operations/pipeline.md) |
-| [`daily-check.yml`](.github/workflows/daily-check.yml) | Reports policy, review dates and optional [live drift](docs/operations/daily-check.md) | GitHub Actions |
-| [`stale-repos.yml`](.github/workflows/stale-repos.yml) | Weekly issue of [stale repositories](docs/operations/stale-repositories.md), from the nightly drift run's report | Live drift on |
+| [`daily-check.yml`](.github/workflows/daily-check.yml) | Keeps one issue with the [hygiene report](docs/operations/daily-check.md): policy, review dates and, with live drift on, drift, grants the files do not hold, Owners and stale repositories | GitHub Actions |
 
 The state lives in a store the organisation already has: an S3 bucket (AWS) or an Azure Storage blob container. Both are
 reached with GitHub's OIDC token, so no cloud secret is stored. Each root declares no backend in code: the workflow writes it

@@ -30,8 +30,7 @@ organisation is set up this way: [`../design/`](../design/README.md).
 | --- | --- |
 | [Review and approve a change](review-and-approve.md) | what to read in a plan, and the approvals after a merge |
 | [Checks and what to do when one fails](checks.md) | a policy rule, a change check or a plan gate refuses something |
-| [The daily check](daily-check.md) | triage the issue that lists failing policy, review dates and live drift |
-| [Stale repositories](stale-repositories.md) | triage the weekly issue of repositories with no recent push |
+| [The hygiene report](daily-check.md) | triage the daily issue: failing policy, review dates, drift, grants the files do not hold, stale repositories |
 | [Mirror the organisation into `config/`](sync-from-live.md) | write back what GitHub's pages changed |
 | [State and saved plans](state.md) | where they live, a stuck lock, a damaged state |
 | [Pipeline setup](pipeline.md) | set up once (state store, cloud sign-in, the two GitHub Apps, environments, variables), rotate, respond to a leaked key (an Owner and the platform team) |
@@ -79,9 +78,8 @@ The rules do not bend for urgency or seniority:
 
 - `.github/workflows/checks.yml` runs the static checks of every change; `.github/workflows/terraform.yml` plans and applies, as two
   GitHub Apps: one reads and plans, one applies after an approval ([pipeline](../design/pipeline.md), [pipeline setup](pipeline.md)).
-- `.github/workflows/daily-check.yml` runs every day and keeps one issue up to date: the policy and the dates ([the daily check](daily-check.md)).
-- `.github/workflows/stale-repos.yml` runs every Monday and keeps one issue of stale repositories up to date, from the report of the
-  nightly drift job ([stale repositories](stale-repositories.md)).
+- `.github/workflows/daily-check.yml` runs every day and keeps one issue up to date: the hygiene report, with the policy, the dates and,
+  with live drift on, the night's drift and live checks ([the hygiene report](daily-check.md)).
 - `.github/dependabot.yml` keeps the action and provider pins current ([Dependabot](dependabot.md)).
 
 What a failing check means and the fix: [checks](checks.md). Run the same checks locally with the

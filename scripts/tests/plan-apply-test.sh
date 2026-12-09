@@ -11,7 +11,8 @@
 #   - the repos apply token can set a property only the organisation may set; the org apply token can reopen a pull request
 #   - the identity and repos plans read with the provider's new client; the applies and the org plan keep the legacy one
 #   - every apply reads back its root last, after a successful apply, with the inputs its plan had
-#   - the drift job keeps the stale-repositories report and never fails on it
+#   - the drift job keeps the drift report with its sections (knowing which applies wait for approval), and runs the live checks
+#     of the hygiene report within a time budget, which only warn
 #   - the workflow is off until the backend and the organisation are set
 # Usage: scripts/tests/plan-apply-test.sh [workflow-file]   (default .github/workflows/terraform.yml)
 # Needs conftest (it reads the YAML, as scripts/check-change.py does) and jq.
@@ -198,13 +199,38 @@ check "the identity and repos plans read with the new client, on pull requests, 
 check "the applies and the org plan keep the legacy client" '
   [.jobs["apply-identity", "apply-repos", "plan-org", "apply-org"] | (.env // {}) | has("GITHUB_LEGACY_CLIENT")] | any | not'
 
-check "the drift job keeps the stale-repositories report, with a threshold from STALE_REPOS_DAYS, and never fails on it" '
-  .jobs.drift.steps | (map(.name == "Stale repositories") | index(true)) as $stale |
-    (map(.with.name == "stale-repos") | index(true)) as $upload |
-    $stale != null and $upload != null and $stale < $upload and
-    (.[$stale].run | test("scripts/stale-repos.sh") and test("::warning::")) and
-    (.[$stale].env.STALE_DAYS | contains("vars.STALE_REPOS_DAYS") and contains("180")) and
-    .[$upload].with["if-no-files-found"] == "ignore"'
+check "the drift job keeps the drift report with its sections for the hygiene report" '
+  .jobs.drift.steps | (map(.name == "Drift report") | index(true)) as $report |
+    (map(.with.name == "drift-report") | index(true)) as $upload |
+    $report != null and $upload != null and $report < $upload and
+    (.[$report].run | contains("DRIFT_JSON=\"$RUNNER_TEMP/drift-report.json\"")) and
+    (.[$upload].with.path | contains("drift-report.md") and contains("drift-report.json"))'
+check "the drift job runs the live checks after the drift report, with conftest, a threshold from STALE_REPOS_DAYS, and the artifact uploaded" '
+  .jobs.drift.steps | (map(.name == "Drift report") | index(true)) as $report |
+    (map(.run // "" | test("conftest/install[.]sh")) | index(true)) as $install |
+    (map(.name == "Organisation hygiene") | index(true)) as $live |
+    (map(.with.name == "hygiene") | index(true)) as $upload |
+    $report != null and $install != null and $live != null and $upload != null and $report < $install and $install < $live and
+    $live < $upload and
+    (.[$live].run | test("scripts/hygiene-live[.]py --org") and test("scripts/hygiene-render[.]py")) and
+    (.[$live].env.STALE_DAYS | contains("vars.STALE_REPOS_DAYS") and contains("180")) and
+    ([.[$install, $live, $upload].if] | all(. == "!cancelled()")) and
+    (.[$upload].with.path | contains("runner.temp") and contains("/hygiene/")) and .[$upload].with["if-no-files-found"] == "ignore"'
+# A failed live check only warns: the script runs inside `if`, so its failure neither fails the step nor leaves a short report.
+check "a live check that cannot run only warns, and leaves no report behind" '
+  .jobs.drift.steps[] | select(.name == "Organisation hygiene") |
+    (.run | test("if live=\"[$][(]scripts/hygiene-live[.]py ") and test("::warning::") and (test("exit 1") | not)) and
+    (has("continue-on-error") | not)'
+check "the live checks have a time budget inside the step's timeout" '
+  .jobs.drift.steps[] | select(.name == "Organisation hygiene") |
+    (.run | test("--max-seconds [0-9]+")) and
+    ((.run | capture("--max-seconds (?<s>[0-9]+)").s | tonumber) < (.["timeout-minutes"] * 60))'
+check "the drift report knows which applies wait for approval, read with the workflow token, and never fails on it" '
+  .jobs.drift.steps | (map(.id == "pending") | index(true)) as $pending | (map(.name == "Drift report") | index(true)) as $report |
+    $pending != null and $pending < $report and .[$pending]["continue-on-error"] == true and
+    (.[$pending].run | test("scripts/pending-approval[.]sh")) and .[$pending].env.GH_TOKEN == "${{ github.token }}" and
+    (.[$report].env.PENDING_ROOTS | contains("steps.pending.outputs.roots"))'
+check "the stale list is no artifact of its own" '[.jobs.drift.steps[] | .with.name // "" | select(. == "stale-repos")] | length == 0'
 
 # A script that reads GitHub fails its step: its output goes through an assignment, never straight into echo "$(...)", whose
 # status is echo's.

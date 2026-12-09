@@ -98,6 +98,20 @@ check "a member list that cannot be read fails closed" 2 "$code"
 run none-org
 check "an empty repository list fails closed" 2 "$code"
 
+# --json, for the hygiene report: the same list, oldest first, with no member or commit read.
+: >"$tmp/calls"
+code=0
+out="$(CALLS="$tmp/calls" PATH="$tmp/bin:$PATH" NOW=1796601600 "$root/scripts/stale-repos.sh" --json ok-org 180 "$tmp/repos")" || code=$?
+check "--json: exit 0" 0 "$code"
+check "--json: the stale ones, oldest first, with their owner team" \
+  '{"days":180,"total":5,"stale":[{"name":"no-file","pushed_at":"2023-01-01T00:00:00Z","team":null},{"name":"old-tool","pushed_at":"2024-05-01T00:00:00Z","team":"example-leads"},{"name":"empty-one","pushed_at":"2025-01-01T00:00:00Z","team":"example-developers"},{"name":"kept-busy","pushed_at":"2026-01-01T00:00:00Z","team":null}]}' \
+  "$(jq -c . <<<"$out")"
+check "--json: no commit is read" 0 "$(grep -c . "$tmp/calls" || true)"
+code=0
+out="$(PATH="$tmp/bin:$PATH" "$root/scripts/stale-repos.sh" --json deny-org 180 "$tmp/repos" 2>/dev/null)" || code=$?
+check "--json: a repository list that cannot be read fails closed" 2 "$code"
+check "--json: with nothing on stdout" "" "$out"
+
 code=0
 PATH="$tmp/bin:$PATH" "$root/scripts/stale-repos.sh" ok-org soon "$tmp/repos" >/dev/null 2>&1 || code=$?
 check "a threshold that is not a whole number of days is refused" 2 "$code"

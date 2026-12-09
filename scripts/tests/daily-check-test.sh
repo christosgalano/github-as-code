@@ -116,6 +116,11 @@ printf 'slug: later-app\nexception: x\nexception_ends: 2027-05-27\n' >"$tmp/apps
 check "an App exception that ends soon makes a warning" "warn" "$(run_check "$tmp/pass-policy" "$tmp/none" "$tmp/none" "$tmp/none" "$tmp/apps")"
 has "it is listed" "$report" "| App | \`personal-app\` | App exception ends | 2026-11-20 | 3 |"
 hasnt "a far App date is not listed" "$report" "later-app"
+# A directory with one file: conftest parses a lone file differently, and it must still be read.
+mkdir -p "$tmp/one-member"
+printf 'login: alone\ntype: contractor\nends: 2026-11-20\n' >"$tmp/one-member/alone.yaml"
+check "a single dated file is read" "warn" "$(run_check "$tmp/pass-policy" "$tmp/none" "$tmp/one-member")"
+has "and listed" "$report" "| Member | \`alone\` | ends | 2026-11-20 | 3 |"
 check "an ended member makes the run a warning, not a failure" "warn" "$(run_check "$tmp/pass-policy" "$tmp/none" "$tmp/members")"
 check "an end that is far away is a pass" "pass" "$(run_check "$tmp/pass-policy" "$tmp/none" "$tmp/members-none")"
 printf 'login: [unterminated\n' >"$tmp/members/broken.yaml"
@@ -135,29 +140,107 @@ EXPIRY_WARN_DAYS=soon "$root/scripts/daily-check.sh" "$report" >/dev/null 2>&1 |
 check "a window that is not a number is refused" "2" "$code"
 
 
-# The nightly drift report, when the caller passes one (DRIFT_REPORT); without the variable there is no drift section at all.
-drift_check() { # drift report file (may be missing)
-  DRIFT_REPORT="$1" CHECK_CONFIG="$tmp/pass-policy" EXTERNALS_DIR="$tmp/none" MEMBERS_DIR="$tmp/none" REPOS_DIR="$tmp/none" APPS_DIR="$tmp/none" TODAY=2026-11-17 \
-    EXPIRY_WARN_DAYS=14 "$root/scripts/daily-check.sh" "$report"
+# The headline: the verdict, the counts, the read-only note with the run, and the link to what to do.
+GITHUB_REPOSITORY=example-org/example-repo GITHUB_RUN_ID=42 ORGANIZATION=example-org run_check "$tmp/pass-policy" "$tmp/none" >/dev/null
+check "the marker, then the verdict" "<!-- daily-check -->|**Passed**: every check ran and found nothing to act on." \
+  "$(head -n 2 "$report" | tr '\n' '|' | sed 's/|$//')"
+check "the counts: the policy's tests, nothing found, nothing unread" "12 checked, 0 findings, 0 unreadable" "$(sed -n 3p "$report")"
+has "the note says it is read-only, names the organisation and links the run" "$report" \
+  "> Read-only report of \`example-org\`. It never changes the organisation. [The run](https://github.com/example-org/example-repo/actions/runs/42)."
+has "the callout is a note" "$report" "> [!NOTE]"
+has "what to do links the page" "$report" "[the hygiene report](https://github.com/example-org/example-repo/blob/main/docs/operations/daily-check.md)"
+has "each section starts with what it compares" "$report" "The policy (\`scripts/check-config.sh\`) over every file in \`config/\`."
+
+# The nightly drift report (DRIFT_REPORT, with its sections in the .json next to it, as scripts/drift-report.sh writes them) and the
+# live checks (HYGIENE_REPORT); without the variables there are no such sections at all.
+drift_check() { # drift report file (may be missing), live checks file (optional)
+  env DRIFT_REPORT="$1" ${2:+"HYGIENE_REPORT=$2"} CHECK_CONFIG="$tmp/pass-policy" EXTERNALS_DIR="$tmp/none" MEMBERS_DIR="$tmp/none" \
+    REPOS_DIR="$tmp/none" APPS_DIR="$tmp/none" TODAY=2026-11-17 EXPIRY_WARN_DAYS=14 "$root/scripts/daily-check.sh" "$report"
 }
+drift_report() { # name, identity result, identity changes, repos result, repos changes, today's rules
+  IDENTITY="$2" IDENTITY_CHANGES="$3" REPOS="$4" REPOS_CHANGES="$5" DRIFT_JSON="$tmp/$1.json" \
+    "$root/scripts/drift-report.sh" "$tmp/rules-before.json" "$6" >"$tmp/$1.md"
+}
+echo '[{"repo": "a", "branch": "main", "rules": [{"type": "deletion", "parameters": {}}]}]' >"$tmp/rules-before.json"
+echo '[{"repo": "a", "branch": "main", "rules": []}]' >"$tmp/rules-changed.json"
 check "without DRIFT_REPORT, no drift section" "pass" "$(run_check "$tmp/pass-policy" "$tmp/none")"
-hasnt "and no drift heading" "$report" "### Drift"
-# shellcheck disable=SC2016 # Markdown backticks, not commands
-printf '<!-- drift: none -->\n### Drift\n\n#### Plans (read-only)\n\n- `identity`: no change.\n' >"$tmp/drift-none.md"
+hasnt "and no drift heading" "$report" "### Terraform drift"
+drift_report drift-none success false success false "$tmp/rules-before.json"
 check "no drift passes" "pass" "$(drift_check "$tmp/drift-none.md")"
-has "and the drift section is in the report" "$report" "- \`identity\`: no change."
-hasnt "without its marker" "$report" "<!-- drift: none -->"
-# shellcheck disable=SC2016 # Markdown backticks, not commands
-printf '<!-- drift: found -->\n### Drift\n\n- `repos`: **the plan has changes**\n' >"$tmp/drift-found.md"
-check "drift found is a warning" "warn" "$(drift_check "$tmp/drift-found.md")"
-has "with the finding" "$report" "the plan has changes"
-printf '<!-- drift: incomplete -->\n### Drift\n' >"$tmp/drift-incomplete.md"
-check "a drift check that could not tell is a warning" "warn" "$(drift_check "$tmp/drift-incomplete.md")"
-check "no report from the drift check is a warning" "warn" "$(drift_check "$tmp/no-such-report.md")"
-has "saying it did not report" "$report" "The nightly drift check did not report in the last 20 hours."
-printf 'no marker\n' >"$tmp/drift-odd.md"
-check "a report without its marker is a warning" "warn" "$(drift_check "$tmp/drift-odd.md")"
+has "each root has its line" "$report" "- \`identity\`: no drift."
+has "org is said not to be planned at night" "$report" "- \`org\`: not planned at night"
+has "the branch rules are compared" "$report" "No change on any default branch."
+check "the plans and the rules are counted" "15 checked, 0 findings, 0 unreadable" "$(sed -n 3p "$report")"
+drift_report drift-found success false success true "$tmp/rules-before.json"
+check "drift on a root fails" "fail" "$(drift_check "$tmp/drift-found.md")"
+check "and says where" "**Failed**: drift in \`repos\`. This needs action." "$(sed -n 2p "$report")"
+has "with the finding" "$report" "- \`repos\`: **changes pending**"
+drift_report drift-rules success false success false "$tmp/rules-changed.json"
+check "a branch rule that changed is a finding to look at" "warn" "$(drift_check "$tmp/drift-rules.md")"
+check "named in the verdict" "**Needs a look**: findings in Branch rules." "$(sed -n 2p "$report")"
+has "with the rules table" "$report" "| \`a\` | deletion | - |"
+drift_report drift-incomplete failure "" success false "$tmp/rules-before.json"
+check "a plan that did not finish means the check could not run: fail" "fail" "$(drift_check "$tmp/drift-incomplete.md")"
+has "saying so" "$report" "Could not run: a plan did not finish"
+check "no report from the drift check fails" "fail" "$(drift_check "$tmp/no-such-report.md")"
+has "saying it did not report" "$report" "the nightly drift check did not report in the last 26 hours"
+check "and counts it as unreadable" "12 checked, 0 findings, 1 unreadable" "$(sed -n 3p "$report")"
+printf '<!-- drift: none -->\n' >"$tmp/drift-old.md"
+check "a report without its sections did not report" "fail" "$(drift_check "$tmp/drift-old.md")"
 check "a failing policy still fails, whatever the drift" "fail" "$(DRIFT_REPORT="$tmp/drift-none.md" run_check "$tmp/fail-policy" "$tmp/none")"
+
+# The live checks: findings and a section that could not be read need a look; a missing report could not run.
+cat >"$tmp/live.json" <<'JSON'
+{"org": "example-org", "sections": [
+ {"id": "unmanaged", "title": "Repositories with no file", "about": "Repositories against files.", "state": "findings", "checked": 3,
+  "findings": [{"name": "no-file", "note": "no file in {0}", "args": ["config/repos/"]}]},
+ {"id": "team_grants", "title": "Team grants that differ from the files", "about": "Teams against access.", "state": "unreadable",
+  "checked": 0, "reason": {"text": "GitHub answered {1} to {0}", "args": ["GET /repos/{owner}/{repo}/teams", "HTTP 403"]}},
+ {"id": "owners", "title": "Owners", "about": "Owners against owners.yaml.", "state": "clean", "checked": 2, "clean": "All match."}
+]}
+JSON
+check "live findings and an unread section need a look" "warn" "$(drift_check "$tmp/drift-none.md" "$tmp/live.json")"
+check "the verdict names both" "**Needs a look**: findings in Repositories with no file; Team grants that differ from the files could not be read." \
+  "$(sed -n 2p "$report")"
+check "the counts add every section" "20 checked, 1 findings, 1 unreadable" "$(sed -n 3p "$report")"
+# Golden: the order is failing, then to look at, then clean; each section is its sentence and then its result.
+sed -n '/^### Repositories with no file$/,/^### Policy$/p' "$report" >"$tmp/got.md"
+cat >"$tmp/want.md" <<'MD'
+### Repositories with no file
+
+Repositories against files.
+
+- `no-file`: no file in `config/repos/`
+
+### Team grants that differ from the files
+
+Teams against access.
+
+Not read: GitHub answered `HTTP 403` to `GET /repos/{owner}/{repo}/teams`
+
+### Policy
+MD
+if ! diff -u "$tmp/want.md" "$tmp/got.md"; then echo "daily-check test failed: the rendering of the live sections"; status=1; fi
+check "the clean sections come last, Owners after the policy and the plans" "Policy|Access reviews and end dates|Terraform drift|Branch rules|Owners" \
+  "$(sed -n '/^### Policy$/,$p' "$report" | sed -n 's/^### //p' | tr '\n' '|' | sed 's/|$//')"
+check "no live report fails" "fail" "$(drift_check "$tmp/drift-none.md" "$tmp/no-such-live.json")"
+check "saying the live checks could not run" "**Failed**: Live checks could not run. This needs action." "$(sed -n 2p "$report")"
+
+# A long list folds after ten, a very long one is cut with a count, and the body stays under GitHub's limit for an issue.
+python3 - "$tmp/long.json" <<'PY'
+import json, sys
+many = lambda n, w: [{"name": f"repo-{i:05d}-" + "x" * w, "note": "no file in {0}", "args": ["config/repos/"]} for i in range(n)]
+sections = [{"id": f"s{k}", "title": f"Section {k}", "about": "Long.", "state": "findings", "checked": 3000, "findings": many(3000, 80)}
+            for k in range(12)]
+json.dump({"sections": [{"id": "short", "title": "Short", "about": "Short.", "state": "findings", "checked": 12,
+                         "findings": many(12, 1)}] + sections}, open(sys.argv[1], "w"))
+PY
+check "a long report still needs a look" "warn" "$(drift_check "$tmp/drift-none.md" "$tmp/long.json")"
+check "it stays under 65536 characters" "yes" "$(python3 -c 'import sys; print("yes" if len(open(sys.argv[1], encoding="utf-8").read()) < 65536 else "no")' "$report")"
+has "twelve items fold the last two" "$report" "<details><summary>2 more</summary>"
+has "a list of thousands is cut with a count" "$report" "And 2900 more, not listed here"
+has "sections that do not fit keep their heading and a note" "$report" "Not shown: the report is at GitHub's size limit for an issue (3000 findings)."
+check "every finding is counted, shown or not" "36012 findings" "$(sed -n 3p "$report" | grep -oE '[0-9]+ findings')"
 
 # --- daily-issue.sh ---------------------------------------------------------------------------------------------------------
 
@@ -181,16 +264,16 @@ issue() { # status, issues enabled, open issue number (empty for none)
 }
 
 issue fail true ""
-has "a failure with no issue opens one" "$tmp/log" "issue create --repo example-org/example-repo --label daily-check --title Daily check: the policy fails --body the report"
+has "a failure with no issue opens one" "$tmp/log" "issue create --repo example-org/example-repo --label daily-check --title Organisation hygiene: failed --body the report"
 has "the label is made first" "$tmp/log" "label create daily-check"
 has "the report is the job summary" "$tmp/summary" "the report"
 
 issue warn true 7
-has "an open issue is updated, with the title for the state" "$tmp/log" "issue edit 7 --repo example-org/example-repo --title Daily check: review dates, end dates or drift need a look --body the report"
+has "an open issue is updated, with the title for the state" "$tmp/log" "issue edit 7 --repo example-org/example-repo --title Organisation hygiene: needs a look --body the report"
 hasnt "and no second one is opened" "$tmp/log" "issue create"
 
 issue pass true 7
-has "a pass comments on the open issue" "$tmp/log" "issue comment 7 --repo example-org/example-repo --body The daily check passes again (https://github.com/example-org/example-repo/actions/runs/42)."
+has "a pass comments on the open issue" "$tmp/log" "issue comment 7 --repo example-org/example-repo --body The hygiene report passes again (https://github.com/example-org/example-repo/actions/runs/42)."
 has "and closes it" "$tmp/log" "issue close 7"
 
 issue pass true ""
@@ -201,23 +284,7 @@ check "with issues off nothing is written but the summary" "" "$(cat "$tmp/log")
 has "the summary still holds the report" "$tmp/summary" "the report"
 
 issue fail true ""
-has "the daily check's label keeps its description" "$tmp/log" "label create daily-check --repo example-org/example-repo --color d93f0b --description The daily check of config/"
+has "the label says what it is for" "$tmp/log" "label create daily-check --repo example-org/example-repo --color d93f0b --description The organisation's daily hygiene report"
 
-# The weekly stale-repositories check: its own label, name and title, and the same one-issue behaviour.
-stale_issue() { # status, open issue number (empty for none)
-  : >"$tmp/log"
-  PATH="$tmp/bin:$PATH" LOG="$tmp/log" HAS_ISSUES=true OPEN="$2" STATUS="$1" REPORT="the stale report" \
-    ISSUE_LABEL=stale-repositories ISSUE_NAME="stale repositories check" ISSUE_TITLE="Stale repositories: archive or explain" \
-    ISSUE_DESCRIPTION="The weekly stale repositories check" \
-    GITHUB_REPOSITORY=example-org/example-repo GITHUB_STEP_SUMMARY="$tmp/summary" GITHUB_RUN_ID=43 "$root/scripts/daily-issue.sh" >/dev/null
-}
-stale_issue warn ""
-has "the stale check opens its own issue" "$tmp/log" "issue create --repo example-org/example-repo --label stale-repositories --title Stale repositories: archive or explain --body the stale report"
-has "with its own label and description" "$tmp/log" "label create stale-repositories --repo example-org/example-repo --color d93f0b --description The weekly stale repositories check"
-stale_issue warn 9
-has "an open stale issue is updated, with its own title" "$tmp/log" "issue edit 9 --repo example-org/example-repo --title Stale repositories: archive or explain --body the stale report"
-stale_issue pass 9
-has "and closed in its own words" "$tmp/log" "issue comment 9 --repo example-org/example-repo --body The stale repositories check passes again (https://github.com/example-org/example-repo/actions/runs/43)."
-
-[ "$status" -eq 0 ] && echo "daily-check: the report lists failures and the dates that are due or have ended, and the one labelled issue is opened, updated and closed as the result changes"
+[ "$status" -eq 0 ] && echo "daily-check: the hygiene report has its verdict, counts and sections in order, with failures, dates, drift and live findings, and the one labelled issue is opened, updated and closed as the result changes"
 exit "$status"

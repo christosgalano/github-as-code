@@ -244,9 +244,9 @@ Then the repository variables, shared by every job, in **Settings**, **Secrets a
 | `TF_STATE_BUCKET`, `TF_STATE_REGION` | (S3) the bucket and its region |
 | `TF_STATE_STORAGE_ACCOUNT`, `TF_STATE_CONTAINER` | (Azure) the storage account and container |
 | `TF_STATE_RESOURCE_GROUP` | (Azure, optional) the storage account's resource group |
-| `TF_DRIFT_ENABLED` | (optional) `true` runs the nightly drift check ([live drift](daily-check.md#live-drift)) and the weekly [stale-repositories issue](stale-repositories.md) |
+| `TF_DRIFT_ENABLED` | (optional) `true` runs the nightly drift check and the live checks of the hygiene report ([live drift](daily-check.md#live-drift)) |
 | `TF_READBACK` | (optional) `false` turns off the read-back after each apply ([read back](../design/pipeline.md#the-saved-plan)); on by default |
-| `STALE_REPOS_DAYS` | (optional) the days without a push after which a repository counts as stale; default `180` |
+| `STALE_REPOS_DAYS` | (optional) the days without a push after which a repository counts as stale in the hygiene report; default `180` |
 | `RUNNER` | (optional) the runner label, for example one with a fixed egress IP the organisation's IP allow list admits; default `ubuntu-latest` |
 
 #### Deployment modes
@@ -269,8 +269,7 @@ Pull request previews and drift runs use the read-only App in either mode.
 - Settings, Actions: "Allow GitHub Actions to create and approve pull requests" off.
 - Replace `@acme/platform-admins` in `.github/CODEOWNERS` with the platform team.
 - The daily check opens an issue labelled `daily-check` (it creates the label itself); watch or subscribe to that label
-  ([daily check](daily-check.md)). With drift on, the weekly check of stale repositories does the same with the label
-  `stale-repositories` ([stale repositories](stale-repositories.md)).
+  ([the hygiene report](daily-check.md)).
 
 ### 6. Prove it
 
@@ -298,9 +297,10 @@ with the reason; start a new run. Nothing else lives under `plans/`, so the rule
 
 ### The daily check
 
-[`daily-check.yml`](../../.github/workflows/daily-check.yml) runs on a schedule, needs no secret and no environment, and keeps
-one issue labelled `daily-check` open while the policy reports a failure or a date is near, closing it when clear
-([daily check](daily-check.md)).
+[`daily-check.yml`](../../.github/workflows/daily-check.yml) runs when a nightly or manual `terraform` run on `main` completes and
+on a schedule, needs no secret and no environment, and keeps
+one issue labelled `daily-check` open while the hygiene report fails or needs a look, closing it when it passes
+([the hygiene report](daily-check.md)).
 
 ### Adding a permission
 
