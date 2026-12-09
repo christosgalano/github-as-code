@@ -209,7 +209,7 @@ stale_issue() { # status, open issue number (empty for none)
   PATH="$tmp/bin:$PATH" LOG="$tmp/log" HAS_ISSUES=true OPEN="$2" STATUS="$1" REPORT="the stale report" \
     ISSUE_LABEL=stale-repositories ISSUE_NAME="stale repositories check" ISSUE_TITLE="Stale repositories: archive or explain" \
     ISSUE_DESCRIPTION="The weekly stale repositories check" \
-    GITHUB_REPOSITORY=example-org/example-repo GITHUB_RUN_ID=43 "$root/scripts/daily-issue.sh" >/dev/null
+    GITHUB_REPOSITORY=example-org/example-repo GITHUB_STEP_SUMMARY="$tmp/summary" GITHUB_RUN_ID=43 "$root/scripts/daily-issue.sh" >/dev/null
 }
 stale_issue warn ""
 has "the stale check opens its own issue" "$tmp/log" "issue create --repo example-org/example-repo --label stale-repositories --title Stale repositories: archive or explain --body the stale report"

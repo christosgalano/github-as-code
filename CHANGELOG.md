@@ -12,6 +12,13 @@ that needs an adopter to edit their configuration is a major one.
 - A field report issue form, for organisations to say how the template ran. Enterprise Managed Users and SAML team sync are
   marked experimental until a live organisation reports on them.
 
+### Fixed
+
+- A plan that changes only outputs is no change: nothing to approve or apply, and no drift. The repos outputs follow the live
+  environments, so the nightly drift run reported a change where none was.
+- The secret scan warning fires only where the scan can run (a repository with `actions: true` that is not archived).
+- The daily-check test no longer writes its test report into the runner's job summary.
+
 ## 0.3.0 - 2026-12-08
 
 ### Upgrade
