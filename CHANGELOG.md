@@ -7,6 +7,8 @@ that needs an adopter to edit their configuration is a major one.
 
 ## Unreleased
 
+## 0.4.0 - 2026-12-09
+
 ### Upgrade
 
 - **With `TF_DRIFT_ENABLED=true`**, the weekly stale-repositories issue is gone: its list is a section of the `daily-check` issue.
