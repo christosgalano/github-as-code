@@ -275,8 +275,13 @@ warn contains msg if {
 
 # METADATA
 # title: The secret scan is on.
-# description: Advisory. The secret scan runs where secret_scanning is true. terraform/repos requires it on a new repository that runs Actions; existing ones are onboarded one by one.
+# description: |
+#  Advisory. The secret scan runs where secret_scanning is true, as a required workflow, so only on a repository that runs Actions
+#  and is not archived: elsewhere it could not run, and a warning there would bury the ones that matter. terraform/repos requires
+#  it on a new repository that runs Actions; existing ones are onboarded one by one.
 warn contains msg if {
+	object.get(input, "archived", false) != true
+	input.actions == true
 	sprintf("%v", [object.get(object.get(input, "properties", {}), "secret_scanning", false)]) != "true"
 	msg := sprintf("repository %q: secret_scanning is not true, so the organisation's secret scan does not run on it", [input.name])
 }

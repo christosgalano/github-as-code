@@ -140,18 +140,27 @@ test_no_settings_is_no_override if {
 	count(repository.deny) == 0 with input as valid
 }
 
+no_scan_warning := "repository \"shop-frontend\": secret_scanning is not true, so the organisation's secret scan does not run on it"
+
 test_a_repository_without_the_secret_scan_warns if {
-	warnings := repository.warn with input as valid
-	"repository \"shop-frontend\": secret_scanning is not true, so the organisation's secret scan does not run on it" in warnings
+	warnings := repository.warn with input as object.union(valid, {"actions": true})
+	no_scan_warning in warnings
+}
+
+# The scan is a required workflow: it cannot run where Actions do not, or on an archived repository, so neither warns.
+test_a_repository_where_the_scan_cannot_run_does_not_warn if {
+	every extra in [{}, {"actions": false}, {"actions": true, "archived": true}] {
+		not no_scan_warning in repository.warn with input as object.union(valid, extra)
+	}
 }
 
 test_a_repository_with_the_secret_scan_does_not_warn_about_it if {
-	warnings := repository.warn with input as object.union(valid, {"properties": {"secret_scanning": true}})
+	warnings := repository.warn with input as object.union(valid, {"actions": true, "properties": {"secret_scanning": true}})
 	not "repository \"shop-frontend\": secret_scanning is not true, so the organisation's secret scan does not run on it" in warnings
 }
 
 test_secret_scanning_as_the_string_true_is_on if {
-	warnings := repository.warn with input as object.union(valid, {"properties": {"secret_scanning": "true"}})
+	warnings := repository.warn with input as object.union(valid, {"actions": true, "properties": {"secret_scanning": "true"}})
 	not "repository \"shop-frontend\": secret_scanning is not true, so the organisation's secret scan does not run on it" in warnings
 }
 
