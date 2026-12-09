@@ -7,7 +7,8 @@ script is linked where there is one.
 | --- | --- |
 | `existing-envs.sh` | Read-only; needs `conftest`, which decodes the repository files. Prints, as a JSON list, the environments the repository files declare that already exist on GitHub (`"<repo>/<env>"`), for the repos plan's `live_environments`; with `--policies`, a JSON object from `"<repo>/<env>/<pattern>"` to the provider's import id `<repo>:<env>:<policy id>` for the declared branch policies that exist live, for `live_deployment_policies`; any read error exits 2 and prints nothing |
 | `active-members.sh` | Read-only. Prints, as a JSON list on one line, the logins of the organisation's active members, lowercased and sorted (`GET orgs/<org>/members`; a pending invitee is not in it), for the identity plan's `active_members`; any read error, or an empty list, exits 2 and prints nothing |
-| `changed-roots.sh` | Selects roots against the pull request base or each root's last successful main commit |
+| `changed-roots.sh` | Selects roots against the pull request base or each root's last successful main commit, and the App `identity` plans with (elevated with `membership: identity-provider` or `team_sync: true` at the head, the pull request base or `identity`'s last applied commit, which holds `identity` back where that App is not reached) |
+| `org-mode.sh` | No network. Prints `membership=` and `team_sync=` from `config/org/organization.yaml`, read one way for `changed-roots.sh`, `gen-imports.sh` and `check-app-permissions.py`: block style only; any other form exits 2 rather than read as the default |
 | `check-apply-mode.sh` | Reads required reviewer settings before a deployment and before each privileged job signs in |
 | `synced-commit.sh` | Finds the latest main deployment that successfully planned or applied a root |
 | `effective-rules.sh` and `rules-diff.py` | Snapshot active ruleset rules on default branches and compare snapshots |
@@ -25,6 +26,7 @@ script is linked where there is one.
 | `daily-check.sh` | Read-only. The daily check: the policy, the dates ([dates](../docs/design/permissions-model/dates.md)), and a Markdown report |
 | `daily-issue.sh` | Keeps the one issue labelled `daily-check` in step with that report ([daily check](../docs/operations/daily-check.md)); the weekly stale-repositories check uses it with its own label |
 | `stale-repos.sh` | Read-only. Repositories not archived with no push in a number of days: owner team, and, with a token that reads contents, last committer and whether still a member; a repository or member list it cannot read exits 2 and prints nothing ([stale repositories](../docs/operations/stale-repositories.md)) |
+| `check-app-permissions.py` (with `app-permissions.json`) | No network. For each job of the workflows, compares the permissions its tokens hold (the job's `permissions:`, the App token's inputs, the Apps in `docs/operations/pipeline.md`) with what each GitHub call it makes needs, Terraform's included, for the jobs and steps that run with this repository's files (the membership mode decides which App `identity` plans with); exit 1 on a missing permission or a call the data does not know, a warning for a permission no call needs. The data says where each permission comes from |
 | `owner-read.sh` | Read-only, for an Owner, not a pipeline. Collects what a member's token cannot see (privileges, 2FA, roles, rulesets, Apps) into one archive to keep out of git |
 
 `tests/` tests the scripts against a stub `gh` or made-up roots and files (`daily-issue.sh` inside `daily-check-test.sh`; `check-config.sh`,

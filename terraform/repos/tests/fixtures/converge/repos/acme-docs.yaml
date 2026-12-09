@@ -1,0 +1,9 @@
+name: acme-docs
+team: acme-web-developers
+visibility: public
+exception: public documentation
+access:
+  platform-admins: admin
+  acme-web-developers: maintain-deployments
+settings:
+  topics: [docs, example]

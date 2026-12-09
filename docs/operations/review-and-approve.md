@@ -27,7 +27,8 @@ after the merge. Team member, collaborator and environment lists are authoritati
    | `must be replaced`, `forces replacement` | deleted and created again; check what is lost meanwhile. The repos plan gate refuses this for environments, collaborators, property values and deployment policies ([checks](checks.md#repos)) |
    | A line no file explains | the organisation changed in GitHub's pages: [write it back](sync-from-live.md), or let the apply undo it |
 
-   `org` is not planned on a pull request. For a change to `config/org/` read the files: a ruleset's `enforcement`, `bypass` and
+   `org` is not planned on a pull request, nor is `identity` with `membership: identity-provider` or `team_sync: true` (the overview says so); read
+   the team files then. For a change to `config/org/` read the files: a ruleset's `enforcement`, `bypass` and
    conditions, the organisation settings, and `patterns_allowed` (each pattern is code the organisation's workflows may then
    run: [Actions](actions.md)).
 4. **Approve the pull request** only when the record, the files and the plan agree.
@@ -41,7 +42,8 @@ Each root with something to do waits in its environment, in the order `identity`
 choose **Review deployments**. The plan you approve is the saved plan of that commit, and the apply consumes exactly it, so read it
 there: the summary shows how far `main` is ahead, and an older approved run can still apply while a newer one waits
 ([pipeline](../design/pipeline.md#the-saved-plan)). A plan with no changes asks for nothing. `org-plan` waits before it plans, so read its
-plan once it has run, then approve `org-apply`. The approver is someone other than the author, and an administrator cannot bypass it.
+plan once it has run, then approve `org-apply`. With `membership: identity-provider` or `team_sync: true`, `identity-apply` does the same for `identity`:
+it waits before the plan, then again before the apply. The approver is someone other than the author, and an administrator cannot bypass it.
 
 | The change | Approvals |
 | --- | --- |

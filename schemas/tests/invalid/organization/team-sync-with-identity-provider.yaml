@@ -1,0 +1,4 @@
+# expect: False was expected
+organization:
+  membership: identity-provider
+  team_sync: true

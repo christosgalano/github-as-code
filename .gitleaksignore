@@ -1,0 +1,7 @@
+# Made-up values in the action tests, not secrets: a fake token and key the report must redact (test_report.sh), and a fake
+# password in a Terraform file that must fail to parse (test_terraform_trivy.sh). One line per finding: the history scan
+# (gitleaks git) names the commit, the working-tree scan (gitleaks dir) does not.
+5cbeace8cbebda6ae21173f784c742a916b362f0:tests/actions/test_report.sh:generic-api-key:123
+5cbeace8cbebda6ae21173f784c742a916b362f0:tests/actions/test_terraform_trivy.sh:generic-api-key:285
+tests/actions/test_report.sh:generic-api-key:123
+tests/actions/test_terraform_trivy.sh:generic-api-key:285

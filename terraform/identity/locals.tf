@@ -5,10 +5,14 @@
 #
 # How people join comes from org/organization.yaml: files (the member files are applied) or identity-provider (Enterprise Managed
 # Users: the identity provider owns accounts and membership, so member files are records only and a team takes its members from
-# an identity provider group, idp_group in its file).
+# an identity provider group, idp_group in its file). With files, team_sync: true lets a team take its members from identity
+# provider groups instead (team synchronization, team_sync_groups in its file); the member files still make the organisation's
+# members.
 locals {
-  membership            = try(yamldecode(file("${path.module}/${var.data_dir}/org/organization.yaml")).organization.membership, "files")
+  organization          = try(yamldecode(file("${path.module}/${var.data_dir}/org/organization.yaml")).organization, {})
+  membership            = try(local.organization.membership, "files")
   membership_from_files = local.membership != "identity-provider"
+  team_sync             = local.membership_from_files && try(local.organization.team_sync, false) == true
 
   members    = module.config.members
   externals  = module.config.externals
@@ -17,6 +21,10 @@ locals {
 
   # Teams linked to an identity provider group, by group name.
   team_idp_groups = { for slug, t in local.teams : slug => t.idp_group if t.idp_group != null }
+
+  # Teams that name team synchronization groups. GitHub manages their members, so no github_team_members is planned for them,
+  # with team_sync or without (a team that names groups without it is a broken rule, see checks.tf).
+  team_sync_groups = { for slug, t in local.teams : slug => t.team_sync_groups if length(t.team_sync_groups) > 0 }
 
   # Logins in lowercase, as the organisation's member list returns them: pending invitees are not in it. The plan job passes the list
   # (scripts/active-members.sh), so it is known at plan time and depends on nothing this root manages.

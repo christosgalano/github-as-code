@@ -206,6 +206,24 @@ assert_contains "no environment: says that the apply is refused" "$(cat "${WORK}
 assert_not_contains "no environment: no blank approval cell" "$(cat "${WORK}/noenv/summary")" '| |'
 assert_not_contains "no environment: never 'none'" "$(cat "${WORK}/noenv/summary")" "| none |"
 
+# A unit the run leaves out on purpose is named with its reason, needs no record, and is never applied.
+record notplanned dev-a changes "Plan: 1 to add, 0 to change, 0 to destroy."
+overview notplanned UNITS="${one}" PLAN_RESULT=success NOT_PLANNED='[{"name":"held","reason":"It plans on `main` after the merge."}]'
+assert_contains "not planned: named with its reason" "$(cat "${WORK}/notplanned/summary")" 'Not planned in this run: `held`. It plans on `main` after the merge.'
+assert_contains "not planned: in the comment too" "$(comment_of notplanned)" 'Not planned in this run: `held`.'
+assert_contains "not planned: not counted" "$(cat "${WORK}/notplanned/summary")" "### plan: 1 unit"
+assert_not_contains "not planned: no row of its own" "$(cat "${WORK}/notplanned/summary")" '| `held`'
+assert_wellformed "not planned" "${WORK}/notplanned/summary"
+record notplanneddefault dev-a no-changes "No changes."
+overview notplanneddefault UNITS="${one}" PLAN_RESULT=success
+assert_not_contains "not planned: nothing without the input" "$(cat "${WORK}/notplanneddefault/summary")" "Not planned in this run"
+record notplannedbad dev-a no-changes "No changes."
+if overview notplannedbad UNITS="${one}" PLAN_RESULT=success NOT_PLANNED='[{"name":"held"}]'; then
+  fail "not planned: an entry without a reason is refused"
+else
+  pass "not planned: an entry without a reason is refused"
+fi
+
 # --- the rest -----------------------------------------------------------------------------------------------------------
 overview empty UNITS='[]' DEPLOY=true PLAN_RESULT=skipped
 assert_eq "no units: an empty list" "[]" "$(output_value "${WORK}/empty/out" units)"

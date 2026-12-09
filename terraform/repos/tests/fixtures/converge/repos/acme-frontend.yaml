@@ -1,0 +1,31 @@
+name: acme-frontend
+team: acme-web-developers
+visibility: private
+access:
+  platform-admins: admin
+  acme-web-developers: push
+  acme-web-leads: maintain
+users:
+  example-vendor-1: push
+properties:
+  secret_scanning: true
+  branch_protection: strict
+actions: true
+dependabot:
+  alerts: true
+  security_updates: true
+environments:
+  dev: {}
+  staging:
+    reviewers: [acme-web-leads]
+    allow_self_review: true
+  prod:
+    reviewers: [acme-web-leads]
+    branches: [main, release/*]
+merge:
+  required_checks:
+    - context: Build
+      app: github-actions
+    - context: Unit tests
+      app: github-actions
+  up_to_date: true

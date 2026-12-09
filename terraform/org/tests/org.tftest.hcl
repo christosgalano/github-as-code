@@ -1,5 +1,6 @@
-# Tested against a mocked provider: nothing talks to GitHub. The valid cases read the committed config in config/org, through
-# fixtures/baseline (a link to it, plus one repository that runs Actions), so a change to it has to keep these passing.
+# Tested against a mocked provider: nothing talks to GitHub. The valid cases read fixtures/baseline: a copy of the organisation
+# baseline the template ships in config/org, plus one repository that runs Actions. It is a copy, not a link, so an organisation's
+# own changes to config/org never break these tests; config/org itself is checked by the schemas and the policy.
 mock_provider "github" {
   mock_data "github_repository" {
     defaults = {
@@ -394,5 +395,27 @@ run "a_billing_email_change_plans_nothing" {
   assert {
     condition     = one(github_organization_settings.this).billing_email == "billing@example.com"
     error_message = "the billing email stays as the state has it: a refreshed plan would otherwise always show it changing"
+  }
+}
+
+# The provider never sends sha_pinning_required = false, so a file that turns it off leaves it out: GitHub's value stays (here on,
+# as the override says GitHub has it), and no plan shows a change the apply cannot make. A false sent would be configured, and
+# would win over the override.
+run "sha_pinning_off_is_left_to_github" {
+  command = plan
+
+  variables {
+    data_dir = "tests/fixtures/sha-pinning-off"
+  }
+
+  override_resource {
+    target          = github_actions_organization_permissions.this
+    override_during = plan
+    values          = { sha_pinning_required = true }
+  }
+
+  assert {
+    condition     = one(github_actions_organization_permissions.this).sha_pinning_required == true
+    error_message = "a file with sha_pinning_required: false sends nothing, so GitHub's value stays"
   }
 }

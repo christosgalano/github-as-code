@@ -6,7 +6,10 @@ organisation settings, and adds the live Owners to policy/data/owners.yaml. Runn
 
 Upsert: what GitHub knows is overwritten from GitHub; what only people know is kept from the existing file:
   members      id, role, org_roles, teams from GitHub;                    email, type, company, ends kept
-  teams        name, description, notifications, org_roles from GitHub
+  teams        name, description, notifications, org_roles from GitHub;
+               team_sync_groups, idp_group from GitHub for a file that
+               names them (reading them needs organisation Members write;
+               without it they are kept, and reported as not compared)
   repos        id, visibility, archived, description, access, users       team (the owner), exception, exception_ends, environments,
                (direct grants), properties, actions from GitHub;          dependabot, merge, settings kept
   externals    id from GitHub (a file is created for each outside         company, reason, owner, review_due kept
@@ -272,6 +275,33 @@ def read_live(org, rulesets_file):
         live["team_ids"] = {t["id"]: t["slug"] for t in teams.values()}
         live["repo_ids"] = {r["id"]: r["name"] for r in repos.values()}
     return live
+
+
+def read_groups(org, existing):
+    """The identity provider groups GitHub links each team to, for the team files that name some: {slug: (field, value)}, where
+    value is the file's form of the live link (team_sync_groups as [{id, name, description}], idp_group as the group's name;
+    None for no link), or the field with Unreadable when the token may not read it (it needs organisation Members write)."""
+    out = {}
+    for key, (_, team) in existing["teams"].items():
+        slug = team.get("slug") or key
+        if team.get("team_sync_groups"):
+            try:
+                found = gh(f"orgs/{org}/teams/{slug}/team-sync/group-mappings", paginate=False) or {}
+            except Unreadable:
+                out[key] = ("team_sync_groups", Unreadable)
+                continue
+            groups = [{"id": str(g.get("group_id")), "name": g.get("group_name"), "description": g.get("group_description") or ""}
+                      for g in found.get("groups") or []]
+            out[key] = ("team_sync_groups", groups or None)
+        elif team.get("idp_group"):
+            try:
+                found = gh(f"orgs/{org}/teams/{slug}/external-groups", paginate=False) or {}
+            except Unreadable:
+                out[key] = ("idp_group", Unreadable)
+                continue
+            groups = found.get("groups") or []
+            out[key] = ("idp_group", groups[0].get("group_name") if groups else None)
+    return out
 
 
 # ------------------------------------------------------------------------------------------------------------- the files
@@ -625,8 +655,12 @@ def sync(live, existing, writer, prune, cross_cutting=frozenset()):
     members_lower = {m.lower() for m in live["members"]}
 
     # who is in which team, who has a direct grant on which repository, and each grantee's login as GitHub returns it
+    # A team whose file names team_sync_groups is filled by GitHub from those groups, so no member file names it.
+    synced = {k.lower() for k, (_, t) in existing["teams"].items() if t.get("team_sync_groups")}
     teams_of, direct, canonical = {}, {}, {}
     for slug, people in live["team_members"].items():
+        if slug.lower() in synced:
+            continue
         for login, role in (people or {}).items():
             teams_of.setdefault(login.lower(), {})[slug] = role
     for name, access in live["access"].items():
@@ -678,6 +712,15 @@ def sync(live, existing, writer, prune, cross_cutting=frozenset()):
         content["notifications"] = "notifications_disabled" if t.get("notification_setting") == "notifications_disabled" else None
         if live["org_roles"] is not None:
             content["org_roles"] = sorted(live["org_roles"]["teams"].get(slug.lower(), [])) or None
+        # The team's link to identity provider groups, which a change in GitHub (the way groups change) can leave unrecorded.
+        field, groups = live.get("groups", {}).get(key, (None, None))
+        if groups is Unreadable:
+            report["unreadable"].append(f"team {slug}: its {field} (needs organisation Members write), not compared with the file")
+        elif field == "team_sync_groups" and groups and sorted(map(canon, groups), key=json.dumps) == \
+                sorted(map(canon, content.get(field) or []), key=json.dumps):
+            pass  # the same groups, in the file's order
+        elif field:
+            content[field] = groups
         writer.put("teams", key, content, before)
     for key in existing["teams"]:
         if key.lower() not in {s.lower() for s in live["teams"]}:
@@ -839,6 +882,7 @@ def main():
 
     live = read_live(args.org, args.rulesets)
     existing = read_existing(args.config)
+    live["groups"] = read_groups(args.org, existing)
     writer = Writer(args.config, args.check)
     cross_cutting = frozenset(t for t in args.cross_cutting_teams.split(",") if t)
     report = sync(live, existing, writer, args.prune, cross_cutting)

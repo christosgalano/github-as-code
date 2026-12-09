@@ -38,9 +38,9 @@ The levels follow GitHub's
 | Repository permissions: Pull requests | Read and write | `pull_requests` | `repos`, `org` (its apply) | the owner pull request; the `org` apply closes and reopens it once the new repository may run Actions, so its required workflows start |
 | Repository permissions: Actions | Read-only | `actions` | `repos` | read an environment, its deployment branch policies and its protection rules (writing them needs Administration) |
 | Repository permissions: Custom properties | Read and write | `repository_custom_properties` | `repos` | a repository's property values |
-| Repository permissions: Pages | Read-only | `pages` | `repos` | the provider reads a repository's Pages settings whenever the repository has Pages on, so the plan and the refresh fail without it; nothing sets Pages |
+| Repository permissions: Pages | Read-only | `pages` | `repos`, `org` | the provider reads the Pages settings of a repository it looks up whenever the repository has Pages on, so the plan and the refresh fail without it; nothing sets Pages |
 | Repository permissions: Metadata | Read-only | `metadata` | all | mandatory; repositories, collaborators and topics |
-| Organization permissions: Members | Read and write | `members` | `identity` (write), `repos` and `org` (read) | membership and the Owner role, teams and team members; GitHub requires it, with repository Administration, to add, change or remove a team's grant on a repository; `org` looks up the teams a ruleset lets bypass |
+| Organization permissions: Members | Read and write | `members` | `identity` (write), `repos` and `org` (read) | membership and the Owner role, teams and team members; with `membership: identity-provider`, listing the identity provider's groups and reading or setting a team's link to one, and with `team_sync: true`, reading or setting a team's synchronized groups, which GitHub allows only with write; GitHub requires it, with repository Administration, to add, change or remove a team's grant on a repository; `org` looks up the teams a ruleset lets bypass |
 | Organization permissions: Administration | Read and write | `organization_administration` | `org` | rulesets, organisation settings, and which repositories run Actions and which actions they may use. GitHub has no read level for organisation rulesets: listing them needs write |
 | Organization permissions: Custom properties | Admin | `organization_custom_properties` | `org` (admin), `repos` (write) | define the organisation's custom properties; set a repository's value of a property only the organisation may set (`editable_by: org_actors`), which GitHub refuses a repository-level token (`422 Actor doesn't have permissions to edit properties`) |
 | Organization permissions: Custom repository roles | Read and write | `organization_custom_roles` | `org` | define the custom repository roles |
@@ -63,18 +63,22 @@ what the App holds, so a plan, which uses the read-only App, asks for none.
 
 | Job | App | Environment | Token permissions |
 | --- | --- | --- | --- |
-| plan of `identity` and `repos` | read-only | `identity-plan`, `repos-plan` (pull requests and `main`) | everything the read-only App holds |
+| plan of `identity` (with member files) and `repos` | read-only | `identity-plan`, `repos-plan` (pull requests and `main`) | everything the read-only App holds |
+| `identity` plan with `membership: identity-provider` or `team_sync: true` | elevated | `identity-apply` (`main` only) | `members: write`, `organization_custom_org_roles: read` |
 | `identity` apply | elevated | `identity-apply` | `members: write`, `organization_custom_org_roles: read` |
 | `repos` apply | elevated | `repos-apply` | `administration: write`, `contents: write`, `pull_requests: write`, `actions: read`, `members: read`, `pages: read`, `repository_custom_properties: write`, `organization_custom_properties: write` |
-| `org` plan, then apply | elevated | `org-plan`, then `org-apply` | `organization_administration: write`, `organization_custom_properties: admin`, `organization_custom_roles: write`, `actions: read`, `members: read`; the apply also `pull_requests: write`, to reopen a new repository's owner pull request |
+| `org` plan, then apply | elevated | `org-plan`, then `org-apply` | `organization_administration: write`, `organization_custom_properties: admin`, `organization_custom_roles: write`, `actions: read`, `members: read`, `pages: read`; the apply also `pull_requests: write`, to reopen a new repository's owner pull request |
 
 The `org` plan and apply request repository Actions read so their tokens can look up repository IDs for Actions selection and required
-workflow sources. The `repos` apply's organisation custom properties write sets values only; defining a property needs admin, which
-only `org` asks for. The `org` apply's pull requests write closes and reopens a new repository's owner pull request, so its required
+workflow sources, and Pages read because that lookup reads a repository's Pages settings when it has Pages on.
+`scripts/check-app-permissions.py` compares each job's tokens with the calls the job makes, as CI runs it. The `repos` apply's
+organisation custom properties write sets values only; defining a property needs admin, which only `org` asks for. The `org` apply's pull requests write closes and reopens a new repository's owner pull request, so its required
 workflows start ([pipeline](../pipeline.md#what-runs)).
 
 The `org` plan is not read-only, because reading rulesets needs organisation administration write, so it runs on `main` only, after
-an approval ([pipeline](../pipeline.md#one-run)). The environments and who approves them are there too.
+an approval ([pipeline](../pipeline.md#one-run)). With `membership: identity-provider` or `team_sync: true` the `identity` plan is not either: reading the
+identity provider's groups or a team's link to them needs Members write, so it runs the same way, in `identity-apply`. The environments and who approves
+them are there too.
 
 ### What the permissions also allow
 
@@ -102,7 +106,8 @@ protection.
   the template, and the owner team's CODEOWNERS arrives as a pull request that a person from that team merges.
 - **Nothing destroys a repository.** Administration write could delete one, but no root does: `repos` sets `prevent_destroy`, so
   removing a file stops the plan. Deleting one is an Owner's act in GitHub's pages.
-- **Each job asks for less than the App holds.** A plan uses the read-only App and each apply asks only for its root's permissions
+- **Each job asks for less than the App holds.** A plan uses the read-only App (except the `org` plan, and the `identity` plan
+  with `membership: identity-provider` or `team_sync: true`, which run on `main` after an approval) and each apply asks only for its root's permissions
   ([table above](#what-each-jobs-token-asks-for)). The token is revoked when the job ends.
 - **Code under review cannot reach the elevated key.** Each key is a secret of the environments that use it, and each environment has
   its own cloud identity. The plan identity trusts this repository's workflow in the `identity-plan` and `repos-plan` environments,

@@ -77,10 +77,15 @@ jobs:
     permissions:
       actions: read
       contents: read
+    # identity-app: the App identity plans with, read-only, or elevated with membership: identity-provider or team_sync: true,
+    # whose groups only an App with Members write can read. identity-held: identity would have planned, but this run cannot
+    # reach the elevated App (a pull request, a drift run, another branch), so it is not planned (scripts/changed-roots.sh).
     outputs:
       identity: ${{ steps.roots.outputs.identity }}
       repos: ${{ steps.roots.outputs.repos }}
       org: ${{ steps.roots.outputs.org }}
+      identity-app: ${{ steps.roots.outputs.identity-app }}
+      identity-held: ${{ steps.roots.outputs.identity-held }}
     steps:
       - name: Check out
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -114,15 +119,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: scripts/check-apply-mode.sh "$GITHUB_REPOSITORY"
 
-  # identity: members, Owners, teams and team members, organisation roles. Pull requests and main, with the read-only token; on
-  # main the plan is saved for the apply.
+  # identity: members, Owners, teams and team members, organisation roles. On main the plan is saved for the apply. With member
+  # files (identity-app read-only) it plans on pull requests and main with the read-only App in identity-plan. With membership:
+  # identity-provider or team_sync: true (identity-app elevated) GitHub requires Members write even to read the identity provider's
+  # groups and a team's links to them, so, as org-plan does for org, it plans on main only, with the elevated App, in
+  # identity-apply, which waits for an approval in reviewed mode; a pull request or a drift run does not plan it (identity-held).
+  # apply-identity applies that saved plan as before.
   plan-identity:
     name: plan (identity)
     needs: changes
-    if: needs.changes.outputs.identity == 'true'
+    if: >-
+      needs.changes.outputs.identity == 'true' &&
+      (needs.changes.outputs.identity-app != 'elevated' ||
+        ((github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.drift != true)) &&
+          github.ref == 'refs/heads/main'))
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
-    environment: identity-plan
+    environment: ${{ needs.changes.outputs.identity-app == 'elevated' && 'identity-apply' || 'identity-plan' }}
     # The provider's new client sends requests in parallel and handles the rate limits itself, so the plan reads GitHub in a
     # fraction of the time; on pull requests, on main and at night alike. An apply applies exactly the saved plan, so the client
     # changes only how the plan reads. The applies and the org plan keep the legacy client.
@@ -148,6 +161,12 @@ jobs:
       - name: Only the GitHub provider
         run: scripts/check-providers.sh terraform/identity
 
+      - name: Recheck deployment approval mode
+        if: needs.changes.outputs.identity-app == 'elevated'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/check-apply-mode.sh "$GITHUB_REPOSITORY" identity-apply
+
       - name: Sign in to the cloud (OIDC)
         uses: ./.github/actions/cloud-login
         with:
@@ -160,11 +179,24 @@ jobs:
 
       # No permission input: the read-only App holds nothing to write with, so the token holds only what it can read.
       - name: Get the read-only App token
+        if: needs.changes.outputs.identity-app != 'elevated'
         uses: ./.github/actions/github-app-token
         with:
           client-id: ${{ vars.GH_APP_CLIENT_ID }}
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
           owner: ${{ env.ORGANIZATION }}
+
+      # The elevated App in identity-apply: what the plan reads, which with identity provider groups is Members write, as GitHub
+      # requires for listing them and for a team's link to one. The same permissions as the apply's token.
+      - name: Get the App token
+        if: needs.changes.outputs.identity-app == 'elevated'
+        uses: ./.github/actions/github-app-token
+        with:
+          client-id: ${{ vars.GH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY }}
+          owner: ${{ env.ORGANIZATION }}
+          members: write
+          organization-custom-org-roles: read
 
       # Team membership and organisation roles go only to people who have accepted their invitation. Fails closed.
       - name: Active members
@@ -564,6 +596,8 @@ jobs:
           organization-custom-roles: write
           actions: read
           members: read
+          # The provider reads the Pages settings of a repository it looks up (data.github_repository) whenever it has Pages on.
+          pages: read
 
       - name: Set up Terraform (org)
         uses: ./.github/actions/terraform-setup
@@ -643,6 +677,7 @@ jobs:
           organization-custom-roles: write
           actions: read
           members: read
+          pages: read
           # To close and reopen a new repository's owner pull request after the apply (below).
           pull-requests: write
 
@@ -743,7 +778,8 @@ jobs:
     needs: [changes, plan-identity, plan-repos, plan-org]
     if: >-
       !cancelled() && needs.changes.result == 'success' &&
-      (needs.changes.outputs.identity == 'true' || needs.changes.outputs.repos == 'true' || needs.changes.outputs.org == 'true')
+      (needs.changes.outputs.identity == 'true' || needs.changes.outputs.repos == 'true' || needs.changes.outputs.org == 'true' ||
+        needs.changes.outputs.identity-held == 'true')
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 10
     permissions:
@@ -757,32 +793,45 @@ jobs:
           persist-credentials: false
           sparse-checkout: .github/actions
 
+      # A root held back (identity with membership: identity-provider or team_sync: true, on a pull request or a drift run) is named
+      # with the reason.
       - name: List the roots this run planned
         id: roots
         env:
           IDENTITY: ${{ needs.plan-identity.result }}
           REPOS: ${{ needs.plan-repos.result }}
           ORG: ${{ needs.plan-org.result }}
+          IDENTITY_HELD: ${{ needs.changes.outputs.identity-held }}
+          HELD_REASON: >-
+            With `membership: identity-provider` or `team_sync: true` its plan needs the elevated App, so it plans only on `main`,
+            in `identity-apply`; for a pull request, after the merge.
         run: |
           units='[]'
           [ "$IDENTITY" = skipped ] || units="$(jq -c '. + [{"name": "identity", "apply_environment": "identity-apply"}]' <<<"$units")"
           [ "$REPOS" = skipped ] || units="$(jq -c '. + [{"name": "repos", "apply_environment": "repos-apply"}]' <<<"$units")"
           [ "$ORG" = skipped ] || units="$(jq -c '. + [{"name": "org", "apply_environment": "org-apply"}]' <<<"$units")"
+          held='[]'
+          [ "$IDENTITY_HELD" != true ] || held="$(jq -nc --arg reason "$HELD_REASON" '[{name: "identity", reason: $reason}]')"
           result=success
           for r in "$IDENTITY" "$REPOS" "$ORG"; do
             case "$r" in success | skipped) ;; *) result=failure ;; esac
           done
-          echo "units=$units" >> "$GITHUB_OUTPUT"
-          echo "result=$result" >> "$GITHUB_OUTPUT"
+          {
+            echo "units=$units"
+            echo "not-planned=$held"
+            echo "result=$result"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Overview of the plans
         uses: ./.github/actions/terraform-overview
         with:
           units: ${{ steps.roots.outputs.units }}
+          not-planned: ${{ steps.roots.outputs.not-planned }}
           plan-result: ${{ steps.roots.outputs.result }}
 
   # The drift check: at night (schedule), or by hand with the drift input (on a branch it saves and applies nothing). The plans of
-  # identity and repos above ran read-only and saved nothing; this job adds the branch rules every repository has today
+  # identity and repos above ran read-only and saved nothing (identity not at all with membership: identity-provider or team_sync:
+  # true, whose plan needs the elevated App: the report says it was not checked); this job adds the branch rules every repository has today
   # (scripts/effective-rules.sh, with the read-only App), compares them with the last night's (scripts/rules-diff.py) and keeps both
   # as artifacts. The daily check puts its report in the daily-check issue. It never fails on drift: a red run means the check
   # itself could not run. It also keeps the list of stale repositories (scripts/stale-repos.sh) for the weekly stale-repos.yml.
@@ -792,7 +841,7 @@ jobs:
       (vars.TF_BACKEND == 's3' || vars.TF_BACKEND == 'azurerm') && vars.GH_ORGANIZATION != '' &&
       (github.event_name != 'schedule' || vars.TF_DRIFT_ENABLED == 'true')
     name: drift
-    needs: [plan-identity, plan-repos]
+    needs: [changes, plan-identity, plan-repos]
     runs-on: ${{ vars.RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     environment: repos-plan
@@ -834,6 +883,7 @@ jobs:
         env:
           IDENTITY: ${{ needs.plan-identity.result }}
           IDENTITY_CHANGES: ${{ needs.plan-identity.outputs.has-changes }}
+          IDENTITY_HELD: ${{ needs.changes.outputs.identity-held }}
           REPOS: ${{ needs.plan-repos.result }}
           REPOS_CHANGES: ${{ needs.plan-repos.outputs.has-changes }}
           PREVIOUS_FAILED: ${{ steps.previous.outcome == 'failure' }}

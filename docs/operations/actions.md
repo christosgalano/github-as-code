@@ -62,7 +62,7 @@ workflow in that repository.
 ## Change the defaults
 
 `sha_pinning_required: true` makes every `uses:` need a full commit SHA. Turn it on only when every workflow in use is pinned, because
-each unpinned job fails from the apply on. It covers the organisation's own actions too, inside a called workflow or composite
+each unpinned job fails from the apply on. Turning it off is a step in GitHub ([limits](known-limitations.md#sha-pinning)). It covers the organisation's own actions too, inside a called workflow or composite
 action as well, so it stops an organisation workflow that calls its own actions by tag. `workflow:` sets the default `GITHUB_TOKEN` (`read`) and
 whether a workflow may approve a pull request (`false`).
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs the cross-file access policy over the fixtures the Terraform tests share (terraform/tests/fixtures), changing nothing.
-#   - base, plus-additions, ignored-team, environments, org-roles, dependabot, merge and external-review-overdue (it only warns) must pass
+#   - base, plus-additions, ignored-team, environments, org-roles, dependabot, merge, team-sync and external-review-overdue (it only warns) must pass
 #   - every fixture in expected.txt must fail on its rule, and on no other rule
 # The policy judges review dates against today and refuses a date more than a year ahead, so a fixed valid date would go stale. A
 # fixture writes 2099-12-31 for "a valid date"; each run checks a copy with that replaced by a date 90 days from today.
@@ -58,7 +58,7 @@ run() {
   printf '%s\n' "$json"
 }
 
-for dir in base plus-additions ignored-team environments org-roles dependabot merge external-review-overdue; do
+for dir in base plus-additions ignored-team environments org-roles dependabot merge team-sync external-review-overdue; do
   failures="$(run "${fixtures}/${dir}" | jq -r '.[].failures // [] | .[].msg')"
   if [ -n "$failures" ]; then
     echo "expected ${dir} to pass, but:"; echo "  ${failures//$'\n'/$'\n'  }"; status=1

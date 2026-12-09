@@ -28,7 +28,11 @@ The usual order: export into a new directory, read `REPORT.md`, copy the files o
 organisation files `org/settings.yaml` and `org/actions.yaml` are written by both scripts and replace the defaults the baseline ships with what the organisation has; a file left out is not managed
 ([org baseline](../design/permissions-model/org-baseline.md#as-code)). `organization.yaml` carries the membership mode, `files` or
 `identity-provider` ([members](../design/permissions-model/members.md#enterprise-managed-users)); the export sets it from what it
-finds, and an organisation on Enterprise Managed Users needs the second value.
+finds, and an organisation on Enterprise Managed Users needs the second value. It also carries `team_sync`
+([team synchronization](../design/permissions-model/members.md#team-synchronization)): the export sets it, and writes a team's
+`team_sync_groups`, when it can read a team's groups, which needs organisation Members write (an Owner's token); `REPORT.md` names
+each team whose groups it could not read. `scripts/gen-imports.sh identity` imports the link of each team whose file names groups
+and that GitHub already links to groups.
 
 ## Before the first import
 

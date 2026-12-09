@@ -52,6 +52,9 @@ Read, do not assume:
   together.
 - **For a team removal**, whether `main` still has the team as a repository's owner team or an environment reviewer: if so, the
   replacement is its own earlier pull request (`team-changes.md#remove-a-team`).
+- **Whether a team involved names `team_sync_groups` or `idp_group`.** Its members come from identity provider groups: joining or
+  leaving it is a change in the identity provider, not a file, and a change to its groups is made in GitHub first
+  (`team-changes.md#change-a-teams-groups`).
 
 ## 3. Explain, then stop
 

@@ -197,3 +197,49 @@ test_a_team_may_hold_all_repo_read if {
 	denials := access.deny with input as input_ with time.now_ns as now with data.limits as limits
 	count({d | some d in denials; contains(d, "acme-readers")}) == 0
 }
+
+# Team synchronization: a team takes its members from identity provider groups, and the member files are still the membership.
+team_sync_on := array.concat(base, [file("org/organization.yaml", {"organization": {"membership": "files", "team_sync": true}})])
+
+synced_ops := file("teams/acme-ops.yaml", {
+	"slug": "acme-ops", "name": "Acme Ops", "leads": ["example-lead"],
+	"team_sync_groups": [{"id": "4b1f6c2e-0000-4000-8000-000000000001", "name": "Acme Ops", "description": "Operations"}],
+})
+
+test_a_synced_team_needs_no_member_files if {
+	count(access.deny) == 0 with input as array.concat(team_sync_on, [synced_ops]) with time.now_ns as now with data.limits as limits
+}
+
+test_team_sync_groups_need_team_sync if {
+	denials := access.deny with input as array.concat(base, [synced_ops]) with time.now_ns as now with data.limits as limits
+	denials == {"team-sync-needs-team-sync: acme-ops"}
+}
+
+test_team_sync_false_refuses_groups if {
+	off := array.concat(base, [file("org/organization.yaml", {"organization": {"membership": "files", "team_sync": false}})])
+	denials := access.deny with input as array.concat(off, [synced_ops]) with time.now_ns as now with data.limits as limits
+	denials == {"team-sync-needs-team-sync: acme-ops"}
+}
+
+test_team_sync_groups_are_refused_under_the_identity_provider if {
+	emu_sync := array.concat(base, [file("org/organization.yaml", {"organization": {"membership": "identity-provider", "team_sync": true}})])
+	denials := access.deny with input as array.concat(emu_sync, [synced_ops]) with time.now_ns as now with data.limits as limits
+	"team-sync-needs-team-sync: acme-ops" in denials
+}
+
+test_a_member_file_cannot_name_a_synced_team if {
+	member := file("members/example-ops.yaml", {"login": "example-ops", "role": "member", "teams": {"acme-ops": "member"}})
+	denials := access.deny with input as array.concat(team_sync_on, [synced_ops, member]) with time.now_ns as now with data.limits as limits
+	denials == {"synced-team-takes-no-member-files: example-ops joins acme-ops, whose members come from its identity provider groups"}
+}
+
+test_a_synced_team_s_lead_is_a_member_of_the_organisation if {
+	team := file("teams/acme-ops.yaml", object.union(synced_ops.contents, {"leads": ["example-nobody"]}))
+	denials := access.deny with input as array.concat(team_sync_on, [team]) with time.now_ns as now with data.limits as limits
+	denials == {"team-lead-is-a-member: example-nobody in acme-ops has no member file"}
+}
+
+test_a_team_without_groups_still_needs_members_with_team_sync if {
+	input_ := array.concat(team_sync_on, [file("teams/acme-qa.yaml", {"slug": "acme-qa", "name": "Acme QA"})])
+	access.deny == {"team-has-members: acme-qa"} with input as input_ with time.now_ns as now with data.limits as limits
+}

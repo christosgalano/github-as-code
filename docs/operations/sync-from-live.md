@@ -41,7 +41,7 @@ right is not touched; one that changes keeps its leading comments.
 | Kind | From GitHub | Kept |
 | --- | --- | --- |
 | Member | `id`, role, organisation roles, teams | `email`, `type`, `company`, `ends` |
-| Team | name, description, notifications, organisation roles | |
+| Team | name, description, notifications, organisation roles; for a file that names them, `team_sync_groups` or `idp_group` (so `--check` finds groups changed in GitHub and never recorded) | |
 | Repository | `id`, description, visibility, `archived` (written only when true), team grants, `users:` (direct grants, with pending invitations), property values, `actions` | `team` (the owner), `exception`, `exception_ends`, `environments`, `dependabot`, `merge`, `settings` |
 | External | `id`; a file for each outside collaborator or invitee | `company`, `reason`, `owner`, `review_due` (an old `expires` becomes `review_due`) |
 | Organisation | properties, rulesets, settings, the Actions policy; Owners added to `policy/data/owners.yaml` | `repository-roles/`; `actions.yaml` until GitHub runs an allowlist |
@@ -58,6 +58,7 @@ It never edits `config/apps/`, `config/ignored-teams/`, `legacy.yaml` or `ignore
 | Organisation settings, the Actions policy | an Owner | `config/org/settings.yaml` is not written; `actions.yaml` is kept |
 | A repository's collaborators | `push` on it | that repository gets no new file; an existing file keeps the grants that could not be read |
 | A repository's `actions` | admin on it | the file's value is kept |
+| A team's `team_sync_groups` or `idp_group` | organisation Members write (an Owner) | the file's groups are kept, and reported as not compared |
 
 Run it as an Owner for a complete mirror. Teams outside the organisation (enterprise teams), settings and ruleset options the
 provider cannot set, and teams with no members are reported and never written.

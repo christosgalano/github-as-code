@@ -7,6 +7,8 @@
 #      when it is missing, since anything but success must apply nothing), DEPLOY (true when the units
 #      with changes are applied), DESTROY (true when the plans are destroy plans; only changes the heading), REPORT_DIR
 #      (default RUNNER_TEMP), GITHUB_WORKFLOW (the name of the calling workflow), GITHUB_STEP_SUMMARY, GITHUB_OUTPUT.
+#      NOT_PLANNED (optional, default []): a JSON array of {name, reason}, the units the run leaves out on purpose; the
+#      report names each with its reason (Markdown from the caller), and nothing else reads them.
 #      GH_TOKEN (optional): read the run's jobs to link units to their plan details.
 # Out: one overview in the job summary: a verdict (Passed:, Failed: or Skipped:), the planned apply order of each group, and
 #      a table of the units that need a look (status, plan counts, and for a deploy the approval environment); the units
@@ -44,6 +46,12 @@ plan_result="${PLAN_RESULT}"
 
 if ! jq -s -e 'length == 1 and (.[0] | type == "array" and all(.[]; type == "object" and (.name | type == "string") and (.name != "")))' <<<"${UNITS}" >/dev/null 2>&1; then
   echo "::error::terraform-overview: units must be a JSON array of objects that each have a name" >&2
+  exit 2
+fi
+
+not_planned="${NOT_PLANNED:-[]}"
+if ! jq -s -e 'length == 1 and (.[0] | type == "array" and all(.[]; type == "object" and (.name | type == "string") and (.name != "") and (.reason | type == "string")))' <<<"${not_planned}" >/dev/null 2>&1; then
+  echo "::error::terraform-overview: not-planned must be a JSON array of objects that each have a name and a reason" >&2
   exit 2
 fi
 
@@ -105,8 +113,9 @@ mkdir -p "${report_dir}"
 # its marker and footer. The order of the groups is part of the report, so both have it.
 render() { # <budget> <where>
   jq -n -L "$(rl_jq_dir)" -L "${here}" --slurpfile rows <(printf '%s' "${rows}") --slurpfile groups <(printf '%s' "${groups}") --arg deploy "${deploy}" \
+    --slurpfile not_planned <(printf '%s' "${not_planned}") \
     --arg destroy "${destroy}" --arg plan_result "${plan_result}" --argjson budget "$1" --arg where "$2" \
-    '{rows: $rows[0], groups: $groups[0], deploy: ($deploy == "true"), destroy: ($destroy == "true"), plan_result: $plan_result, budget: $budget, where: $where}' \
+    '{rows: $rows[0], groups: $groups[0], not_planned: $not_planned[0], deploy: ($deploy == "true"), destroy: ($destroy == "true"), plan_result: $plan_result, budget: $budget, where: $where}' \
     | jq -j -L "$(rl_jq_dir)" -f "${here}/overview.jq"
 }
 overview="${report_dir}/terraform-overview.md"

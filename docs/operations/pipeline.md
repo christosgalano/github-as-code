@@ -30,17 +30,19 @@ flowchart LR
 
 | Job | Environment | Cloud identity | App and what its token asks for |
 | --- | --- | --- | --- |
-| `plan (identity)` on a pull request and on `main` | `identity-plan` | plan: reads the state, writes `plans/` | read-only App, all it holds |
+| `plan (identity)` with member files, on a pull request and on `main` | `identity-plan` | plan: reads the state, writes `plans/` | read-only App, all it holds |
+| `plan (identity)` with `membership: identity-provider` or `team_sync: true`, `main` only | `identity-apply` | apply (it saves the plan under `plans/`) | elevated App: members write, organisation custom roles read |
 | `apply (identity)` | `identity-apply` | apply: reads and writes the state, reads `plans/` | elevated App: members write, organisation custom roles read |
 | `plan (repos)` on a pull request and on `main` | `repos-plan` | plan | read-only App, all it holds |
 | `apply (repos)` | `repos-apply` | apply | elevated App: administration, contents, pull requests, repository and organisation custom properties write; actions, members and pages read |
-| `plan (org)`, `main` only, when what it reads changed | `org-plan` | apply (it saves the plan under `plans/`) | elevated App: organisation administration and custom roles write, organisation custom properties admin, actions and members read |
+| `plan (org)`, `main` only, when what it reads changed | `org-plan` | apply (it saves the plan under `plans/`) | elevated App: organisation administration and custom roles write, organisation custom properties admin, actions, members and pages read |
 | `apply (org)` | `org-apply` | apply | the same token as `plan (org)`, and pull requests write to reopen a new repository's owner pull request |
 
 The roots run in the order `identity`, `repos`, `org`. The `org` plan uses organisation administration write to read rulesets.
 In reviewed mode it waits for approval in `org-plan`. It runs on `main` when a file that affects it has changed since its
 last successful plan or apply
-(`scripts/changed-roots.sh` and `scripts/synced-commit.sh`). The same variable names are set in every environment, so a job's rights come from the
+(`scripts/changed-roots.sh` and `scripts/synced-commit.sh`). With `membership: identity-provider` or `team_sync: true` the `identity` plan too runs on
+`main` only and waits for approval, in `identity-apply` (below). The same variable names are set in every environment, so a job's rights come from the
 environment it runs in, not from the workflow file. Everything the two plan environments hold is reachable by anyone who can
 push a branch here (a pull request can change the workflow), so they hold read-only identities only. The other four deploy from
 `main` only, so code under review never reaches them.
@@ -102,7 +104,7 @@ that name. Create two identities, each trusting only the subjects of the environ
 | Identity | Trusts the subjects | Used by |
 | --- | --- | --- |
 | plan | `repo:<owner>/<repository>:environment:identity-plan`, `...:environment:repos-plan` | the plans of `identity` and `repos`, which any branch may run |
-| apply | `repo:<owner>/<repository>:environment:identity-apply`, `...:environment:repos-apply`, `...:environment:org-plan`, `...:environment:org-apply` | the applies, and the `org` plan, which `main` runs after an approval |
+| apply | `repo:<owner>/<repository>:environment:identity-apply`, `...:environment:repos-apply`, `...:environment:org-plan`, `...:environment:org-apply` | the applies, the `org` plan, and the `identity` plan with `membership: identity-provider` or `team_sync: true`, which `main` runs after an approval |
 
 One identity per environment is stricter and works the same: set each environment's own `AWS_ROLE_ARN` or `AZURE_CLIENT_ID`.
 With `TF_STATE_PREFIX` set, scope each grant to that prefix.
@@ -143,7 +145,7 @@ az identity federated-credential create --resource-group <rg> --identity-name <p
 | apply | `s3:ListBucket`; `s3:GetObject`, `s3:PutObject` on `<prefix>/*.tfstate`; `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` on `<prefix>/*.tflock`; `s3:GetObject`, `s3:GetObjectVersion`, `s3:PutObject` on `plans/*` | Storage Blob Data Contributor |
 
 The plan identity takes no lock (it plans with `-lock=false`) and writes no state key. The apply identity writes under `plans/`
-for the `org` plan, which `main` saves after an approval. Add the KMS rights (`kms:Decrypt`, and `kms:GenerateDataKey` for a
+for the `org` plan, and for the `identity` plan with `membership: identity-provider` or `team_sync: true`, which `main` saves after an approval. Add the KMS rights (`kms:Decrypt`, and `kms:GenerateDataKey` for a
 writer) when the bucket uses SSE-KMS. On Azure each identity is an app registration or a user-assigned managed identity with
 federated credentials. No identity can delete a state version or change the store's settings.
 
@@ -171,7 +173,7 @@ Terraform acts on the organisation as a GitHub App, never as a person. Make two:
 | Repository permissions: **Pull requests** | No access | Read and write | the owner pull request |
 | Repository permissions: **Actions** | Read-only | Read-only | read environment policies and let the org-scoped token look up repositories |
 | Repository permissions: **Custom properties** | Read-only | Read and write | a repository's property values |
-| Repository permissions: **Pages** | Read-only | Read-only | the provider reads a repository's Pages settings on every refresh |
+| Repository permissions: **Pages** | Read-only | Read-only | the provider reads the Pages settings of a repository with Pages on, on every refresh |
 | Repository permissions: **Metadata** | Read-only | Read-only | set by GitHub, cannot be removed |
 | Organization permissions: **Members** | Read-only | Read and write | members, the Owner role, teams and their members, the teams a ruleset lets bypass |
 | Organization permissions: **Administration** | No access | Read and write | rulesets, organisation settings and Actions policy (GitHub has no read-only level for rulesets) |
@@ -188,10 +190,13 @@ the `org` apply Pull requests, only when the organisation has a template reposit
 and there is no owner pull request to reopen. The `repos` apply asks for organisation Custom properties write, within the App's
 Admin, to set the values of properties only the organisation may set.
 
-With `membership: identity-provider` (Enterprise Managed Users), GitHub requires Members **Read and write** even to list the
-identity provider's groups. The read-only App does not get it, so on a pull request `plan (identity)` fails once a team names an
-`idp_group`. Keep that root's plan on `main` only in that case (drop `pull_request` from the workflow's trigger and review the
-plan on `main` before approving the apply).
+With `membership: identity-provider` (Enterprise Managed Users) or `team_sync: true` (team synchronization), GitHub requires
+Members **Read and write** even to read the identity provider's groups: to list them, and to read a team's link to them on every
+refresh. The read-only App does not get it,
+and must not, so `plan (identity)` then runs in `identity-apply` with the elevated App, on `main` only, and a pull request or a
+drift run does not plan `identity` ([one run](../design/pipeline.md#one-run)). Nothing else to set up: `identity-apply` already
+holds the elevated App and the apply identity, which writes `plans/`. `identity-plan` keeps the read-only App.
+`scripts/check-app-permissions.py` checks the plan's token in that mode.
 
 Changing an App's permissions later makes GitHub ask an Owner to approve the new ones on the installation; until then tokens
 get only the old ones.
@@ -205,7 +210,7 @@ which branch, and after whose approval. In this repository's **Settings**, **Env
 | --- | --- | --- | --- |
 | `identity-plan` | the plan of `identity` | all | none |
 | `repos-plan` | the plan of `repos` | all | none |
-| `identity-apply` | the apply of `identity` | `main` only | the platform team |
+| `identity-apply` | the apply of `identity`, and its plan with `membership: identity-provider` or `team_sync: true` | `main` only | the platform team |
 | `repos-apply` | the apply of `repos` | `main` only | the platform team |
 | `org-plan` | the plan of `org` | `main` only | the platform team |
 | `org-apply` | the apply of `org` | `main` only | the platform team |
@@ -213,7 +218,8 @@ which branch, and after whose approval. In this repository's **Settings**, **Env
 For environments marked `main` only, choose **Deployment branches and tags**, **Selected branches and tags**, and add a rule
 for the `main` branch.
 In reviewed mode, select the platform team under **Required reviewers**, enable **Prevent self-review**, and turn off
-**Allow administrators to bypass**. A run that changes all three roots asks for four approvals.
+**Allow administrators to bypass**. A run that changes all three roots asks for four approvals, five with
+`membership: identity-provider` or `team_sync: true`, where the `identity` plan waits too.
 
 In each environment, under **Environment secrets** and **Environment variables**, set the same names, with the values of the
 identity that environment uses:
@@ -335,4 +341,5 @@ is one case in each of the three, a mapping in the `CLOUD` line of `terraform.ym
   as reviewers on them, and the two plan ones with no reviewers.
 - The plan identity cannot write a state key, and can write only under `plans/`.
 - The `plan (org)` job is skipped on a pull request, and on `main` when nothing it reads changed
-  ([one run](../design/pipeline.md#one-run)).
+  ([one run](../design/pipeline.md#one-run)); with `membership: identity-provider` or `team_sync: true`, `plan (identity)` is skipped on a pull
+  request too.

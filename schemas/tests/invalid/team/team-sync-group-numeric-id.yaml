@@ -1,0 +1,7 @@
+# expect: 101 is not of type 'string'
+slug: acme-web-developers
+name: Acme Web Developers
+team_sync_groups:
+  - id: 101
+    name: Acme Web Developers
+    description: Developers

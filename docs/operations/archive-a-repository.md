@@ -10,7 +10,7 @@ A repository is no longer used. What archiving means, and why access goes first:
 2. **Check that nothing uses it**, and write what you checked in the change record:
 
    ```sh
-   r=<name>
+   r='<name>'   # the repository
    gh api "repos/acme/$r" --jq '[.archived, .pushed_at]'
    gh api "repos/acme/$r/contents/.github/workflows" --jq '.[].name'
    gh api "repos/acme/$r/actions/runs?per_page=5" --jq '.workflow_runs[] | [.name, .conclusion, .created_at]'

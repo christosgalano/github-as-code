@@ -25,6 +25,12 @@ case "$path" in
   orgs/example-org/teams/acme-web-developers) echo 101 ;;
   orgs/example-org/teams/acme-pending-team) echo 102 ;;
   orgs/example-org/teams/acme-web-developers/external-groups) echo 9001 ;;
+  orgs/example-org/teams/acme-web-qa) echo 103 ;;
+  orgs/example-org/teams/acme-web-qa/team-sync/group-mappings) echo 2 ;;
+  orgs/example-org/teams/acme-sync-unlinked) echo 104 ;;
+  orgs/example-org/teams/acme-sync-unlinked/team-sync/group-mappings) echo 0 ;;
+  orgs/example-org/teams/acme-sync-forbidden) echo 105 ;;
+  orgs/example-org/teams/acme-sync-forbidden/team-sync/group-mappings) echo "gh: Resource not accessible by integration (HTTP 403)" >&2; exit 1 ;;
   repos/example-org/acme-api) echo 7 ;;
   repos/example-org/acme-api/properties/values) echo secret_scanning ;;
   repos/example-org/acme-api/vulnerability-alerts) ;;
@@ -222,6 +228,42 @@ if command -v terraform >/dev/null 2>&1; then
   if ! terraform fmt -check "$tmp/fmt/imports.tf" >/dev/null 2>&1; then echo "gen-imports test failed: identity-provider output is not terraform fmt clean"; status=1; fi
 fi
 rm "$tmp/config/org/organization.yaml"
+
+# ---- identity, with team synchronization: the member files are the membership, and a team can be filled from groups
+printf 'organization:\n  membership: files\n  team_sync: true  # Entra ID\n' >"$tmp/config/org/organization.yaml"
+for t in acme-web-qa acme-sync-unlinked acme-sync-forbidden; do
+  printf 'slug: %s\nname: %s\nteam_sync_groups:\n  - id: "1"\n    name: Group 1\n    description: ""\n' "$t" "$t" \
+    >"$tmp/config/teams/${t}.yaml"
+done
+rm -f "$tmp/calls"
+run identity
+exits "a team synchronization mapping that cannot be read flags the run" 3
+has "a team already linked to groups has the mapping imported by its slug" '"acme-web-qa" = "acme-web-qa"' \
+  "$(adopted github_team_sync_group_mapping "$out")"
+hasnt "a team GitHub links to no group yet gets no import" '"acme-sync-unlinked" = "acme-sync-unlinked"' "$out"
+has "an unreadable mapping is named" '# UNREADABLE team synchronization groups of team acme-sync-forbidden' "$out"
+has "the mapping filter reads team_sync and the teams that name groups" \
+  'if local.team_sync && contains(keys(local.team_sync_groups), k)' "$out"
+has "the memberships are still imported" '"example-dev" = "example-org:example-dev"' "$out"
+hasnt "a team that names no groups has no mapping read" 'acme-web-developers/team-sync' "$(cat "$tmp/calls")"
+if command -v terraform >/dev/null 2>&1; then
+  printf '%s\n' "$out" >"$tmp/fmt/imports.tf"
+  if ! terraform fmt -check "$tmp/fmt/imports.tf" >/dev/null 2>&1; then echo "gen-imports test failed: team-sync output is not terraform fmt clean"; status=1; fi
+fi
+printf 'organization:\n  membership: files\n  team_sync: false\n' >"$tmp/config/org/organization.yaml"
+rm -f "$tmp/calls"
+run identity
+hasnt "with team_sync: false no mapping is read" 'team-sync' "$(cat "$tmp/calls")"
+hasnt "nor imported" 'github_team_sync_group_mapping' "$out"
+# org/organization.yaml is read by scripts/org-mode.sh: four spaces are read, flow style stops the run.
+printf 'organization:\n    membership: files\n    team_sync: true\n' >"$tmp/config/org/organization.yaml"
+run identity
+has "team_sync indented by four is read" '"acme-web-qa" = "acme-web-qa"' "$(adopted github_team_sync_group_mapping "$out")"
+printf 'organization: {membership: files, team_sync: true}\n' >"$tmp/config/org/organization.yaml"
+run identity
+exits "organization.yaml in flow style stops the run" 2
+has "and names the file" 'cannot read' "$(cat "$tmp/stderr")"
+rm "$tmp/config/org/organization.yaml" "$tmp"/config/teams/acme-web-qa.yaml "$tmp"/config/teams/acme-sync-*.yaml
 
 # ---- retries, and what stops or flags the run
 printf 'name: flaky-api\nteam: acme-web-developers\nvisibility: private\naccess:\n  acme-web-developers: push\n' >"$tmp/config/repos/flaky-api.yaml"

@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=../../schemas/org-actions.schema.json
+# The organisation's Actions policy, in the GitHub API's own fields. Actions run only on the repositories whose file says
+# actions: true. GitHub's and verified creators' actions are allowed, every action is pinned by commit SHA, the default token is
+# read-only, and workflows cannot approve pull requests. Add reviewed third-party actions to patterns_allowed
+# (owner/repository[/path]@ref). Why: docs/design/permissions-model/org-baseline.md.
+enabled_repositories: selected
+allowed_actions: selected
+sha_pinning_required: true
+selected_actions:
+  github_owned_allowed: true
+  verified_allowed: true
+  patterns_allowed: []             # owner/repository[/path]@ref, for example hashicorp/setup-terraform@*
+workflow:
+  default_workflow_permissions: read
+  can_approve_pull_request_reviews: false
