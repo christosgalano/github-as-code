@@ -30,10 +30,12 @@ data "github_app" "bypass" {
   slug = each.key
 }
 
+# Only the id is used: summary_only skips reading the team's members and repositories.
 data "github_team" "bypass" {
   for_each = local.bypass_teams
 
-  slug = each.key
+  slug         = each.key
+  summary_only = true
 }
 
 resource "github_organization_ruleset" "this" {
@@ -228,7 +230,9 @@ resource "github_actions_organization_permissions" "this" {
 
   enabled_repositories = local.actions.enabled_repositories
   allowed_actions      = local.actions.allowed_actions
-  sha_pinning_required = try(local.actions.sha_pinning_required, false)
+  # Sent only when on: the provider never sends false (it skips a false value on create and update alike), so false here would be
+  # a change on every plan while GitHub has it on. Left out, GitHub's value stays (known-limitations.md#sha-pinning).
+  sha_pinning_required = try(local.actions.sha_pinning_required, false) ? true : null
 
   dynamic "allowed_actions_config" {
     for_each = local.actions.allowed_actions == "selected" ? [1] : []

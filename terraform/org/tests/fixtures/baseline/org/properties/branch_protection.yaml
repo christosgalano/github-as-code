@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=../../../schemas/org-property.schema.json
+# The extra branch protection a repository opts into, on top of the organisation baseline every repository already has.
+# A repository joins the strict ruleset by this value, so it never carries its own.
+type: single_select
+required: true
+default: standard
+allowed_values:
+  - standard
+  - strict
+description: Branch protection tier of this repository
+editable_by: org_actors

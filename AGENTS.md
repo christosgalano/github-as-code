@@ -44,14 +44,14 @@ README (`terraform/<root>/README.md`) only for what that root does.
 
 ```sh
 pre-commit install --install-hooks       # once: enable and prepare the commit hooks
-pre-commit run --all-files               # YAML, JSON Schema, Markdown, actionlint, Rego format and config policy
+pre-commit run --all-files               # YAML, JSON Schema, Markdown, actionlint, zizmor, Rego format and config policy
 scripts/check-config.sh                  # the policy over the real files in config/
 python3 scripts/check-change.py <base-config> config \
   --base-policy-data <base-policy-data> --head-policy-data policy/data   # the change checks against the base branch
 scripts/check-fixtures.sh                # the cross-file policy over the Terraform fixtures
 scripts/check-examples.sh                # the per-file policy over examples/
 scripts/check-providers.sh               # no provider but integrations/github in the Terraform roots
-for t in scripts/tests/*.sh; do bash "$t"; done   # the tests of the scripts and the schemas, as CI runs them
+for t in scripts/tests/*.sh; do "$t"; done        # the tests of the scripts and the schemas, as CI runs them
 tests/actions/run.sh                     # the tests of the actions (real terraform, stub aws and az), as CI runs them
 shellcheck -x -S warning scripts/*.sh scripts/tests/*.sh .github/actions/*/*.sh .github/scripts/*.sh
 python3 scripts/sync-from-live.py --check  # does config/ still match GitHub? read-only; exit 1 on drift

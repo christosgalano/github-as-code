@@ -9,7 +9,7 @@ output "externals" {
 }
 
 output "teams" {
-  description = "Team files by slug: name, description, notification setting and identity provider group (or null), with defaults filled in."
+  description = "Team files by slug: name, description, notification setting, identity provider group (or null) and team synchronization groups (group_id, group_name, group_description; empty without), with defaults filled in."
   value       = local.teams
 }
 

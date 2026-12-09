@@ -25,7 +25,7 @@ mistake this page prevents. Access read from one place can be reviewed and remov
    all of its repositories and its members. A role such as `security_manager` or `all_repo_read` reaches every repository:
 
    ```sh
-   t=<team-slug>
+   t='<team-slug>'   # the team's slug
    conftest parse --combine config/repos/*.yaml config/members/*.yaml config/teams/*.yaml | jq -r --arg t "$t" '
      (map(select(.path|startswith("config/teams/"))|.contents|select(.slug==$t)|(.org_roles // [])[]|"role   \(.)")),
      (map(select(.path|startswith("config/repos/"))|.contents|select(.access[$t])|"repo   \(.name)\t\(.access[$t])")),

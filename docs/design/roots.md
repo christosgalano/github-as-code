@@ -39,6 +39,8 @@ State keys, the bucket and the locks: [state and saved plans](../operations/stat
   the member files are the membership and the team members. With `identity-provider` (Enterprise Managed Users) the identity
   provider owns who is in the organisation and in which group: `identity` manages no membership and no team members, and a team that
   names an `idp_group` is mapped to that group ([members](permissions-model/members.md), [teams](permissions-model/teams.md)).
+  With `files` and `team_sync: true` (team synchronization), a team that names `team_sync_groups` is linked to those groups and
+  GitHub fills it, so `identity` manages no team members for it ([members](permissions-model/members.md#team-synchronization)).
 - **Spelling.** A grant key in a repository's `users:` equals an identity file's name, and the file's name is GitHub's canonical login
   (`repository-user-is-known`). GitHub compares logins case-insensitively and the provider does not, so a different case would add
   and remove the same person.

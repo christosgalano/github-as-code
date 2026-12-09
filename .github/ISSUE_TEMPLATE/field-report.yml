@@ -1,0 +1,77 @@
+name: Field report
+description: How the template ran in your organisation, good or bad. Reports from EMU and SAML team sync organisations are most wanted.
+labels: [field-report]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Thank you: each report tells other organisations what has run for real. Use made-up names where you can, and leave out
+        tokens, member lists, Terraform state and saved plans.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The release tag or commit of the template you run.
+    validations:
+      required: true
+  - type: dropdown
+    id: membership
+    attributes:
+      label: How people join
+      options:
+        - Member files (membership files)
+        - Member files with SAML team sync (team_sync true)
+        - Enterprise Managed Users (membership identity-provider)
+    validations:
+      required: true
+  - type: dropdown
+    id: plan
+    attributes:
+      label: GitHub plan
+      options:
+        - GitHub Team
+        - GitHub Enterprise Cloud
+        - GitHub Enterprise Cloud with data residency
+    validations:
+      required: true
+  - type: dropdown
+    id: backend
+    attributes:
+      label: State store
+      options:
+        - AWS (S3)
+        - Azure (blob storage)
+    validations:
+      required: true
+  - type: dropdown
+    id: start
+    attributes:
+      label: Starting point
+      options:
+        - A new, empty organisation
+        - Adopting an existing organisation (export and imports)
+    validations:
+      required: true
+  - type: checkboxes
+    id: ran
+    attributes:
+      label: What ran clean
+      description: Tick what went through without a fix of your own.
+      options:
+        - label: The first plan of identity, repos and org
+        - label: The first apply of each root
+        - label: The read-back after each apply
+        - label: A new repository, its owner pull request and its first merge
+        - label: A team linked to identity provider groups (EMU or team sync)
+        - label: Changing a team's groups, following team-changes.md
+        - label: The nightly drift check
+  - type: textarea
+    id: issues
+    attributes:
+      label: What did not work, or needed a change
+      description: The step, the error GitHub or Terraform gave, and what you changed. Link an issue if you opened one.
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Size of the organisation, run times, what surprised you.

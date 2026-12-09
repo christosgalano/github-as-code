@@ -66,6 +66,14 @@ single = {
     "orgs/example-org/properties/schema": [{"property_name": "secret_scanning", "value_type": "true_false", "required": True,
                                             "default_value": "false", "values_editable_by": "org_actors"}],
 }
+# STUB_SYNC_GROUPS: the team synchronization groups GitHub links acme-web-developers to (JSON), STUB_IDP_GROUP its Enterprise
+# Managed Users group's name; unset, the read is refused, as without Members write.
+if os.environ.get("STUB_SYNC_GROUPS"):
+    single["orgs/example-org/teams/acme-web-developers/team-sync/group-mappings"] = {"groups": json.loads(os.environ["STUB_SYNC_GROUPS"])}
+if "STUB_IDP_GROUP" in os.environ:
+    name = os.environ["STUB_IDP_GROUP"]
+    single["orgs/example-org/teams/acme-web-developers/external-groups"] = {
+        "groups": [{"group_id": 7, "group_name": name, "updated_at": "2026-01-01T00:00:00Z"}] if name else []}
 if os.environ.get("STUB_OPEN"):
     pages.update({"repos/example-org/acme-secret/teams?per_page=100": [],
                   "repos/example-org/acme-secret/collaborators?affiliation=direct&per_page=100": [],
@@ -252,9 +260,44 @@ STUB_OPEN=1 sync --prune >/dev/null
 absent "and deleted with --prune" "$c/externals/example-gone.yaml"
 [ -e "$c/externals/example-vendor.yaml" ] || { echo "sync-from-live test failed: an external with a grant is kept"; status=1; }
 
-# A repository whose invitations cannot be read keeps a pending invitee: without the list they look like nobody.
-STUB_FORBID='acme-api/invitations' sync >/dev/null || { echo "sync-from-live test failed: the run failed"; cat "$tmp/report"; exit 1; }
-has "a pending invitee stays when the invitations cannot be read" 'example-invitee: pull' "$c/repos/acme-api.yaml"
+# A team whose file names team synchronization groups is filled by GitHub from them: its members are not written into member
+# files, and its groups stay as the file has them.
+printf '  - id: "1"\n    name: Developers\n    description: ""\n' >"$tmp/groups.yaml"
+{ cat "$c/teams/acme-web-developers.yaml"; printf 'team_sync_groups:\n'; cat "$tmp/groups.yaml"; } >"$tmp/team.yaml"
+mv "$tmp/team.yaml" "$c/teams/acme-web-developers.yaml"
+sync >/dev/null || { echo "sync-from-live test failed: the run failed"; cat "$tmp/report"; exit 1; }
+hasnt "a member file does not name a synchronized team" 'acme-web-developers' "$c/members/Example-Dev.yaml"
+has "the team keeps its groups when they cannot be read" 'name: Developers' "$c/teams/acme-web-developers.yaml"
+has "and says they were not compared" 'team acme-web-developers: its team_sync_groups (needs organisation Members write), not compared' \
+  "$tmp/report"
+# Groups changed in GitHub and never recorded: --check fails on them, and a run writes what GitHub holds.
+export STUB_SYNC_GROUPS='[{"group_id": "1", "group_name": "Developers", "group_description": ""}]'
+sync --check >/dev/null || { echo "sync-from-live test failed: groups that match GitHub must not count as drift"; cat "$tmp/report"; status=1; }
+export STUB_SYNC_GROUPS='[{"group_id": "2", "group_name": "Engineers", "group_description": "All engineers"},
+  {"group_id": "1", "group_name": "Developers", "group_description": null}]'
+code=0
+sync --check >"$tmp/out" || code=$?
+[ "$code" = 1 ] || { echo "sync-from-live test failed: --check must fail on groups changed in GitHub (exit $code)"; status=1; }
+has "the team is named" 'would update: teams/acme-web-developers.yaml' "$tmp/out"
+sync >/dev/null
+has "a run writes the groups GitHub holds" 'name: Engineers' "$c/teams/acme-web-developers.yaml"
+has "with their descriptions as GitHub keeps them" 'description: All engineers' "$c/teams/acme-web-developers.yaml"
+export STUB_SYNC_GROUPS='[{"group_id": "1", "group_name": "Developers", "group_description": ""},
+  {"group_id": "2", "group_name": "Engineers", "group_description": "All engineers"}]'
+sync --check >/dev/null || { echo "sync-from-live test failed: the same groups in another order must not count as drift"; status=1; }
+unset STUB_SYNC_GROUPS
+# Under Enterprise Managed Users, the team's group by name.
+awk '/^team_sync_groups:/ { skip = 1; next } skip && /^  / { next } { skip = 0; print }' "$c/teams/acme-web-developers.yaml" >"$tmp/team.yaml"
+printf 'idp_group: Developers\n' >>"$tmp/team.yaml"
+mv "$tmp/team.yaml" "$c/teams/acme-web-developers.yaml"
+STUB_IDP_GROUP=Developers sync --check >"$tmp/out" || true
+hasnt "an idp_group that matches GitHub is not drift" 'teams/acme-web-developers.yaml' "$tmp/out"
+STUB_IDP_GROUP=Engineers sync --check >"$tmp/out" || true
+has "an idp_group changed in GitHub is drift" 'would update: teams/acme-web-developers.yaml' "$tmp/out"
+STUB_IDP_GROUP=Engineers sync >/dev/null
+has "a run writes the group GitHub links" 'idp_group: Engineers' "$c/teams/acme-web-developers.yaml"
+STUB_IDP_GROUP='' sync >/dev/null
+hasnt "a link removed in GitHub is removed from the file" 'idp_group' "$c/teams/acme-web-developers.yaml"
 
 [ "$status" -eq 0 ] && echo "sync-from-live: config/ follows GitHub, a second run changes nothing, and what only people know is kept"
 exit "$status"

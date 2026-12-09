@@ -13,11 +13,16 @@ locals {
     )
 
     # The provider needs at least one member to manage a team's members. This reads the files, so a team of pending invitees is
-    # fine. With membership from the identity provider, its group fills the team.
-    "team-has-members" = local.membership_from_files ? [for slug, members in module.config.team_members : slug if length(members) == 0] : []
+    # fine. With membership from the identity provider, its group fills the team; with team synchronization, the team's groups.
+    "team-has-members" = local.membership_from_files ? [
+      for slug, members in module.config.team_members : slug if length(members) == 0 && !contains(keys(local.team_sync_groups), slug)
+    ] : []
 
     # A team takes an identity provider group only when the identity provider owns membership, and the group exists.
     "idp-group-needs-identity-provider" = local.membership_from_files ? keys(local.team_idp_groups) : []
+
+    # A team takes team synchronization groups only when the organisation uses team synchronization (team_sync: true, with files).
+    "team-sync-needs-team-sync" = local.team_sync ? [] : keys(local.team_sync_groups)
 
     "idp-group-is-known" = local.membership_from_files ? [] : [
       for slug, group in local.team_idp_groups : "${slug} names ${group}" if !contains(keys(local.idp_group_ids), group)

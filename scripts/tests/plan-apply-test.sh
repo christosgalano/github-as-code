@@ -5,6 +5,8 @@
 #   - the roots run identity, repos, org, each plan after the apply before it
 #   - the org job names that scripts/synced-commit.sh reads
 #   - the cloud sign-in happens only in the six environments, and the elevated App token never reaches a pull request
+#   - with membership: identity-provider or team_sync: true, identity plans on main only, with the elevated App in identity-apply
+#     after its recheck; a pull request or a drift run holds it back and says so
 #   - the owner pull request is opened only for repositories the applied plan created, and reopened after the org apply
 #   - the repos apply token can set a property only the organisation may set; the org apply token can reopen a pull request
 #   - the identity and repos plans read with the provider's new client; the applies and the org plan keep the legacy one
@@ -75,20 +77,59 @@ check "org plans only on main" '.jobs["plan-org"].if | test("inputs.drift != tru
 
 # Each job runs in the environment its identities and App are scoped to: the cloud trust and the App secret name it.
 check "each job runs in its own environment" '
-  (.jobs["plan-identity"].environment == "identity-plan") and (.jobs["apply-identity"].environment == "identity-apply") and
+  (.jobs["plan-identity"].environment ==
+    "${{ needs.changes.outputs.identity-app == '"'elevated'"' && '"'identity-apply'"' || '"'identity-plan'"' }}") and
+  (.jobs["apply-identity"].environment == "identity-apply") and
   (.jobs["plan-repos"].environment == "repos-plan") and (.jobs["apply-repos"].environment == "repos-apply") and
   (.jobs["plan-org"].environment == "org-plan") and (.jobs["apply-org"].environment == "org-apply")'
+# An environment chosen by an expression counts as each environment it names.
 check "the cloud sign-in happens only in the six environments" '
-  [.jobs[] | select(any(.steps[]; (.uses // "") | test("/cloud-login$"))) | .environment] | sort ==
+  [.jobs[] | select(any(.steps[]; (.uses // "") | test("/cloud-login$"))) | .environment |
+    if startswith("${{") then (scan("\u0027([a-z]+-(?:plan|apply))\u0027") | .[0]) else . end] | unique ==
     ["identity-apply", "identity-plan", "org-apply", "org-plan", "repos-apply", "repos-plan"]'
 check "every job that signs in to the cloud gets its GitHub App token in the same job, after it" '
   [.jobs[] | select(any(.steps[]; (.uses // "") | test("/cloud-login$"))) | .steps | map(.uses // "") |
     (map(test("/cloud-login$")) | index(true)) as $login | (map(test("/github-app-token$")) | index(true)) as $token |
     $login != null and $token != null and $login < $token] | all'
 
-# The plans of a pull request hold no permission input: the read-only App then gives a read-only token.
+# The plans of a pull request hold no permission input: the read-only App then gives a read-only token. The identity plan's
+# elevated token, for membership: identity-provider, is checked below.
 check "preview and drift jobs ask for no expanded App permission" '
-  [.jobs["plan-identity", "plan-repos", "drift"].steps[] | select((.uses // "") | test("/github-app-token$")) | .with | keys - ["client-id", "private-key", "owner"]] | all(length == 0)'
+  [.jobs["plan-identity", "plan-repos", "drift"].steps[] | select((.uses // "") | test("/github-app-token$")) |
+    select((.if // "") != "needs.changes.outputs.identity-app == '"'elevated'"'") |
+    .with | keys - ["client-id", "private-key", "owner"]] | all(length == 0)'
+
+# membership: identity-provider or team_sync: true. GitHub requires Members write to read the identity provider's groups and a
+# team's links to them, so scripts/changed-roots.sh sets identity-app=elevated, and the identity plan runs in identity-apply with
+# the elevated App, on main only, after the same recheck as the applies; a pull request or a drift run holds it back
+# (identity-held) and the overview and the drift report say so.
+check "changes says which App identity plans with, and whether it was held back" '
+  .jobs.changes.outputs["identity-app"] == "${{ steps.roots.outputs.identity-app }}" and
+  .jobs.changes.outputs["identity-held"] == "${{ steps.roots.outputs.identity-held }}"'
+check "the identity plan reaches the elevated App on main only" '
+  .jobs["plan-identity"].if | test("needs.changes.outputs.identity == .true. &&") and
+    test("needs.changes.outputs.identity-app != .elevated. [|][|]") and test("inputs.drift != true") and
+    test("github.ref == .refs/heads/main.")'
+check "the identity plan takes the read-only token with member files and the elevated one with identity-provider, never both" '
+  [.jobs["plan-identity"].steps[] | select((.uses // "") | test("/github-app-token$"))] |
+    length == 2 and
+    (.[0].if == "needs.changes.outputs.identity-app != '"'elevated'"'") and
+    ((.[0].with | keys) == ["client-id", "owner", "private-key"]) and
+    (.[1].if == "needs.changes.outputs.identity-app == '"'elevated'"'")'
+check "the elevated identity plan token asks for what the identity apply token asks for" "
+  ($(printf '[.jobs["plan-identity"].steps[] | select((.uses // "") | test("/github-app-token$")) | .with][1]') | del(.[\"client-id\", \"private-key\", \"owner\"])) ==
+  ($(printf '[.jobs["apply-identity"].steps[] | select((.uses // "") | test("/github-app-token$")) | .with][0]') | del(.[\"client-id\", \"private-key\", \"owner\"]))"
+check "the elevated identity plan rechecks identity-apply before its cloud sign-in" '
+  .jobs["plan-identity"] | .permissions.actions == "read" and
+    (.steps | (map(((.run // "") | contains("scripts/check-apply-mode.sh") and endswith(" identity-apply")) and
+                   .if == "needs.changes.outputs.identity-app == '"'elevated'"'") | index(true)) as $guard |
+      (map((.uses // "") | endswith("/cloud-login")) | index(true)) as $login |
+      $guard != null and $login != null and $guard < $login)'
+check "a held-back identity is named in the overview and in the drift report" '
+  (.jobs.overview.if | contains("needs.changes.outputs.identity-held == '"'true'"'")) and
+  (.jobs.overview.steps[] | select(.id == "roots") | .env.IDENTITY_HELD == "${{ needs.changes.outputs.identity-held }}") and
+  (.jobs.overview.steps[] | select((.uses // "") | test("/terraform-overview$")) | .with["not-planned"] == "${{ steps.roots.outputs.not-planned }}") and
+  (.jobs.drift.steps[] | select(.name == "Drift report") | .env.IDENTITY_HELD == "${{ needs.changes.outputs.identity-held }}")'
 
 # A token with a permission input is the elevated App: it is requested only by jobs that run on a push to main, or that need such a job.
 check "a token with permissions never reaches a pull request" '
@@ -97,7 +138,7 @@ check "a token with permissions never reaches a pull request" '
     onpush or (needs_list | length > 0 and all(. as $n | $jobs[$n] | onpush))] | all'
 
 check "drift requires a read-only plan, keeps no saved plan and cannot reach apply" '
-  (.jobs.drift.needs | sort == ["plan-identity", "plan-repos"]) and
+  (.jobs.drift.needs | sort == ["changes", "plan-identity", "plan-repos"]) and
   (.env.ON_MAIN | test("inputs.drift != true") and test("refs/heads/main")) and
   (all(.jobs["plan-identity", "plan-repos"].steps[] | select((.uses // "") | test("/terraform-plan$"));
        .with.save | contains("env.ON_MAIN"))) and

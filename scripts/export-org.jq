@@ -53,6 +53,9 @@ def bullets($items): if ($items | length) == 0 then "- none" else $items | map("
 
 . as $raw
 | ($raw.identity_provider == true) as $idp
+# Team synchronization: the teams GitHub fills from identity provider groups, and those whose groups could not be read.
+| ([$raw.teams[] | select((.team_sync_groups | type) == "array" and (.team_sync_groups | length) > 0) | .slug]) as $synced
+| ([$raw.teams[] | select(.team_sync_groups == "unreadable" and (.slug | startswith("ent:") | not)) | .slug]) as $sync_unreadable
 | ($raw.member_logins = ($raw.members | map(.login))) as $raw
 # Organisation roles by team, as the names a team file uses.
 | (["security_manager", "all_repo_read", "all_repo_triage", "all_repo_write", "all_repo_maintain", "all_repo_admin"]) as $repo_wide
@@ -117,12 +120,13 @@ def bullets($items): if ($items | length) == 0 then "- none" else $items | map("
 
 # Teams, and who is in them.
 | [$raw.teams[] | select(.slug | IN($enterprise[]) | not) |
-    {slug, name, description: (.description // ""), leads: ([.members[]? | select(.role == "maintainer") | .login] | if length > 0 then . else null end), notifications: (if .notification_setting == "notifications_disabled" then "notifications_disabled" else null end), idp_group: (if $idp then .idp_group else null end), org_roles: ($roles_of[.slug] // null)} | drop_nulls] as $team_files
+    {slug, name, description: (.description // ""), leads: ([.members[]? | select(.role == "maintainer") | .login] | if length > 0 then . else null end), notifications: (if .notification_setting == "notifications_disabled" then "notifications_disabled" else null end), idp_group: (if $idp then .idp_group else null end), team_sync_groups: (if .slug | IN($synced[]) then .team_sync_groups else null end), org_roles: ($roles_of[.slug] // null)} | drop_nulls] as $team_files
 | ([$raw.teams[] | .slug as $s | .members[]? | {login, slug: $s, role}] | group_by(.login)
     | map(.[0].login as $l | ($raw.members | any(.login == $l and .role == "admin")) as $owner
-        | {key: $l, value: (map(select(.slug | IN($managed_team_slugs[]))
+        | {key: $l, value: (map(select((.slug | IN($managed_team_slugs[])) and (.slug | IN($synced[]) | not))
             # Only an Owner stays a team maintainer; for anyone else the team file names a lead instead. GitHub stores an Owner as
-            # maintainer of every team they join, whichever list shows them.
+            # maintainer of every team they join, whichever list shows them. No member file names a synchronized team: its
+            # groups fill it.
             | {key: .slug, value: (if $owner then "maintainer" elif .role == "maintainer" then "member" else .role end)}) | from_entries)})
     | from_entries) as $member_teams
 
@@ -175,7 +179,7 @@ def bullets($items): if ($items | length) == 0 then "- none" else $items | map("
 | ($rulesets | map(select(.file)) | to_entries | map(.value + {key: (.value.name | slugify)})) as $ruleset_files
 
 # The organisation files: membership (organization.yaml), settings and Actions (org/settings.yaml, org/actions.yaml).
-| ({membership: (if $idp then "identity-provider" else "files" end)}) as $organization
+| ({membership: (if $idp then "identity-provider" else "files" end), team_sync: (if ($synced | length) > 0 then true else null end)} | drop_nulls) as $organization
 | (if $raw.settings.billing_email then ($raw.settings | {
         billing_email, name, description, company, blog, email, location, twitter_username,
         has_organization_projects, has_repository_projects, default_repository_permission,
@@ -222,6 +226,7 @@ def bullets($items): if ($items | length) == 0 then "- none" else $items | map("
       "| --- | --- |",
       "| Members (\(if $idp then "records only: the identity provider owns membership" else "applied" end)) | \($raw.members | length) |",
       "| Teams | \($team_files | length) |",
+      (if $idp then empty elif $raw.team_sync_read == "refused" then "| Teams synchronized from identity provider groups | not read: see Not exported |" else "| Teams synchronized from identity provider groups | \($synced | length)\(if ($sync_unreadable | length) > 0 then " (\($sync_unreadable | length) not readable: see Not exported)" else "" end) |" end),
       "| Repositories (archived and unreadable left out) | \($repos | length) |",
       "| External collaborators | \($externals | length) |",
       "| Ignored teams (hold an organisation role that reaches every repository) | \($role_ignored | length) |",
@@ -312,7 +317,7 @@ def bullets($items): if ($items | length) == 0 then "- none" else $items | map("
       bullets([$raw.teams[] | select(.slug | IN($enterprise[]) | not) | select(.privacy == "secret" or .parent != null) | "\(.slug):\(if .privacy == "secret" then " secret" else "" end)\(if .parent then " child of \(.parent)" else "" end)"]),
       "",
       (if $idp then empty else
-        "### Teams with no members\n\nThe provider cannot manage an empty team's members, so the policy refuses it. Add a member, or delete the team.\n\n" + bullets([$team_files[] | select(.slug as $s | [$member_teams[] | has($s)] | any | not) | .slug]) + "\n"
+        "### Teams with no members\n\nThe provider cannot manage an empty team's members, so the policy refuses it. Add a member, or delete the team.\n\n" + bullets([$team_files[] | select(.team_sync_groups == null) | select(.slug as $s | [$member_teams[] | has($s)] | any | not) | .slug]) + "\n"
       end),
       "### Enterprise teams",
       "",
@@ -333,6 +338,8 @@ def bullets($items): if ($items | length) == 0 then "- none" else $items | map("
       "- Organisation properties of a type the files do not hold: \(bullets([$schema_all[] | select(.value_type | IN("string", "single_select", "true_false") | not) | "\(.property_name) (\(.value_type))"]) | if . == "- none" then "none" else "\n" + (split("\n") | map("  " + .) | join("\n")) end)",
       (if $raw.org_role_teams == null then "- Organisation roles could not be read (needs an Owner), so a team that holds one is exported as a normal team" else empty end),
       (if $raw.rulesets == null then "- Organisation rulesets could not be read (needs an Owner)" else empty end),
+      (if $raw.team_sync_read == "refused" then "- Team synchronization groups could not be read: GitHub refused the first team's, so no other team was read. An organisation without team synchronization refuses them, and so does a token without organisation Members write (an Owner's). If the organisation uses team synchronization, export again with an Owner's token, or set `team_sync: true` in org/organization.yaml and copy each linked team's groups from `gh api orgs/\($raw.org)/teams/<slug>/team-sync/group-mappings` into `team_sync_groups`" else empty end),
+      (if ($sync_unreadable | length) > 0 then "- Team synchronization groups could not be read for these teams (needs organisation Members write, so an Owner's token; an organisation without team synchronization refuses the read too). If the organisation uses team synchronization, set `team_sync: true` in org/organization.yaml and copy each linked team's groups from `gh api orgs/\($raw.org)/teams/<slug>/team-sync/group-mappings` into `team_sync_groups`: \(bullets($sync_unreadable) | "\n" + (split("\n") | map("  " + .) | join("\n")))" else empty end),
       "",
       "## Next",
       "",

@@ -28,3 +28,5 @@ invalid-control-repository-no-actions control-repository-runs-actions
 invalid-actions-disabled control-repository-runs-actions
 invalid-duplicate-id identity-id-is-unique
 invalid-idp-group-with-member-files idp-group-needs-identity-provider
+invalid-team-sync-groups-without-team-sync team-sync-needs-team-sync
+invalid-synced-team-with-member-files synced-team-takes-no-member-files

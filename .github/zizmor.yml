@@ -1,0 +1,7 @@
+# zizmor: the security audit of the workflows and actions (pre-commit hook, so CI runs it too). A finding is fixed, or ignored
+# where it stands with the reason (# zizmor: ignore[<audit>]); only audits that do not fit the whole repository are turned off here.
+rules:
+  # The local actions are called as ./.github/actions/<name>. GitHub's newer $/ form says the same, but ./ works on every GitHub,
+  # GitHub Enterprise Server included, and actionlint checks it.
+  self-repository:
+    disable: true

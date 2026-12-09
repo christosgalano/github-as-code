@@ -54,6 +54,22 @@ membership := m if {
 
 membership_from_files if membership == "files"
 
+# Whether the organisation uses team synchronization (org/organization.yaml says team_sync: true): a team can then take its
+# members from identity provider groups. Only with membership from files; the schema refuses it with identity-provider.
+team_sync if {
+	membership_from_files
+	some file in input
+	endswith(file.path, "org/organization.yaml")
+	file.contents.organization.team_sync == true
+}
+
+# The teams that name team synchronization groups: GitHub fills them from the groups, so no member file names them.
+synced_teams contains slug if {
+	some slug, team in teams
+	is_object(team)
+	object.get(team, "team_sync_groups", null) != null
+}
+
 # Whether the organisation has GitHub Secret Protection for private and internal repositories (org/organization.yaml); without the
 # file, or the field, it has not.
 secret_protection if {

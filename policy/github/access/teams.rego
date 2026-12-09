@@ -12,10 +12,13 @@ problem contains msg if {
 
 # METADATA
 # title: A team has members.
-# description: A team no member file names is never created empty. With membership from the identity provider, its groups fill the teams.
+# description: |
+#  A team no member file names is never created empty. With membership from the identity provider, its groups fill the teams;
+#  with team synchronization, a team's team_sync_groups fill it.
 problem contains msg if {
 	membership_from_files
 	some slug, _ in teams
+	not slug in synced_teams
 	count(team_members(slug)) == 0
 	msg := sprintf("team-has-members: %s", [slug])
 }
@@ -29,6 +32,32 @@ problem contains msg if {
 	is_object(team)
 	object.get(team, "idp_group", null) != null
 	msg := sprintf("idp-group-needs-identity-provider: %s", [slug])
+}
+
+# METADATA
+# title: A team takes team synchronization groups only when the organisation uses team synchronization.
+# description: |
+#  team_sync_groups link a team to identity provider groups, which only an organisation with team synchronization has (team_sync:
+#  true in org/organization.yaml, with membership from files). Enterprise Managed Users name an idp_group instead.
+problem contains msg if {
+	not team_sync
+	some slug in synced_teams
+	msg := sprintf("team-sync-needs-team-sync: %s", [slug])
+}
+
+# METADATA
+# title: No member file names a synchronized team.
+# description: |
+#  GitHub fills a team that names team_sync_groups from its groups and refuses any other change to its members, so a member
+#  file that names it would never be applied. The person joins one of the team's groups in the identity provider instead.
+problem contains msg if {
+	some login, member in members
+	is_object(member)
+	teams_of := object.get(member, "teams", {})
+	is_object(teams_of)
+	some slug, _ in teams_of
+	slug in synced_teams
+	msg := sprintf("synced-team-takes-no-member-files: %s joins %s, whose members come from its identity provider groups", [login, slug])
 }
 
 # METADATA
@@ -73,14 +102,24 @@ problem contains msg if {
 # title: A team's lead is one of its members.
 # description: |
 #  The lead confirms requests to join the team or for its repositories, so the lead's member file names the team. With
-#  membership from the identity provider there are no member files to check against.
+#  membership from the identity provider there are no member files to check against. A synchronized team takes its members from
+#  its groups, which no file lists, so its lead (a contact here, not a GitHub role) is checked to be a member of the organisation.
 problem contains msg if {
 	membership_from_files
 	some slug, team in teams
 	is_object(team)
+	not slug in synced_teams
 	some lead in object.get(team, "leads", [])
 	not lower(lead) in {lower(login) | some login in team_members(slug)}
 	msg := sprintf("team-lead-is-a-member: %s in %s", [lead, slug])
+}
+
+problem contains msg if {
+	membership_from_files
+	some slug in synced_teams
+	some lead in object.get(teams[slug], "leads", [])
+	not lower(lead) in member_logins_lower
+	msg := sprintf("team-lead-is-a-member: %s in %s has no member file", [lead, slug])
 }
 
 # METADATA

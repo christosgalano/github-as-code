@@ -43,6 +43,12 @@ locals {
       description          = try(t.description, "")
       notification_setting = try(t.notifications, "notifications_enabled")
       idp_group            = try(t.idp_group, null)
+      # The identity provider groups GitHub fills the team from with team synchronization, as the provider names their fields.
+      team_sync_groups = [for g in try(t.team_sync_groups, []) : {
+        group_id          = tostring(g.id)
+        group_name        = g.name
+        group_description = try(g.description, "")
+      }]
     }
   }
 

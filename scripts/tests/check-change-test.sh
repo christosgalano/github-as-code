@@ -263,6 +263,94 @@ code=0
 "$root/scripts/check-change.py" "$base" "$head" --base-policy-data "$tmp/$n" --head-policy-data "$tmp/missing" >/dev/null 2>&1 || code=$?
 [ "$code" -eq 2 ] || { echo "check-change test failed: a missing policy data directory should exit 2, got $code"; status=1; }
 
+# --- group-change-alone
+synced() { # file, group ids...: a team linked to team synchronization groups
+  local file="$1"
+  shift
+  printf 'slug: qa\nleads: [lead]\nteam_sync_groups:\n' >"$file"
+  for id in "$@"; do printf '  - {id: "%s", name: Group %s, description: ""}\n' "$id" "$id" >>"$file"; done
+}
+fresh
+synced "$base/teams/qa.yaml" g1
+synced "$head/teams/qa.yaml" g1 g2
+passes "a synced team's groups change alone"
+printf 'name: tool\nteam: platform-admins\nvisibility: private\ndescription: another\naccess:\n  platform-admins: admin\n  web: push\n' >"$head/repos/tool.yaml"
+fails "a synced team's groups change with a repository" group-change-alone "teams/qa.yaml changes its identity provider groups, and the pull request also changes repos/tool.yaml"
+fresh
+synced "$base/teams/qa.yaml" g1
+printf 'slug: qa\nleads: [lead]\n' >"$head/teams/qa.yaml"
+passes "a synced team's groups removed alone (its members come from member files again)"
+printf 'slug: qa\nleads: [other]\n' >"$head/teams/qa.yaml"
+fails "a synced team's groups removed with another change to the team" group-change-alone "teams/qa.yaml (leads)"
+fresh
+synced "$base/teams/qa.yaml" g1
+synced "$head/teams/qa.yaml" g1
+synced "$head/teams/ops.yaml" g9
+printf 'name: tool\nteam: platform-admins\nvisibility: private\ndescription: another\naccess:\n  platform-admins: admin\n  web: push\n' >"$head/repos/tool.yaml"
+passes "a new synced team, and a synced team whose groups stay, with other changes"
+fresh
+printf 'slug: qa\nleads: [lead]\n' >"$base/teams/qa.yaml"
+synced "$head/teams/qa.yaml" g1
+printf 'name: tool\nteam: platform-admins\nvisibility: private\ndescription: another\naccess:\n  platform-admins: admin\n  web: push\n' >"$head/repos/tool.yaml"
+passes "groups added to a team that had none, with other changes"
+fresh
+printf 'slug: web-devs\nidp_group: Web Developers\n' >"$base/teams/web-devs.yaml"
+printf 'slug: web-devs\nidp_group: Web Engineers\n' >"$head/teams/web-devs.yaml"
+passes "an EMU team's idp_group changes alone"
+rm "$head/teams/old.yaml"
+fails "an EMU team's idp_group changes with a team removal" group-change-alone "also changes teams/old.yaml"
+# Member files, external collaborators and the organisation files count as other changes too.
+member() { # file, login, teams...: a member file naming its teams
+  local file="$1" login="$2"
+  shift 2
+  mkdir -p "$(dirname "$file")"
+  printf 'login: %s\nrole: member\n' "$login" >"$file"
+  [ "$#" -eq 0 ] || printf 'teams:\n' >>"$file"
+  for t in "$@"; do printf '  %s: member\n' "$t" >>"$file"; done
+}
+fresh
+synced "$base/teams/qa.yaml" g1
+synced "$head/teams/qa.yaml" g2
+member "$base/members/example-dev.yaml" example-dev web
+member "$head/members/example-dev.yaml" example-dev web
+passes "a synced team's groups change alone, member files unchanged"
+member "$head/members/newbie.yaml" newbie web
+fails "a synced team's groups change with a new member file" group-change-alone "also changes members/newbie.yaml"
+fresh
+synced "$base/teams/qa.yaml" g1
+synced "$head/teams/qa.yaml" g2
+member "$base/members/example-dev.yaml" example-dev web
+member "$head/members/example-dev.yaml" example-dev web qa
+fails "a synced team's groups change, and a member file names the team (it keeps groups)" group-change-alone "also changes members/example-dev.yaml"
+fresh
+synced "$base/teams/qa.yaml" g1
+synced "$head/teams/qa.yaml" g2
+mkdir -p "$head/externals"
+printf 'login: example-vendor\ncompany: Example\n' >"$head/externals/example-vendor.yaml"
+fails "a synced team's groups change with an external collaborator" group-change-alone "also changes externals/example-vendor.yaml"
+fresh
+synced "$base/teams/qa.yaml" g1
+synced "$head/teams/qa.yaml" g2
+printf 'organization:\n  membership: files\n  team_sync: true\n' >"$base/org/organization.yaml"
+printf 'organization:\n  membership: files\n  team_sync: true\n  secret_protection: true\n' >"$head/org/organization.yaml"
+fails "a synced team's groups change with organization.yaml" group-change-alone "also changes org/organization.yaml"
+# Back to the member files: the team's people name it in their files, in the same pull request, and nothing else changes there.
+fresh
+synced "$base/teams/qa.yaml" g1
+printf 'slug: qa\nleads: [lead]\n' >"$head/teams/qa.yaml"
+member "$base/members/example-dev.yaml" example-dev web
+member "$head/members/example-dev.yaml" example-dev web qa
+member "$base/members/example-qa.yaml" example-qa
+member "$head/members/example-qa.yaml" example-qa qa
+passes "a synced team's groups removed, its people's member files name it"
+printf 'login: example-dev\nrole: admin\nteams:\n  web: member\n  qa: member\n' >"$head/members/example-dev.yaml"
+fails "a synced team's groups removed, and a member file changes more than its teams" group-change-alone "also changes members/example-dev.yaml"
+member "$head/members/example-dev.yaml" example-dev qa
+fails "a synced team's groups removed, and a member file leaves another team" group-change-alone "also changes members/example-dev.yaml"
+member "$head/members/example-dev.yaml" example-dev web qa
+member "$head/members/newbie.yaml" newbie qa
+fails "a synced team's groups removed, with a new member file" group-change-alone "also changes members/newbie.yaml"
+
 # --- exit codes
 fresh
 code=0

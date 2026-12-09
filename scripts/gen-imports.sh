@@ -14,13 +14,16 @@
 # files in config/ are written.
 #
 # With `membership: identity-provider` in org/organization.yaml the identity root adopts no membership and no team members: the
-# identity provider owns them. It adopts the group mapping of a team that is already linked to its group.
+# identity provider owns them. It adopts the group mapping of a team that is already linked to its group. With `team_sync: true`
+# (and member files) it adopts the team synchronization groups of a team whose file names team_sync_groups and that GitHub
+# already links to groups; that read needs organisation Members write (an Owner's token has it), and the team's members are
+# not imported, as GitHub manages them.
 #
 # Output (identity and repos): one `locals { adopt = { <resource type> = { "<key>" = "<id>" } } }` map per resource type, then one
 # `import` block per type that reads it, filtered to the keys the configuration defines (a file removed later does not break the
 # plan). The keys are the root's for_each keys: the lowercased file name for members, teams and repositories, "repo/prop" for
 # properties, "role/team" and "role/login" for roles. The filters read the root's own maps (identity: `local.members`,
-# `local.teams`, `local.active_team_members`, `local.team_org_roles`, `local.user_org_roles`) or the config module's outputs (repos:
+# `local.teams`, `local.active_team_members`, `local.team_sync_groups`, `local.team_org_roles`, `local.user_org_roles`) or the config module's outputs (repos:
 # `module.config.repos`, `.repo_properties`, `.dependabot_alerts`, `.dependabot_security_updates`); set GEN_IMPORTS_CONFIG_REF to
 # read them from somewhere else. The org root gets plain blocks, keyed by file name.
 #
@@ -33,7 +36,8 @@
 # github_organization_role_team and _user <role id>:<slug or login>; github_repository, github_repository_collaborators,
 # github_repository_vulnerability_alerts and github_repository_dependabot_security_updates the repository name;
 # github_repository_custom_property <org>:<repo>:<property>; github_organization_custom_properties the property name;
-# github_emu_group_mapping <group id>:<team slug> (membership: identity-provider); github_organization_ruleset the ruleset id; github_organization_settings the organisation's id;
+# github_emu_group_mapping <group id>:<team slug> (membership: identity-provider); github_team_sync_group_mapping the team slug
+# (team_sync: true); github_organization_ruleset the ruleset id; github_organization_settings the organisation's id;
 # github_organization_repository_role the role id (GET /orgs/<org>/custom-repository-roles); github_actions_organization_permissions
 # and github_actions_organization_workflow_permissions the organisation's name.
 #
@@ -52,13 +56,16 @@ config="${3:-config}"
 # repos root reads the config module's outputs directly.
 case "$unit" in repos) cfg="${GEN_IMPORTS_CONFIG_REF:-module.config}" ;; *) cfg="${GEN_IMPORTS_CONFIG_REF:-local}" ;; esac
 
-# The membership mode from org/organization.yaml: files (the default) or identity-provider.
-membership() {
-  local f="${config}/org/organization.yaml" m=""
-  [ -f "$f" ] && m="$(awk '/^  membership:/ { sub(/^  membership:[[:space:]]*/, ""); gsub(/["#].*$|[[:space:]]+$/, ""); print; exit }' "$f")"
-  echo "${m:-files}"
-}
-mode="$(membership)"
+# The membership mode (files, the default, or identity-provider) and team synchronization from org/organization.yaml, read as
+# every script reads them (scripts/org-mode.sh, which stops on a form it cannot read). team_sync holds only with membership from
+# files (the schema refuses it otherwise).
+organization="${config}/org/organization.yaml"
+[ -f "$organization" ] || organization=/dev/null
+org_mode="$("$(dirname "${BASH_SOURCE[0]}")/org-mode.sh" "$organization")" ||
+  { echo "gen-imports.sh: cannot read ${config}/org/organization.yaml" >&2; exit 2; }
+mode="$(sed -n 's/^membership=//p' <<<"$org_mode")"
+team_sync=false
+[ "$mode" = files ] && grep -qx 'team_sync=true' <<<"$org_mode" && team_sync=true
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
@@ -149,6 +156,17 @@ identity() {
         if [ "$mode" = files ]; then
           # The resource exists only for a team with an active member in the files: a pending invitation is no member yet.
           if team_has_active_member "$slug"; then add github_team_members "$(lc "$slug")" "$id"; fi
+          # A team whose file names team synchronization groups, already linked to groups live: the mapping is imported by slug.
+          if [ "$team_sync" = true ] && grep -qE '^team_sync_groups:' "${config}/teams/${slug}.yaml"; then
+            get "orgs/${org}/teams/${slug}/team-sync/group-mappings" '.groups | length'
+            case "$ST" in
+              ok) [ "${GOT:-0}" -eq 0 ] || add github_team_sync_group_mapping "$(lc "$slug")" "$slug" ;;
+              *)
+                ERR="${ERR:-HTTP 404: team synchronization is off, or the token lacks organisation Members write}"
+                unreadable "team synchronization groups of team ${slug}"
+                ;;
+            esac
+          fi
         else
           # A team already linked to its group: the mapping is imported as <group id>:<slug>.
           get "orgs/${org}/teams/${slug}/external-groups" '.groups[0].group_id // empty'
@@ -393,6 +411,8 @@ case "$unit" in
     identity
     if [ "$mode" = files ]; then
       people=(github_membership "contains(keys(${cfg}.members), k)" github_team_members "length(try(${cfg}.active_team_members[k], {})) > 0")
+      [ "$team_sync" = false ] ||
+        people+=(github_team_sync_group_mapping "${cfg}.team_sync && contains(keys(${cfg}.team_sync_groups), k)")
     else
       people=(github_emu_group_mapping "contains(keys(${cfg}.team_idp_groups), k)")
     fi

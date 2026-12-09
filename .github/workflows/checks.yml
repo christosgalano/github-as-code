@@ -1,6 +1,6 @@
 # Static checks of every change: Terraform (fmt, validate, tflint, test) of the three roots, Trivy, the policy (OPA, regal,
-# conftest over config/, the change checks against the base branch), pre-commit (YAML, JSON Schema, Markdown, Rego format and actionlint),
-# the scripts, the tests of the actions and a read-only org plan against a stub GitHub API.
+# conftest over config/, the change checks against the base branch), pre-commit (YAML, JSON Schema, Markdown, Rego format,
+# actionlint and zizmor), the scripts, the tests of the actions and a read-only org plan against a stub GitHub API.
 # Nothing here signs in to a cloud or to the organisation, so it runs on every pull request with a read-only token.
 # Require the `checks` job (the gate) in the branch ruleset: its name stays the same whatever runs behind it.
 name: checks
@@ -54,8 +54,9 @@ jobs:
           fi
           files="$(git diff --no-renames --name-only "$BASE_SHA" HEAD)"
           changed() { if grep -qE "$1" <<<"$files"; then echo true; else echo false; fi; }
+          tf_paths='^(terraform/|tests/github-api/|config/org/|policy/github/plan/identity/|[.]terraform-version$|[.]tflint[.]hcl$|[.]github/)'
           {
-            echo "tf=$(changed '^(terraform/|tests/github-api/|config/org/|[.]terraform-version$|[.]tflint[.]hcl$|[.]github/)')"
+            echo "tf=$(changed "$tf_paths")"
             echo "scan=$(changed '^(terraform/|[.]github/|trivy[.]yaml$)')"
             echo "actions=$(changed '^([.]github/|tests/actions/|[.]terraform-version$)')"
           } >> "$GITHUB_OUTPUT"
@@ -89,8 +90,16 @@ jobs:
         with:
           python-version: '3.13'
 
+      - name: Install conftest
+        env:
+          VERSION: ${{ env.CONFTEST_VERSION }}
+        run: .github/actions/conftest/install.sh
+
       - name: Plan the org root against a stub GitHub API
         run: python3 tests/github-api/plan.py
+
+      - name: Apply each root against a fake GitHub API and read it back
+        run: python3 tests/github-api/converge.py
 
   trivy:
     name: trivy
@@ -205,7 +214,7 @@ jobs:
       - name: Install actionlint
         run: .github/scripts/install-actionlint.sh
 
-      - name: Run pre-commit (YAML, JSON Schema, Markdown, Rego format and actionlint)
+      - name: Run pre-commit (YAML, JSON Schema, Markdown, Rego format, actionlint and zizmor)
         env:
           # The policy job checks config with the base branch's policy on pull requests.
           SKIP: config-policy

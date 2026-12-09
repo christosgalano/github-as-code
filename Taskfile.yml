@@ -61,7 +61,7 @@ tasks:
       - |
         for test in scripts/tests/*.sh; do
           echo "== $test"
-          bash "$test"
+          "$test"
         done
 
   terraform:
@@ -85,9 +85,10 @@ tasks:
       - shellcheck -x -S warning .github/actions/*/*.sh .github/scripts/*.sh
 
   github-api:
-    desc: Plan the org root against a loopback GitHub API with the pinned provider
+    desc: Plan the org root, and apply and read back every root, against a loopback GitHub API with the pinned provider
     cmds:
       - python3 tests/github-api/plan.py
+      - python3 tests/github-api/converge.py
 
   action-tests:
     desc: Test the actions (real terraform, stub aws and az; no cloud, no credentials)
