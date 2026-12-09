@@ -22,7 +22,11 @@ case "$1" in
       exit 1
     fi
     [ -z "${STUB_INJECT:-}" ] || echo "${STUB_INJECT}"
-    echo "Plan: 1 to add, 0 to change, 0 to destroy."
+    if [ "${STUB_OUTPUTS_ONLY:-}" = true ]; then
+      printf 'Changes to Outputs:\n  ~ imported_environments = {} -> {}\n'
+    else
+      echo "Plan: 1 to add, 0 to change, 0 to destroy."
+    fi
     exit "${STUB_EXIT:-2}"
     ;;
   version) echo '{"terraform_version":"9.9.9"}' ;;
@@ -58,6 +62,11 @@ assert_contains "failing policy: summary includes the reason" "$(cat "$(output_v
 if stub_plan policychangesplan SAVE=true PLAN_CHECK_COMMAND='printf unexpected >tfplan'; then fail "policy cannot change the saved plan"; else pass "policy cannot change the saved plan"; fi
 assert_contains "plan mutation explains why it is blocked" "$(cat "$(output_value "${WORK}/policychangesplan.out" note-path)")" "Policy changed the saved plan."
 assert_eq "plan mutation leaves no artifact" "" "$(output_value "${WORK}/policychangesplan.out" artifact-dir)"
+stub_plan outputsonly SAVE=true STUB_OUTPUTS_ONLY=true PLAN_CHECK_COMMAND='exit 1'
+assert_eq "outputs only: nothing to apply" "false" "$(output_value "${WORK}/outputsonly.out" has_changes)"
+assert_eq "outputs only: reported as no changes" "no-changes" "$(jq -r .status "$(output_value "${WORK}/outputsonly.out" status-dir)/status.json")"
+assert_no_file "outputs only: no plan file is kept" "${WORK}/outputsonly-dir/tfplan"
+assert_eq "outputs only: no artifact to store" "" "$(output_value "${WORK}/outputsonly.out" artifact-dir)"
 stub_plan policynochange STUB_EXIT=0 PLAN_CHECK_COMMAND='exit 1'
 assert_eq "no-change plans skip policy as before" "no-changes" "$(jq -r .status "$(output_value "${WORK}/policynochange.out" status-dir)/status.json")"
 

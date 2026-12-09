@@ -124,7 +124,13 @@ refuse_plan() { # <policy-failed|failed> <reason>
   exit 1
 }
 
-case "${code}" in
+# Terraform exits 2 when only outputs change, with no "Plan:" line. That changes no resource: nothing to review or apply, and
+# not drift (an output can follow a live input, such as the environments that already exist).
+if [ "${code}" = 2 ] && [[ "${plan_line}" != Plan:* ]]; then
+  rm -f "${plan_file}"
+  echo "Only outputs change: nothing to apply."
+  write_status no-changes "No resource changes; only outputs change."
+else case "${code}" in
   0)
     echo "No changes: nothing to apply."
     write_status no-changes "${plan_line:-No changes.}"
@@ -173,4 +179,4 @@ case "${code}" in
     echo "::error::terraform plan failed with exit code ${code}" >&2
     exit "${code}"
     ;;
-esac
+esac; fi
