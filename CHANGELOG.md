@@ -18,6 +18,10 @@ that needs an adopter to edit their configuration is a major one.
 
 - An approval guard in every job that waits for an approval (`scripts/approval-guard.py`). Prevent self-review stops only whoever
   started the run, which on `main` is whoever merged, so an author could approve their own change once someone else merged it.
+- A hygiene report section, **Secret scanning and push protection**: repositories with a file whose secret scanning or push
+  protection is off on GitHub while the file leaves it on. Public repositories always; private and internal ones with
+  `secret_protection: true` (GitHub Secret Protection or Advanced Security). The `repos` root sends both only at creation, so
+  this shows an adopted repository without them, and one turned off since.
 
 ## 0.4.0 - 2026-12-09
 

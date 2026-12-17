@@ -55,7 +55,9 @@ new repository is created with): a secret is refused at the push, before it reac
 repository, and on a private or internal one only with GitHub Secret Protection (or Advanced Security). `secret_protection: true` in
 `config/org/organization.yaml` says the organisation has it; without it, a new private or internal repository is created without
 them, because GitHub refuses the request, and the policy warns when a new file asks for them
-(`secret-protection-is-available`). The organisation's own scan (a workflow in a repository it chooses, for example
+(`secret-protection-is-available`). The `repos` root sends them only when it creates a repository, so a repository adopted
+without them, or with one turned off since, is a finding of the hygiene report
+([secret scanning and push protection](../../operations/daily-check.md#the-sections)). The organisation's own scan (a workflow in a repository it chooses, for example
 gitleaks or trufflehog) is a required workflow of the `secret-scan` ruleset, on every repository whose `secret_scanning` property is
 `true`; the ruleset ships with the workflow commented out until that repository exists.
 

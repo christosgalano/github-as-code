@@ -86,10 +86,16 @@ evil = "evil`<b>x</b>@root\n# injected"
 P = re.sub(r"^(orgs|repos)/[^/]+", r"\1/O", path)
 pages = {
     "orgs/O/repos?type=all&per_page=100": [
-        [{"name": "app-api", "archived": False, "pushed_at": "2026-12-01T00:00:00Z"},
-         {"name": "Old-Tool", "archived": False, "pushed_at": "2024-05-01T00:00:00Z"}],
-        [{"name": "no-file", "archived": False, "pushed_at": "2026-11-01T00:00:00Z"},
-         {"name": "gone", "archived": True, "pushed_at": "2020-01-01T00:00:00Z"}]],
+        [{"name": "app-api", "archived": False, "pushed_at": "2026-12-01T00:00:00Z", "visibility": "public",
+          "security_and_analysis": {"secret_scanning": {"status": "enabled"},
+                                    "secret_scanning_push_protection": {"status": "disabled"}}},
+         {"name": "Old-Tool", "archived": False, "pushed_at": "2024-05-01T00:00:00Z", "visibility": "private",
+          "security_and_analysis": ({"secret_scanning": {"status": "disabled"},
+                                     "secret_scanning_push_protection": {"status": "disabled"}}
+                                    if org != "blank-org" else None)}],
+        [{"name": "no-file", "archived": False, "pushed_at": "2026-11-01T00:00:00Z", "visibility": "public",
+          "security_and_analysis": {"secret_scanning": {"status": "disabled"}}},
+         {"name": "gone", "archived": True, "pushed_at": "2020-01-01T00:00:00Z", "visibility": "public"}]],
     # GitHub sends a team's grant as `permission` (and `permissions`), with no role_name: a custom role is its name there.
     "repos/O/app-api/teams?per_page=100": [[{"slug": "web-devs", "permission": "maintain", "role_name": "maintain"},
                                              {"slug": "security", "role_name": "read"}, {"slug": "extra", "role_name": "triage"},
@@ -153,7 +159,7 @@ notes() { # org, section id: each finding as "name: note with args"
 
 live ok-org
 check "every section that applies, in order" \
-  '["unmanaged","owner_team","direct_collaborators","outside_collaborators","team_grants","no_team","owners","self_review","stale"]' \
+  '["unmanaged","owner_team","direct_collaborators","outside_collaborators","team_grants","secret_protection","no_team","owners","self_review","stale"]' \
   "$(q ok-org '[.sections[].id]')"
 check "a repository on the second page without a file" "no-file: no file in <0> config/repos/;" "$(notes ok-org unmanaged)"
 check "every repository not archived was checked, across pages" "3" "$(q ok-org '.sections[0].checked')"
@@ -170,6 +176,9 @@ check "team grants differ both ways; ignored teams are left out" \
   "$(notes ok-org team_grants)"
 check "team grants that match count as checked: a custom role, a mixed-case slug; no enterprise team" "5" \
   "$(q ok-org '.sections[] | select(.id == "team_grants") | .checked')"
+check "a public repository with push protection off; a private one without secret_protection, no file or archived is left out" \
+  "app-api: <0> is <1>, the file leaves it on push protection|disabled;" "$(notes ok-org secret_protection)"
+check "each setting the file leaves on counts" "2" "$(q ok-org '.sections[] | select(.id == "secret_protection") | .checked')"
 check "a member file with no team" "bob;" "$(notes ok-org no_team)"
 check "Owners both ways, whatever the case" "eve: an Owner on GitHub, not in <0> owners.yaml;carol: in <0>, not an Owner on GitHub owners.yaml;" \
   "$(notes ok-org owners)"
@@ -244,6 +253,22 @@ check "with the error" '"the check stopped: {0}"' "$(q odd-org '.sections[] | se
 check "it fails the report" "fail" "$(render "$tmp/odd-org.json")"
 grep -qF 'Could not run: the check stopped: `AttributeError' "$tmp/body.md" ||
   { echo "hygiene-live test failed: the could-not-run line"; grep -F 'Could not run' "$tmp/body.md"; status=1; }
+
+# With Secret Protection every repository with a file is checked; a setting the file turns off is not; a token that is not sent
+# security_and_analysis leaves the section not read, never clean.
+printf 'organization:\n  membership: files\n  secret_protection: true\n' >"$tmp/config/org/organization.yaml"
+printf 'name: old-tool\nteam: leads\naccess:\n  leads: push\nproperties:\n  owner_team: leads\nsettings:\n  push_protection: false\n' \
+  >"$tmp/config/repos/old-tool.yaml"
+live ok-org
+check "with secret_protection a private repository is checked too, as its file says" \
+  "app-api: <0> is <1>, the file leaves it on push protection|disabled;Old-Tool: <0> is <1>, the file leaves it on secret scanning|disabled;" \
+  "$(notes ok-org secret_protection)"
+live blank-org
+check "no security_and_analysis in the answer: not read" '"unreadable"' "$(q blank-org '.sections[] | select(.id == "secret_protection") | .state')"
+check "saying for which" '{"text":"{0} sent no {1} for {3} repositories, {2} first: the token cannot read it","args":["GET /orgs/{org}/repos","security_and_analysis","Old-Tool","1"]}' \
+  "$(reason blank-org secret_protection)"
+printf 'organization:\n  membership: files\n' >"$tmp/config/org/organization.yaml"
+printf 'name: old-tool\nteam: leads\naccess:\n  leads: push\nproperties:\n  owner_team: leads\n' >"$tmp/config/repos/old-tool.yaml"
 
 # A section that does not apply is left out: no owner_team property, membership from an identity provider.
 rm "$tmp/config/org/properties/owner_team.yaml"

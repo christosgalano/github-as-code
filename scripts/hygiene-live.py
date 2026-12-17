@@ -12,6 +12,9 @@ Sections, in this order:
   outside_collaborators the organisation's outside collaborators with no file in config/externals
   team_grants           teams on a repository that has a file, against its `access:` (both directions; teams in
                         config/ignored-teams and enterprise teams, whose slug has a colon, left out)
+  secret_protection     repositories with a file where GitHub offers secret scanning and push protection (public ones, and every
+                        one with secret_protection: true in config/org/organization.yaml) that have either off while the file
+                        leaves it on; from the repository list, so no call of its own
   no_team               member files that name no team; only with membership: files and without team_sync (files only)
   owners                the organisation's Owners against policy/data/owners.yaml (both directions)
   self_review           environments in the files that set allow_self_review: those that look like production (the words of
@@ -214,6 +217,11 @@ def headings(stale_days):
         "team_grants": ("Team grants that differ from the files",
                         "The teams on each repository that has a file against its `access:`, both ways; the teams in "
                         "`config/ignored-teams/` and enterprise teams are left out."),
+        "secret_protection": ("Secret scanning and push protection",
+                              "Each repository with a file where GitHub offers them (a public one, and every one when "
+                              "`config/org/organization.yaml` says `secret_protection: true`): are they on, as the file says? "
+                              "The `repos` root sends them only when it creates a repository, so one adopted, or turned off "
+                              "since, shows here."),
         "no_team": ("Members in no team",
                     "Each member file: does it name a team? A member reaches repositories only through teams."),
         "owners": ("Owners", "The organisation's Owners on GitHub against `policy/data/owners.yaml`, both ways."),
@@ -298,6 +306,34 @@ def check(org, files, stale_days, config):
                     out.append({"name": n, "note": "{0} holds {1}, the file says {2}", "args": [slug, has[slug], said[slug]]})
         return checked, out
 
+    def secret_protection():
+        # The repository list carries security_and_analysis, for a token that may read it. The defaults are the repos root's.
+        out, unread, checked = [], [], 0
+        for r in live_repos:
+            name = r.get("name", "")
+            repo = repo_files.get(name.lower())
+            if r.get("archived") or repo is None or not (r.get("visibility") == "public" or secret_protection_offered):
+                continue
+            settings = repo.get("settings") or {}
+            live = r.get("security_and_analysis") or {}
+            for field, key, words in (("secret_scanning", "secret_scanning", "secret scanning"),
+                                      ("push_protection", "secret_scanning_push_protection", "push protection")):
+                if settings.get(field, True) is not True:
+                    continue
+                status = (live.get(key) or {}).get("status")
+                if status is None:
+                    unread.append(name)
+                    break
+                checked += 1
+                if status != "enabled":
+                    out.append({"name": name, "note": "{0} is {1}, the file leaves it on", "args": [words, status]})
+        if unread:
+            unread = sorted(set(unread), key=str.lower)
+            raise ReadError(repos_endpoint, "security_and_analysis",
+                            "{0} sent no {1} for {3} repositories, {2} first: the token cannot read it",
+                            [unread[0], str(len(unread))])
+        return checked, sorted(out, key=lambda f: f["name"].lower())
+
     def no_team():
         members = files["members"]
         return len(members), [{"name": (m or {}).get("login") or key} for key, m in sorted(members.items())
@@ -355,19 +391,21 @@ def check(org, files, stale_days, config):
         return int(data.get("total", 0)), [], info
 
     org_file = (files["organization"] or {}).get("organization") or {}
+    secret_protection_offered = org_file.get("secret_protection") is True
     builders = {
         "unmanaged": unmanaged,
         "owner_team": owner_team if os.path.exists(os.path.join(config, "org", "properties", "owner_team.yaml")) else None,
         "direct_collaborators": direct_collaborators,
         "outside_collaborators": outside_collaborators,
         "team_grants": team_grants,
+        "secret_protection": secret_protection,
         "no_team": no_team if org_file.get("membership", "files") == "files" and org_file.get("team_sync") is not True else None,
         "owners": owners,
         "self_review": self_review,
         "stale": stale,
     }
-    needs_repos = {"unmanaged", "owner_team", "direct_collaborators", "team_grants"}
-    all_match = {"team_grants", "owners"}
+    needs_repos = {"unmanaged", "owner_team", "direct_collaborators", "team_grants", "secret_protection"}
+    all_match = {"team_grants", "owners", "secret_protection"}
     clean_text = {"self_review": "None on production.", "stale": "None."}
 
     sections = []
