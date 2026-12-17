@@ -119,6 +119,8 @@ protection.
   `integrations/github` (`external`, `http`, `local` and `null` run programs or call out) catches a mistake, not an attacker.
 - **A re-run cannot restore older intent.** Each apply first checks that no newer run has replaced it, before it signs in
   ([pipeline](../pipeline.md#the-saved-plan)).
+- **An author cannot approve their own change.** Before it signs in, each job that waited for an approval refuses one by anyone who
+  took part in a change it deploys ([pipeline](../pipeline.md#the-saved-plan)).
 - **Admins of this repository are the platform team only**, because an admin can change an environment's protection. The audit log
   records every change to an environment.
 - **It can run on a runner with a fixed egress IP** (the `RUNNER` variable), when the organisation has an IP allow list.

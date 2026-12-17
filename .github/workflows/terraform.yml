@@ -167,6 +167,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: scripts/check-apply-mode.sh "$GITHUB_REPOSITORY" identity-apply
 
+      # After the approval, before any credential: nobody who took part in a change this job deploys approved it
+      # (scripts/approval-guard.py). Prevent self-review stops only whoever started the run.
+      - name: Refuse an approval by someone who took part
+        if: needs.changes.outputs.identity-app == 'elevated'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/approval-guard.py "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_SHA" identity-apply identity
+
       - name: Sign in to the cloud (OIDC)
         uses: ./.github/actions/cloud-login
         with:
@@ -267,6 +275,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/check-apply-mode.sh "$GITHUB_REPOSITORY" identity-apply
+
+      # After the approval, before any credential: nobody who took part in a change this job deploys approved it
+      # (scripts/approval-guard.py). Prevent self-review stops only whoever started the run.
+      - name: Refuse an approval by someone who took part
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/approval-guard.py "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_SHA" identity-apply identity
 
       - name: Sign in to the cloud (OIDC)
         uses: ./.github/actions/cloud-login
@@ -459,6 +474,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: scripts/check-apply-mode.sh "$GITHUB_REPOSITORY" repos-apply
 
+      # After the approval, before any credential: nobody who took part in a change this job deploys approved it
+      # (scripts/approval-guard.py). Prevent self-review stops only whoever started the run.
+      - name: Refuse an approval by someone who took part
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/approval-guard.py "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_SHA" repos-apply repos
+
       - name: Sign in to the cloud (OIDC)
         uses: ./.github/actions/cloud-login
         with:
@@ -556,6 +578,7 @@ jobs:
       actions: read
       contents: read
       id-token: write
+      pull-requests: read
     outputs:
       has-changes: ${{ steps.plan.outputs.has_changes }}
       # Passed on for apply-org, which reopens these repositories' owner pull requests once they may run Actions.
@@ -574,6 +597,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/check-apply-mode.sh "$GITHUB_REPOSITORY" org-plan
+
+      # After the approval, before any credential: nobody who took part in a change this job deploys approved it
+      # (scripts/approval-guard.py). Prevent self-review stops only whoever started the run.
+      - name: Refuse an approval by someone who took part
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/approval-guard.py "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_SHA" org-plan org
 
       - name: Sign in to the cloud (OIDC)
         uses: ./.github/actions/cloud-login
@@ -655,6 +685,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: scripts/check-apply-mode.sh "$GITHUB_REPOSITORY" org-apply
+
+      # After the approval, before any credential: nobody who took part in a change this job deploys approved it
+      # (scripts/approval-guard.py). Prevent self-review stops only whoever started the run.
+      - name: Refuse an approval by someone who took part
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/approval-guard.py "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$GITHUB_SHA" org-apply org
 
       - name: Sign in to the cloud (OIDC)
         uses: ./.github/actions/cloud-login

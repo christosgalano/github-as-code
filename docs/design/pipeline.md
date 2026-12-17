@@ -77,6 +77,13 @@ What an approval means:
   approval ([state and saved plans](../operations/state.md#saved-plans)).
 - **Newest-run check.** Before the privileged sign-in, `terraform-newest-run` refuses a re-run of an old run when a newer run exists,
   and fails closed when it cannot read the run list. A re-run therefore never restores older intent.
+- **Nobody approves their own change.** Prevent self-review stops only whoever started the run, and on `main` that is whoever
+  merged. So in reviewed mode each job that waited for an approval checks, before it signs in, who approved it
+  (`scripts/approval-guard.py`). It refuses when one of them took part in a change the job deploys: every commit since the root
+  was last in sync, not only the newest, because a change still waiting goes out with the next one. Taking part is authoring or
+  committing a commit, a `Co-authored-by` trailer, opening the merged pull request, or, for a pull request a bot opened, being
+  assigned to it. Accounts are compared by id. Every approval in the run counts, so a re-run cannot clear a refusal, and a read
+  that fails refuses too.
 - **One deployment at a time.** Main deployment runs serialize in the workflow-level `main` group. Each pull request can cancel its
   superseded previews. Drift runs have their own queue and cannot supersede a deployment. `scripts/tests/plan-apply-test.sh` exercises
   the queue and privilege conditions.

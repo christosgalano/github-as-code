@@ -7,6 +7,18 @@ that needs an adopter to edit their configuration is a major one.
 
 ## Unreleased
 
+### Upgrade
+
+- **In reviewed mode**, a job that waited for an approval now refuses one from anyone who took part in a change it deploys: the
+  author of its pull request, or anyone who wrote or co-wrote a commit since the root last applied. Make sure each privileged
+  environment's reviewers include someone who does not write the changes; a run refused this way is rejected, and another
+  reviewer approves a new one ([review and approve](docs/operations/review-and-approve.md)).
+
+### Added
+
+- An approval guard in every job that waits for an approval (`scripts/approval-guard.py`). Prevent self-review stops only whoever
+  started the run, which on `main` is whoever merged, so an author could approve their own change once someone else merged it.
+
 ## 0.4.0 - 2026-12-09
 
 ### Upgrade

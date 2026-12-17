@@ -43,7 +43,11 @@ choose **Review deployments**. The plan you approve is the saved plan of that co
 there: the summary shows how far `main` is ahead, and an older approved run can still apply while a newer one waits
 ([pipeline](../design/pipeline.md#the-saved-plan)). A plan with no changes asks for nothing. `org-plan` waits before it plans, so read its
 plan once it has run, then approve `org-apply`. With `membership: identity-provider` or `team_sync: true`, `identity-apply` does the same for `identity`:
-it waits before the plan, then again before the apply. The approver is someone other than the author, and an administrator cannot bypass it.
+it waits before the plan, then again before the apply. An administrator cannot bypass it. The approver took part in none of the
+changes the job deploys: not its pull request's author, nor anyone who wrote or co-wrote a commit of it or of a change still
+waiting since the root last applied. Otherwise the job stops before it signs in, with `approval-guard` naming who and why:
+reject the run, then have another reviewer approve a new one (**Run workflow** on `main`)
+([pipeline](../design/pipeline.md#the-saved-plan)).
 
 | The change | Approvals |
 | --- | --- |
