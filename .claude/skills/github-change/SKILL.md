@@ -1,6 +1,7 @@
 ---
 name: github-change
 description: Make a change to who can do what in the `acme` GitHub organisation through config/ - give someone access to a repository, add a member, add someone to a team, create a team, grant a team on a repository, add or review an external collaborator, create, rename or archive a repository, change a permission, remove access or offboard. Use whenever a request would add, change or remove a file in config/members, teams, repos, externals or org. Explains the effect and waits for confirmation before writing any file, and again before committing.
+effort: high
 ---
 
 # Change GitHub access
