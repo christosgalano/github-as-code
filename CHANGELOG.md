@@ -7,6 +7,8 @@ that needs an adopter to edit their configuration is a major one.
 
 ## Unreleased
 
+## 0.5.0 - 2026-12-28
+
 ### Upgrade
 
 - **If the cloud sign-in is refused**, or before you rename the control repository, compare the subjects your cloud identities
