@@ -9,6 +9,9 @@ that needs an adopter to edit their configuration is a major one.
 
 ### Upgrade
 
+- **If the cloud sign-in is refused**, or before you rename the control repository, compare the subjects your cloud identities
+  trust with the repository's own prefix ([the cloud identities](docs/operations/pipeline.md#2-the-cloud-identities)). A repository
+  created, renamed or transferred after 2026-07-15 has ids in it.
 - **In reviewed mode**, a job that waited for an approval now refuses one from anyone who took part in a change it deploys: the
   author of its pull request, or anyone who wrote or co-wrote a commit since the root last applied. Make sure each privileged
   environment's reviewers include someone who does not write the changes; a run refused this way is rejected, and another
@@ -22,6 +25,11 @@ that needs an adopter to edit their configuration is a major one.
   protection is off on GitHub while the file leaves it on. Public repositories always; private and internal ones with
   `secret_protection: true` (GitHub Secret Protection or Advanced Security). The `repos` root sends both only at creation, so
   this shows an adopted repository without them, and one turned off since.
+
+### Fixed
+
+- The pipeline setup gave OIDC subjects by name only, which AWS and Azure refuse for a repository created after 2026-07-15. It now
+  reads the repository's prefix from GitHub.
 
 ## 0.4.0 - 2026-12-09
 

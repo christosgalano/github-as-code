@@ -98,13 +98,21 @@ artifact holds only its location and SHA-256, and the apply refuses a plan whose
 
 The workflows hold no cloud keys. Each job asks GitHub for a short-lived OIDC token that names this repository and the job's
 environment, and the cloud exchanges it for its own short-lived credentials, but only for an identity that trusts exactly
-that name. Create two identities, each trusting only the subjects of the environments that use it
-(`<owner>` is the account that holds this repository):
+that name (the token's subject). A subject starts with a prefix for the repository. Read it, and use it as `<prefix>` below:
+
+```sh
+gh api 'repos/<owner>/<repository>/actions/oidc/customization/sub' --jq .sub_claim_prefix
+```
+
+On github.com, a repository created, renamed or transferred after 2026-07-15 has the owner's and the repository's ids in it,
+`repo:<owner>@<owner-id>/<repository>@<repository-id>`; an older one has `repo:<owner>/<repository>` until it opts in
+([GitHub's reference](https://docs.github.com/en/actions/reference/security/oidc)). The cloud compares the whole subject, so the
+other form is refused at sign-in. Create two identities, each trusting only the subjects of the environments that use it:
 
 | Identity | Trusts the subjects | Used by |
 | --- | --- | --- |
-| plan | `repo:<owner>/<repository>:environment:identity-plan`, `...:environment:repos-plan` | the plans of `identity` and `repos`, which any branch may run |
-| apply | `repo:<owner>/<repository>:environment:identity-apply`, `...:environment:repos-apply`, `...:environment:org-plan`, `...:environment:org-apply` | the applies, the `org` plan, and the `identity` plan with `membership: identity-provider` or `team_sync: true`, which `main` runs after an approval |
+| plan | `<prefix>:environment:identity-plan`, `<prefix>:environment:repos-plan` | the plans of `identity` and `repos`, which any branch may run |
+| apply | `<prefix>:environment:identity-apply`, `<prefix>:environment:repos-apply`, `<prefix>:environment:org-plan`, `<prefix>:environment:org-apply` | the applies, the `org` plan, and the `identity` plan with `membership: identity-provider` or `team_sync: true`, which `main` runs after an approval |
 
 One identity per environment is stricter and works the same: set each environment's own `AWS_ROLE_ARN` or `AZURE_CLIENT_ID`.
 With `TF_STATE_PREFIX` set, scope each grant to that prefix.
@@ -122,8 +130,8 @@ An AWS role's trust policy, for the plan role (the apply role lists its four env
       "StringEquals": {
         "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
         "token.actions.githubusercontent.com:sub": [
-          "repo:<owner>/<repository>:environment:identity-plan",
-          "repo:<owner>/<repository>:environment:repos-plan"
+          "<prefix>:environment:identity-plan",
+          "<prefix>:environment:repos-plan"
         ]
       }
     }
@@ -136,7 +144,7 @@ An Azure federated credential, one per subject, on the plan identity:
 ```sh
 az identity federated-credential create --resource-group <rg> --identity-name <plan-identity> --name github-identity-plan \
   --issuer https://token.actions.githubusercontent.com --audiences api://AzureADTokenExchange \
-  --subject "repo:<owner>/<repository>:environment:identity-plan"
+  --subject "<prefix>:environment:identity-plan"
 ```
 
 | Identity | AWS role policy | Azure role assignments (on the container) |

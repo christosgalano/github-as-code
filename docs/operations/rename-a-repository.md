@@ -15,7 +15,9 @@ to the same id and the sub-resources update in place.
 
 1. Agree the new name with the owner team (`<product>-<workload>`, [naming](../design/conventions/naming.md)). Find what uses the old
    name: workflows and other repositories that name it, CODEOWNERS, deploy credentials, OIDC trust that names the repository. GitHub
-   redirects the old name for a while, but a new repository can take it.
+   redirects the old name for a while, but a new repository can take it. The rename also changes the subject of the repository's
+   OIDC tokens, and moves an older repository to the form with ids ([the prefix](pipeline.md#2-the-cloud-identities)): its cloud
+   sign-ins fail until the trust holds the new subject.
 2. An Owner renames it in the repository's Settings. Check: `gh api repos/acme/<new> --jq .id` equals the `id` in the file.
 3. A pull request, with the change record naming the Owner's rename:
    - renames `config/repos/<old>.yaml` to `<new>.yaml` and sets `name:`, keeping the `id`;
