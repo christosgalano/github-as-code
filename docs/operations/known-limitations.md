@@ -86,8 +86,10 @@ and review it, or remove it in GitHub ([daily check](daily-check.md)).
 
 ### Effective access
 
-The impact listing shows the configured access before and after, including removals hidden inside updates. Inherited, enterprise,
-public and unreadable access stays unknown, and hygiene never reports clean while a class is unknown.
+No check lists the access a change adds or removes. The author names it in the pull request's
+[change record](README.md#every-change-explains-itself), and the reviewer compares it with the plan, where removing one person from a
+repository is an update, not a destroy. Inherited, enterprise, public and unreadable access stays unknown, and hygiene never reports
+clean while a class is unknown.
 
 ## Repositories
 
