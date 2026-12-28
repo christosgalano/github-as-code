@@ -12,10 +12,10 @@ lists_environments(repo) if {
 # METADATA
 # title: A repository's environments are managed in one place.
 # description: |
-#  Either the repository's file lists its environments and they are code, or a team holds a custom role that edits them and
-#  manages them itself, and the file lists none. Both at once would have Terraform and the team undo each other's changes. Admin edits
-#  environments too, so a repository that lists them grants admin to platform-admins only and to no person, and no person holds
-#  a role that edits environments either: one writer.
+#   Either the repository's file lists its environments and they are code, or a team holds a custom role that edits them and
+#   manages them itself, and the file lists none. Both at once would have Terraform and the team undo each other's changes. Admin edits
+#   environments too, so a repository that lists them grants admin to platform-admins only and to no person, and no person holds
+#   a role that edits environments either: one writer.
 problem contains msg if {
 	some name, repo in repos
 	lists_environments(repo)

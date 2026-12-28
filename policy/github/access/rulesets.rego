@@ -22,10 +22,10 @@ problem contains msg if {
 # METADATA
 # title: The control repository runs Actions.
 # description: |
-#  The repository that holds this configuration (limits.control_repository) has a file in repos/ and runs Actions: its
-#  pipeline plans and applies every change, and cannot run where Actions are off. The organisation's Actions policy
-#  (org/actions.yaml) does not switch them off for every repository either (enabled_repositories: none). With no repository file
-#  at all nothing is managed yet, so the missing file is not reported.
+#   The repository that holds this configuration (limits.control_repository) has a file in repos/ and runs Actions: its
+#   pipeline plans and applies every change, and cannot run where Actions are off. The organisation's Actions policy
+#   (org/actions.yaml) does not switch them off for every repository either (enabled_repositories: none). With no repository file
+#   at all nothing is managed yet, so the missing file is not reported.
 problem contains msg if {
 	control_repository
 	count(repos) > 0
@@ -50,9 +50,9 @@ problem contains msg if {
 # METADATA
 # title: A ruleset selects repositories by a property value that exists.
 # description: |
-#  A ruleset that selects repositories by a custom property names a property in org/properties/ and only values it allows
-#  (`true` or `false` for a true_false property, one of `allowed_values` for a single select). A misspelled name or value selects
-#  no repository, and the rule it carries applies nowhere without any error. Checked when the property files are in the input.
+#   A ruleset that selects repositories by a custom property names a property in org/properties/ and only values it allows
+#   (`true` or `false` for a true_false property, one of `allowed_values` for a single select). A misspelled name or value selects
+#   no repository, and the rule it carries applies nowhere without any error. Checked when the property files are in the input.
 problem contains msg if {
 	count(properties) > 0
 	some name, ruleset in rulesets
@@ -75,10 +75,10 @@ problem contains msg if {
 # METADATA
 # title: A ruleset's checks can run where it applies.
 # description: |
-#  An active ruleset that requires a GitHub Actions check or a required workflow blocks every pull request in a repository that does
-#  not run Actions: the check never reports. Every repository it reaches (by all, by name, or by a property value the file sets or
-#  a required property's default), unless archived, runs Actions under the organisation's Actions policy (runs_actions). The control
-#  repository has its own rule (control-repository-runs-actions).
+#   An active ruleset that requires a GitHub Actions check or a required workflow blocks every pull request in a repository that does
+#   not run Actions: the check never reports. Every repository it reaches (by all, by name, or by a property value the file sets or
+#   a required property's default), unless archived, runs Actions under the organisation's Actions policy (runs_actions). The control
+#   repository has its own rule (control-repository-runs-actions).
 problem contains msg if {
 	some ruleset_name, ruleset in rulesets
 	is_object(ruleset)
@@ -135,8 +135,8 @@ needs_actions(ruleset) if {
 # METADATA
 # title: The control repository has required checks.
 # description: |
-#  An active branch ruleset must reach the control repository and require status checks from a named App. An organisation
-#  can enforce this after configuring its control repository and organisation ruleset.
+#   An active branch ruleset must reach the control repository and require status checks from a named App. An organisation
+#   can enforce this after configuring its control repository and organisation ruleset.
 control_check_problem contains msg if {
 	control_repository
 	control_repository in object.keys(repos)
@@ -147,8 +147,8 @@ control_check_problem contains msg if {
 # METADATA
 # title: The control repository's required checks are its workflow's.
 # description: |
-#  A ruleset requires checks there, but not every context in limits.control_checks: a renamed job would pass the first rule while
-#  nothing that runs is required.
+#   A ruleset requires checks there, but not every context in limits.control_checks: a renamed job would pass the first rule while
+#   nothing that runs is required.
 control_check_problem contains msg if {
 	control_repository
 	control_repository in object.keys(repos)
@@ -164,8 +164,8 @@ enforce_control_checks if data.limits.enforce_control_checks == true
 # scope: rule
 # title: A property that selects a ruleset is set by the organisation only.
 # description: |
-#  Advisory. A repository admin who can edit the property can take the repository out of the ruleset it selects. A property used
-#  as a ruleset selector has editable_by: org_actors (the default when the field is left out).
+#   Advisory. A repository admin who can edit the property can take the repository out of the ruleset it selects. A property used
+#   as a ruleset selector has editable_by: org_actors (the default when the field is left out).
 warn contains msg if {
 	some name, ruleset in rulesets
 	property := ruleset_property(ruleset)
@@ -209,11 +209,11 @@ ruleset_checks(ruleset) := object.get(object.get(object.get(ruleset, "rules", {}
 # METADATA
 # title: A repository check belongs in one ruleset at the same scope, for long.
 # description: |
-#  Advisory. Require a context once where the organisation and repository rulesets cover the same branch: a check an active
-#  organisation ruleset already requires there belongs to it, not to the repository's `merge:` block too. A warning, not a
-#  refusal: moving a check from `merge:` to a group needs both for a while, because repos applies before org, and removing it from
-#  `merge:` in the same pull request would leave it unrequired until org applies. Remove it from `merge:` in a later pull request,
-#  once the organisation ruleset is live (docs/operations/required-checks.md#move-a-check-to-a-group).
+#   Advisory. Require a context once where the organisation and repository rulesets cover the same branch: a check an active
+#   organisation ruleset already requires there belongs to it, not to the repository's `merge:` block too. A warning, not a
+#   refusal: moving a check from `merge:` to a group needs both for a while, because repos applies before org, and removing it from
+#   `merge:` in the same pull request would leave it unrequired until org applies. Remove it from `merge:` in a later pull request,
+#   once the organisation ruleset is live (docs/operations/required-checks.md#move-a-check-to-a-group).
 duplicate_merge_checks contains msg if {
 	some name, repo in repos
 	is_object(repo)

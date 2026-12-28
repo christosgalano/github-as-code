@@ -1,18 +1,18 @@
 # METADATA
 # scope: package
 # description: |
-#  Rules that look across the files of config/: members/, teams/, repos/, externals/, apps/, the custom repository
-#  roles in org/repository-roles/, the rulesets in org/rulesets/, the custom properties in org/properties/ and the Actions policy
-#  in org/actions.yaml. Run with every file at once, so the input is a list of {path, contents}:
-#    conftest test --combine config/members config/teams config/repos config/externals config/ignored-teams config/apps \
-#      config/org/repository-roles config/org/rulesets config/org/properties config/org/actions.yaml --policy policy \
-#      --namespace github.access --data policy/data
-#  Found problems are collected in `problem` (not `violation`: conftest treats a rule of that name as a failure).
-#  Each message starts with the id of the rule it breaks. The rules of a single file (names, visibility) are
-#  in github.repository and github.team.
-#  Known debt is data (data.ignores.access: a list of {rule, subject}). An ignored problem does not block and shows up as a
-#  warning, and an ignore that no longer matches anything asks to be removed. The shape of each file is the JSON Schema's job
-#  (schemas/); these rules judge what a schema cannot: other files, other fields, the clock.
+#   Rules that look across the files of config/: members/, teams/, repos/, externals/, apps/, the custom repository
+#   roles in org/repository-roles/, the rulesets in org/rulesets/, the custom properties in org/properties/ and the Actions policy
+#   in org/actions.yaml. Run with every file at once, so the input is a list of {path, contents}:
+#     conftest test --combine config/members config/teams config/repos config/externals config/ignored-teams config/apps \
+#       config/org/repository-roles config/org/rulesets config/org/properties config/org/actions.yaml --policy policy \
+#       --namespace github.access --data policy/data
+#   Found problems are collected in `problem` (not `violation`: conftest treats a rule of that name as a failure).
+#   Each message starts with the id of the rule it breaks. The rules of a single file (names, visibility) are
+#   in github.repository and github.team.
+#   Known debt is data (data.ignores.access: a list of {rule, subject}). An ignored problem does not block and shows up as a
+#   warning, and an ignore that no longer matches anything asks to be removed. The shape of each file is the JSON Schema's job
+#   (schemas/); these rules judge what a schema cannot: other files, other fields, the clock.
 # entrypoint: true
 package github.access
 

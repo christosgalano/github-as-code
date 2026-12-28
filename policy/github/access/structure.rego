@@ -24,8 +24,8 @@ problem contains msg if {
 # METADATA
 # title: The limits are set.
 # description: |
-#  The limits come from policy/data/limits.yaml. Without them the policy cannot judge a review date, warn about an end date or
-#  check the control repository, so it fails rather than let anything through.
+#   The limits come from policy/data/limits.yaml. Without them the policy cannot judge a review date, warn about an end date or
+#   check the control repository, so it fails rather than let anything through.
 problem contains msg if {
 	not max_review_months
 	msg := "limits-are-set: limits.externals.max_review_months is missing or not a whole number of at least 1; set it in policy/data/limits.yaml and run conftest with --data policy/data"

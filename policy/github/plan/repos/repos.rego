@@ -1,10 +1,10 @@
 # METADATA
 # scope: package
 # description: |
-#  The plan gate of the repos root: rules over its saved plan, as `terraform show -json` writes it. The plan job runs them on
-#  main before the approval is asked, and on pull requests as a preview; a denial stops the run, so nothing is applied. They judge
-#  what only the plan knows: what Terraform will replace, recreate, or write to an archived repository. docs/operations/checks.md
-#  says what to do for each.
+#   The plan gate of the repos root: rules over its saved plan, as `terraform show -json` writes it. The plan job runs them on
+#   main before the approval is asked, and on pull requests as a preview; a denial stops the run, so nothing is applied. They judge
+#   what only the plan knows: what Terraform will replace, recreate, or write to an archived repository. docs/operations/checks.md
+#   says what to do for each.
 # entrypoint: true
 package github.plan.repos
 
@@ -140,8 +140,8 @@ deny contains msg if {
 # METADATA
 # title: No repository that exists is created.
 # description: |
-#  A file with an `id` names a repository that exists. Creating it means it is not in state: it needs an import (the adoption), or
-#  it was released. Creating it would fail on the name, or make a second repository from the template.
+#   A file with an `id` names a repository that exists. Creating it means it is not in state: it needs an import (the adoption), or
+#   it was released. Creating it would fail on the name, or make a second repository from the template.
 deny contains msg if {
 	some c in changes
 	c.rc.type == "github_repository"
@@ -183,8 +183,8 @@ deny contains msg if {
 # METADATA
 # title: A release keeps the environment's branch policies.
 # description: |
-#  Releasing an environment without its deployment branch policies deletes them from GitHub, so the team takes over an environment
-#  that deploys from any branch. Each policy needs its own `moved` block into the released address (release-from-state.md).
+#   Releasing an environment without its deployment branch policies deletes them from GitHub, so the team takes over an environment
+#   that deploys from any branch. Each policy needs its own `moved` block into the released address (release-from-state.md).
 deny contains msg if {
 	some c in changes
 	c.rc.type == "github_repository_environment_deployment_policy"
@@ -197,8 +197,8 @@ deny contains msg if {
 # METADATA
 # title: An imported repository has its grants imported too.
 # description: |
-#  A repository's grant list is authoritative. Created over an imported repository (the list's import was left out), it replaces
-#  every grant GitHub has, and the plan shows only the new list, not what it removes.
+#   A repository's grant list is authoritative. Created over an imported repository (the list's import was left out), it replaces
+#   every grant GitHub has, and the plan shows only the new list, not what it removes.
 deny contains msg if {
 	some c in changes
 	c.rc.type == "github_repository_collaborators"
@@ -211,9 +211,9 @@ deny contains msg if {
 # METADATA
 # title: A ruleset taken over keeps what it gave, or the organisation gives it.
 # description: |
-#  A merge block with ruleset_id imports a ruleset a team made and reduces it to required checks. Every other rule it had (a pull
-#  request, no deletion, no force push) disappears from it. That is meant only where an organisation ruleset already gives the same
-#  rule on the same branches: check the repository's effective rules before approving (docs/operations/required-checks.md).
+#   A merge block with ruleset_id imports a ruleset a team made and reduces it to required checks. Every other rule it had (a pull
+#   request, no deletion, no force push) disappears from it. That is meant only where an organisation ruleset already gives the same
+#   rule on the same branches: check the repository's effective rules before approving (docs/operations/required-checks.md).
 warn contains msg if {
 	some c in takeovers
 	dropped := [name |
@@ -231,9 +231,9 @@ warn contains msg if {
 # METADATA
 # title: A ruleset taken over requires no less.
 # description: |
-#  The import reduces the ruleset to the merge block. A required context the block does not list, strict mode turned off, or a branch
-#  pattern the block does not keep is a narrower rule. The pattern may be the same branch under another name (refs/heads/main and
-#  ~DEFAULT_BRANCH), so it warns and the reviewer checks.
+#   The import reduces the ruleset to the merge block. A required context the block does not list, strict mode turned off, or a branch
+#   pattern the block does not keep is a narrower rule. The pattern may be the same branch under another name (refs/heads/main and
+#   ~DEFAULT_BRANCH), so it warns and the reviewer checks.
 warn contains msg if {
 	some c in takeovers
 	some context in (required_contexts(c.rc.change.before) - required_contexts(c.rc.change.after))
@@ -256,9 +256,9 @@ warn contains msg if {
 # METADATA
 # title: A ruleset taken over keeps its bypass until an Owner changes it.
 # description: |
-#  GitHub returns a ruleset's bypass actors only to a caller that can edit it, so the read-only App's plan cannot see them, and the
-#  ruleset ignores them after creation. The import keeps the live bypass list; an Owner sets it to Owners on a pull request after
-#  the apply (docs/operations/required-checks.md).
+#   GitHub returns a ruleset's bypass actors only to a caller that can edit it, so the read-only App's plan cannot see them, and the
+#   ruleset ignores them after creation. The import keeps the live bypass list; an Owner sets it to Owners on a pull request after
+#   the apply (docs/operations/required-checks.md).
 warn contains msg if {
 	some c in takeovers
 	msg := sprintf("plan: %s takes over a ruleset and keeps its live bypass list; an Owner sets it to Owners on a pull request after the apply", [c.rc.address])

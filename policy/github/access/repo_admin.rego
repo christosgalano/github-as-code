@@ -13,8 +13,8 @@ has_admin_exception(repo) if {
 # METADATA
 # title: A team's admin on a repository is an exception with a reason and an end date.
 # description: |
-#  Only platform-admins holds admin as the standard. Another team's admin needs `exception` and `exception_ends` in the repository's file,
-#  so the grant is read in a pull request and has a day it is looked at again. The date only warns when it comes.
+#   Only platform-admins holds admin as the standard. Another team's admin needs `exception` and `exception_ends` in the repository's file,
+#   so the grant is read in a pull request and has a day it is looked at again. The date only warns when it comes.
 problem contains msg if {
 	some name, repo in repos
 	is_object(repo)

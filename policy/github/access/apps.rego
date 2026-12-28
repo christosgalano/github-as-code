@@ -40,8 +40,8 @@ problem contains msg if {
 # METADATA
 # title: An App on all repositories only reads.
 # description: |
-#  An installation on every repository is limited to read permissions. An App that writes (code, settings, workflows, or
-#  administration) is installed on the repositories it works on.
+#   An installation on every repository is limited to read permissions. An App that writes (code, settings, workflows, or
+#   administration) is installed on the repositories it works on.
 problem contains msg if {
 	some slug, app in apps
 	is_object(app)
@@ -56,8 +56,8 @@ problem contains msg if {
 # METADATA
 # title: An App's exception has an end date.
 # description: |
-#  An exception says why an App departs from the rules (an owner that is a personal account, say); without exception_ends nobody
-#  looks at it again, so the two go together.
+#   An exception says why an App departs from the rules (an owner that is a personal account, say); without exception_ends nobody
+#   looks at it again, so the two go together.
 problem contains msg if {
 	some slug, app in apps
 	is_object(app)

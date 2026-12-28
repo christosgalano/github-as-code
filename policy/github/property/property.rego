@@ -1,12 +1,12 @@
 # METADATA
 # scope: package
 # description: |
-#  Rules for an organisation custom property entry that the JSON Schema (schemas/org-property.schema.json) cannot express: the
-#  fields that depend on each other. Input is one file from config/org/properties/, for example:
-#    type: single_select
-#    required: true
-#    default: none
-#    allowed_values: [none, standard, strict]
+#   Rules for an organisation custom property entry that the JSON Schema (schemas/org-property.schema.json) cannot express: the
+#   fields that depend on each other. Input is one file from config/org/properties/, for example:
+#     type: single_select
+#     required: true
+#     default: none
+#     allowed_values: [none, standard, strict]
 # entrypoint: true
 package github.property
 

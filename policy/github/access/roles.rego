@@ -22,10 +22,10 @@ ceiling_names := {0: "no grant", 1: "pull", 2: "triage", 3: "push", 4: "maintain
 # METADATA
 # title: A team is granted no more than its role allows.
 # description: |
-#  readonly and approvers stop at pull, triagers at triage, developers at push, leads at maintain (or a custom role based on it),
-#  and managers hold an organisation role with no repository grant. More goes through the team whose role allows it (a -leads
-#  team for maintain), never an exception: a repository's `exception` is one field for the whole file, so it cannot say which
-#  grant it excuses. Admin is left to team-admin-needs-an-exception.
+#   readonly and approvers stop at pull, triagers at triage, developers at push, leads at maintain (or a custom role based on it),
+#   and managers hold an organisation role with no repository grant. More goes through the team whose role allows it (a -leads
+#   team for maintain), never an exception: a repository's `exception` is one field for the whole file, so it cannot say which
+#   grant it excuses. Admin is left to team-admin-needs-an-exception.
 problem contains msg if {
 	some name, repo in repos
 	is_object(repo)
@@ -44,9 +44,10 @@ problem contains msg if {
 # METADATA
 # title: Only a leads team edits environments.
 # description: |
-#  A role that can edit environments and their secrets (maintain-environments, or a custom role with an environment permission)
-#  goes to the team that maintains the repository, its -leads team, even when the role's base would fit a lower ceiling.
+#   A role that can edit environments and their secrets (maintain-environments, or a custom role with an environment permission)
+#   goes to the team that maintains the repository, its -leads team, even when the role's base would fit a lower ceiling.
 problem contains msg if {
+	restrict_environment_writers
 	some name, repo in repos
 	is_object(repo)
 	access_of := object.get(repo, "access", {})
@@ -56,7 +57,6 @@ problem contains msg if {
 	role := team_role(slug)
 	role in object.keys(role_ceilings)
 	not role in environment_writer_roles
-	restrict_environment_writers
 	writes_environments(permission)
 	grant_rank(permission) <= role_ceilings[role]
 	msg := sprintf("team-environment-writer-is-a-lead: %s grants %s %s, which edits environments", [name, slug, permission])

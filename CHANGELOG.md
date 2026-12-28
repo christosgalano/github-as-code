@@ -26,6 +26,10 @@ that needs an adopter to edit their configuration is a major one.
   `secret_protection: true` (GitHub Secret Protection or Advanced Security). The `repos` root sends both only at creation, so
   this shows an adopted repository without them, and one turned off since.
 
+### Changed
+
+- The policy is linted with Regal 0.45.0.
+
 ### Fixed
 
 - The pipeline setup gave OIDC subjects by name only, which AWS and Azure refuse for a repository created after 2026-07-15. It now

@@ -29,7 +29,8 @@ an organisation.
 
 Install Task, Terraform (see `.terraform-version`), TFLint, OPA, Regal, Conftest, Python 3, `check-jsonschema`, `jq`,
 ShellCheck, actionlint and pre-commit. CI pins its tools in
-[checks.yml](.github/workflows/checks.yml) and the [actionlint installer](.github/scripts/install-actionlint.sh).
+[checks.yml](.github/workflows/checks.yml) and the [actionlint installer](.github/scripts/install-actionlint.sh); a newer
+linter can report what CI does not.
 
 ```sh
 pre-commit install --install-hooks

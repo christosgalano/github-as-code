@@ -20,8 +20,8 @@ spelling_hint(login) := "" if {
 # METADATA
 # title: Permissions are known.
 # description: |
-#  A team's permission on a repository is pull, triage, push, maintain, admin, or a custom role in org/repository-roles/. A person's
-#  is one of GitHub's.
+#   A team's permission on a repository is pull, triage, push, maintain, admin, or a custom role in org/repository-roles/. A person's
+#   is one of GitHub's.
 problem contains msg if {
 	some name, repo in repos
 	is_object(repo)
@@ -60,8 +60,8 @@ problem contains msg if {
 # METADATA
 # title: A repository's owner team can write to it.
 # description: |
-#  The owner team is the code owner (.github/CODEOWNERS), and GitHub counts a code owner's review only from a team with write access.
-#  Other teams may read only; the owner may not. An archived repository takes no changes, so its grants stay as they are.
+#   The owner team is the code owner (.github/CODEOWNERS), and GitHub counts a code owner's review only from a team with write access.
+#   Other teams may read only; the owner may not. An archived repository takes no changes, so its grants stay as they are.
 problem contains msg if {
 	some name, repo in repos
 	object.get(repo, "archived", false) != true
@@ -75,9 +75,9 @@ problem contains msg if {
 # METADATA
 # title: A member reaches repositories through teams.
 # description: |
-#  A direct grant to a member is invisible from the team that owns the repository and outlives a move between teams. A
-#  repository's users can hold one so that an import keeps what GitHub has, but each is listed as known debt and removed by
-#  moving the person into a team that has the access.
+#   A direct grant to a member is invisible from the team that owns the repository and outlives a move between teams. A
+#   repository's users can hold one so that an import keeps what GitHub has, but each is listed as known debt and removed by
+#   moving the person into a team that has the access.
 problem contains msg if {
 	some [name, login, permission] in user_grants
 	login in object.keys(members)
@@ -87,8 +87,8 @@ problem contains msg if {
 # METADATA
 # title: A repository grants people who have a file.
 # description: |
-#  Every key of a repository's users is exactly the file name of a member or an external, the login as GitHub spells it, so one
-#  person has one spelling everywhere. A key that differs only in case is reported with the name to use.
+#   Every key of a repository's users is exactly the file name of a member or an external, the login as GitHub spells it, so one
+#   person has one spelling everywhere. A key that differs only in case is reported with the name to use.
 problem contains msg if {
 	some [name, login, _] in user_grants
 	not login in identity_names

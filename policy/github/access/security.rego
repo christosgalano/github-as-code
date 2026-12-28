@@ -3,9 +3,9 @@ package github.access
 # METADATA
 # title: A new private repository asks only for the secret scanning the organisation has.
 # description: |
-#  Advisory. GitHub gives secret scanning and push protection to a private or internal repository only with Secret Protection (or
-#  Advanced Security), so without secret_protection: true in org/organization.yaml terraform/repos creates it without them. A new
-#  file (no id) that sets either to true would not get it; say so in the file, or set secret_protection once the licence is there.
+#   Advisory. GitHub gives secret scanning and push protection to a private or internal repository only with Secret Protection (or
+#   Advanced Security), so without secret_protection: true in org/organization.yaml terraform/repos creates it without them. A new
+#   file (no id) that sets either to true would not get it; say so in the file, or set secret_protection once the licence is there.
 warn contains msg if {
 	not secret_protection
 	some name, repo in repos

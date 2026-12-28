@@ -1,22 +1,22 @@
 # METADATA
 # scope: package
 # description: |
-#  Rules for an organisation ruleset entry that the JSON Schema (schemas/org-ruleset.schema.json) cannot express: what goes
-#  with what, and who may bypass. Input is one file from config/org/rulesets/, for example:
-#    name: Secret Scanning
-#    enforcement: active
-#    repositories:
-#      property: {name: secret_scanning, values: ["true"]}
-#    rules:
-#      deletion: true
+#   Rules for an organisation ruleset entry that the JSON Schema (schemas/org-ruleset.schema.json) cannot express: what goes
+#   with what, and who may bypass. Input is one file from config/org/rulesets/, for example:
+#     name: Secret Scanning
+#     enforcement: active
+#     repositories:
+#       property: {name: secret_scanning, values: ["true"]}
+#     rules:
+#       deletion: true
 # entrypoint: true
 package github.ruleset
 
 # METADATA
 # title: A push ruleset names no branches, and only a push ruleset restricts file paths.
 # description: |
-#  A push ruleset applies to every push to a repository, whatever the branch, so branches and branches_exclude mean nothing on
-#  it. A file path restriction is a push rule; on a branch or tag ruleset GitHub refuses it.
+#   A push ruleset applies to every push to a repository, whatever the branch, so branches and branches_exclude mean nothing on
+#   it. A file path restriction is a push rule; on a branch or tag ruleset GitHub refuses it.
 deny contains msg if {
 	input.target == "push"
 	some field in ["branches", "branches_exclude"]
@@ -43,8 +43,8 @@ deny contains msg if {
 # METADATA
 # title: An App never bypasses a ruleset.
 # description: |
-#  A pipeline App that could skip a ruleset could merge its own change. Apps get their permissions from the installation, and no
-#  ruleset lists one as a bypass actor (docs/design/permissions-model/apps-and-tokens.md).
+#   A pipeline App that could skip a ruleset could merge its own change. Apps get their permissions from the installation, and no
+#   ruleset lists one as a bypass actor (docs/design/permissions-model/apps-and-tokens.md).
 deny contains msg if {
 	some entry in object.get(input, "bypass", [])
 	is_app(entry)
@@ -54,10 +54,10 @@ deny contains msg if {
 # METADATA
 # title: Only Owners skip a required review.
 # description: |
-#  On a ruleset that requires a pull request, a team that bypasses in always mode can push straight to the branch, without one.
-#  It uses pull_request mode (docs/design/permissions-model/org-owners.md). A ruleset without a pull request rule (who may
-#  create or delete a release branch or tag) is not judged: always is how the release team uses it. A warning, not a denial, so
-#  an existing ruleset can move to pull_request mode in a pull request of its own. An App is denied, not warned about.
+#   On a ruleset that requires a pull request, a team that bypasses in always mode can push straight to the branch, without one.
+#   It uses pull_request mode (docs/design/permissions-model/org-owners.md). A ruleset without a pull request rule (who may
+#   create or delete a release branch or tag) is not judged: always is how the release team uses it. A warning, not a denial, so
+#   an existing ruleset can move to pull_request mode in a pull request of its own. An App is denied, not warned about.
 warn contains msg if {
 	object.get(object.get(input, "rules", {}), "pull_request", null) != null
 	some entry in object.get(input, "bypass", [])

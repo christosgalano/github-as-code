@@ -1,10 +1,10 @@
 # METADATA
 # scope: package
 # description: |
-#  Naming rules for a team entry. Input is one file from config/teams/, for example:
-#    slug: web-frontend-developers
-#    name: Web Frontend Developers
-#    description: What the team does
+#   Naming rules for a team entry. Input is one file from config/teams/, for example:
+#     slug: web-frontend-developers
+#     name: Web Frontend Developers
+#     description: What the team does
 # entrypoint: true
 package github.team
 

@@ -6,8 +6,8 @@ package github.access
 # METADATA
 # title: An external collaborator has a reason, an owner, and a review date.
 # description: |
-#  Access for someone outside the organisation says why, who answers for it, and when it is reviewed next. One problem per
-#  missing field, so a field added to a file with known debt is a new problem.
+#   Access for someone outside the organisation says why, who answers for it, and when it is reviewed next. One problem per
+#   missing field, so a field added to a file with known debt is a new problem.
 problem contains msg if {
 	some login, external in externals
 	some field in ["reason", "owner", "review_due"]
@@ -39,9 +39,9 @@ problem contains msg if {
 # METADATA
 # title: An external collaborator's maintain says why.
 # description: |
-#  A grant above push needs an exception: a reason in the file, read in the pull request. The reason covers every repository
-#  the person is granted. Above push means maintain, a custom role based on it, or a custom role that adds permissions to push or
-#  less (for example environments).
+#   A grant above push needs an exception: a reason in the file, read in the pull request. The reason covers every repository
+#   the person is granted. Above push means maintain, a custom role based on it, or a custom role that adds permissions to push or
+#   less (for example environments).
 problem contains msg if {
 	some [name, login, permission] in user_grants
 	above_push(permission)
@@ -63,8 +63,8 @@ problem contains msg if {
 # METADATA
 # title: The owner of an external collaborator has not left.
 # description: |
-#  Advisory. An owner whose member file has an end date that has come no longer answers for the access, so the external gets a
-#  new owner or loses the grants.
+#   Advisory. An owner whose member file has an end date that has come no longer answers for the access, so the external gets a
+#   new owner or loses the grants.
 warn contains msg if {
 	some login, external in externals
 	is_object(external)
@@ -80,8 +80,8 @@ warn contains msg if {
 # METADATA
 # title: An external collaborator is granted somewhere.
 # description: |
-#  Advisory. An external file that no repository's users names is a stale identity: nothing is granted, and the file is
-#  reviewed or removed.
+#   Advisory. An external file that no repository's users names is a stale identity: nothing is granted, and the file is
+#   reviewed or removed.
 warn contains msg if {
 	some login, _ in externals
 	count(granting_repositories(login)) == 0

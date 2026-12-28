@@ -6,8 +6,8 @@ package github.access
 # METADATA
 # title: An organisation Owner is on the list of Owners.
 # description: |
-#  role admin makes someone an Owner of the organisation, so the login must also be in policy/data/owners.yaml.
-#  A new Owner is then a change to that file as well, which a reviewer cannot miss.
+#   role admin makes someone an Owner of the organisation, so the login must also be in policy/data/owners.yaml.
+#   A new Owner is then a change to that file as well, which a reviewer cannot miss.
 problem contains msg if {
 	some login, member in members
 	is_object(member)
@@ -19,8 +19,8 @@ problem contains msg if {
 # METADATA
 # title: A member says who they are.
 # description: |
-#  email, type and company are in every member file, so that an account can be tied to a person when access is reviewed or
-#  ended. One problem per member names what is missing, so a partly fixed file is a new problem (see policy/data/ignores.yaml).
+#   email, type and company are in every member file, so that an account can be tied to a person when access is reviewed or
+#   ended. One problem per member names what is missing, so a partly fixed file is a new problem (see policy/data/ignores.yaml).
 problem contains msg if {
 	some login, member in members
 	is_object(member)
@@ -32,8 +32,8 @@ problem contains msg if {
 # METADATA
 # title: A contractor has an end date.
 # description: |
-#  A contractor's engagement ends, and the end date is what the daily run and the policy warn about; without one nobody is asked
-#  whether the access should continue.
+#   A contractor's engagement ends, and the end date is what the daily run and the policy warn about; without one nobody is asked
+#   whether the access should continue.
 problem contains msg if {
 	some login, member in members
 	is_object(member)
@@ -45,8 +45,8 @@ problem contains msg if {
 # METADATA
 # title: A GitHub id belongs to one file.
 # description: |
-#  The id ties a file to an account or a repository that outlives a rename, so two files with the same id are one thing named
-#  twice. Members and externals share the user id space; repository files have their own.
+#   The id ties a file to an account or a repository that outlives a rename, so two files with the same id are one thing named
+#   twice. Members and externals share the user id space; repository files have their own.
 problem contains msg if {
 	some group in [["members", "externals"], ["repos"]]
 	some id in {contents.id | some dir in group; some contents in files(dir); is_object(contents)}
@@ -64,8 +64,8 @@ problem contains msg if {
 # METADATA
 # title: A member or an external has an id.
 # description: |
-#  Advisory. The GitHub user id survives a rename of the login, so it is what ties a file to the account. scripts/sync-from-live.py
-#  writes it.
+#   Advisory. The GitHub user id survives a rename of the login, so it is what ties a file to the account. scripts/sync-from-live.py
+#   writes it.
 warn contains msg if {
 	some dir in ["members", "externals"]
 	some login, identity in files(dir)

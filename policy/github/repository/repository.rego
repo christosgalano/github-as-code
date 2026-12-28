@@ -1,10 +1,10 @@
 # METADATA
 # scope: package
 # description: |
-#  Naming and baseline rules for a repository entry. Input is one file from config/repos/, for example:
-#    name: shop-frontend
-#    team: web-frontend-developers
-#    visibility: private
+#   Naming and baseline rules for a repository entry. Input is one file from config/repos/, for example:
+#     name: shop-frontend
+#     team: web-frontend-developers
+#     visibility: private
 # entrypoint: true
 package github.repository
 
@@ -67,8 +67,8 @@ naming_violation contains msg if {
 # METADATA
 # title: A repository with the secret scan runs Actions.
 # description: |
-#  The Secret Scanning ruleset requires the organisation's scan workflow on every repository whose secret_scanning property is
-#  true, and a required workflow runs only where Actions run, so without actions: true no pull request could merge.
+#   The Secret Scanning ruleset requires the organisation's scan workflow on every repository whose secret_scanning property is
+#   true, and a required workflow runs only where Actions run, so without actions: true no pull request could merge.
 deny contains msg if {
 	sprintf("%v", [object.get(object.get(input, "properties", {}), "secret_scanning", false)]) == "true"
 	object.get(input, "actions", false) != true
@@ -95,8 +95,8 @@ deny contains msg if {
 # METADATA
 # title: A legacy name still uses only letters, digits, hyphens and underscores.
 # description: |
-#  The legacy list exempts a name from the naming rules, not from these characters or GitHub's length limit.
-#  A hyphen or underscore sits between letters or digits, never at an end or twice in a row; no dots.
+#   The legacy list exempts a name from the naming rules, not from these characters or GitHub's length limit.
+#   A hyphen or underscore sits between letters or digits, never at an end or twice in a row; no dots.
 deny contains msg if {
 	is_legacy
 	is_string(input.name)
@@ -139,17 +139,17 @@ deny contains msg if {
 # title: A setting that overrides a default says why.
 # description: A repository file may override the creation defaults under settings, for example turn off push protection. Each override needs an exception with a reason. Topics are not an override.
 deny contains msg if {
+	not has_exception
 	some key, _ in object.get(input, "settings", {})
 	key != "topics"
-	not has_exception
 	msg := sprintf("repository %q: settings.%s overrides a default and needs an exception with a reason", [input.name, key])
 }
 
 # METADATA
 # title: Security updates need alerts.
 # description: |
-#  A security update is a pull request that fixes a dependency Dependabot alerts report; GitHub refuses it on a repository without
-#  alerts, in the middle of an apply.
+#   A security update is a pull request that fixes a dependency Dependabot alerts report; GitHub refuses it on a repository without
+#   alerts, in the middle of an apply.
 deny contains msg if {
 	input.dependabot.security_updates == true
 	object.get(input.dependabot, "alerts", false) != true
@@ -159,8 +159,8 @@ deny contains msg if {
 # METADATA
 # title: A new repository does not start archived.
 # description: |
-#  A file without an `id` creates its repository. Created archived, nobody could merge its owner pull request or any first change;
-#  archiving is a later step of a repository that exists.
+#   A file without an `id` creates its repository. Created archived, nobody could merge its owner pull request or any first change;
+#   archiving is a later step of a repository that exists.
 deny contains msg if {
 	input.archived == true
 	not input.id
@@ -170,8 +170,8 @@ deny contains msg if {
 # METADATA
 # title: An archived repository has no Dependabot settings.
 # description: |
-#  GitHub refuses to change Dependabot alerts or security updates on an archived repository, in the middle of an apply. Unarchive
-#  it first, or remove the dependabot lines.
+#   GitHub refuses to change Dependabot alerts or security updates on an archived repository, in the middle of an apply. Unarchive
+#   it first, or remove the dependabot lines.
 deny contains msg if {
 	input.archived == true
 	dependabot := object.get(input, "dependabot", {})
@@ -183,8 +183,8 @@ deny contains msg if {
 # METADATA
 # title: A repository's required checks come from a workflow that can run.
 # description: |
-#  A check in `merge:` reported by GitHub Actions needs the repository to run Actions. Without them the check never reports, and
-#  the ruleset blocks every pull request.
+#   A check in `merge:` reported by GitHub Actions needs the repository to run Actions. Without them the check never reports, and
+#   the ruleset blocks every pull request.
 deny contains msg if {
 	object.get(input, "actions", false) != true
 	some check in object.get(object.get(input, "merge", {}), "required_checks", [])
@@ -218,8 +218,8 @@ deny contains msg if {
 # METADATA
 # title: Only an existing repository adopts a ruleset.
 # description: |
-#  `merge.ruleset_id` takes over a ruleset that already exists in GitHub. A file without an id creates its repository, which has
-#  no ruleset to take over.
+#   `merge.ruleset_id` takes over a ruleset that already exists in GitHub. A file without an id creates its repository, which has
+#   no ruleset to take over.
 deny contains msg if {
 	object.get(object.get(input, "merge", {}), "ruleset_id", null) != null
 	not input.id
@@ -247,8 +247,8 @@ warn contains msg if {
 # METADATA
 # title: An internal repository says why.
 # description: |
-#  Advisory. Internal shows the repository to every member of the organisation, so a file that sets it says why in `exception`.
-#  scripts/check-change.py fails a pull request that makes a repository internal without one.
+#   Advisory. Internal shows the repository to every member of the organisation, so a file that sets it says why in `exception`.
+#   scripts/check-change.py fails a pull request that makes a repository internal without one.
 warn contains msg if {
 	input.visibility == "internal"
 	not has_exception
@@ -258,8 +258,8 @@ warn contains msg if {
 # METADATA
 # title: A production environment does not allow self-review.
 # description: |
-#  Advisory. allow_self_review lets the person who started a deployment approve it, for a non-production environment where nobody
-#  else may be online. A production deployment is approved by a second person.
+#   Advisory. allow_self_review lets the person who started a deployment approve it, for a non-production environment where nobody
+#   else may be online. A production deployment is approved by a second person.
 warn contains msg if {
 	environments := object.get(input, "environments", {})
 	is_object(environments)
@@ -276,9 +276,9 @@ warn contains msg if {
 # METADATA
 # title: The secret scan is on.
 # description: |
-#  Advisory. The secret scan runs where secret_scanning is true, as a required workflow, so only on a repository that runs Actions
-#  and is not archived: elsewhere it could not run, and a warning there would bury the ones that matter. terraform/repos requires
-#  it on a new repository that runs Actions; existing ones are onboarded one by one.
+#   Advisory. The secret scan runs where secret_scanning is true, as a required workflow, so only on a repository that runs Actions
+#   and is not archived: elsewhere it could not run, and a warning there would bury the ones that matter. terraform/repos requires
+#   it on a new repository that runs Actions; existing ones are onboarded one by one.
 warn contains msg if {
 	object.get(input, "archived", false) != true
 	input.actions == true

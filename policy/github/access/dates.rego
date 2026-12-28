@@ -30,8 +30,8 @@ impossible_date(value) if {
 # METADATA
 # title: A member's end date is a day that exists.
 # description: |
-#  A contractor's ends is YYYY-MM-DD, which the JSON Schema checks. A day that matches that shape but is not on the calendar
-#  (2027-02-30) has no meaning, so the date warnings would skip it silently.
+#   A contractor's ends is YYYY-MM-DD, which the JSON Schema checks. A day that matches that shape but is not on the calendar
+#   (2027-02-30) has no meaning, so the date warnings would skip it silently.
 problem contains msg if {
 	some login, member in members
 	is_object(member)
@@ -99,8 +99,8 @@ problem contains msg if {
 # METADATA
 # title: An external collaborator's review that is overdue is reported.
 # description: |
-#  Advisory. The access stays: a review date removes nothing by itself. The warning asks the owner to review the access and set
-#  a new date, or to remove the grants.
+#   Advisory. The access stays: a review date removes nothing by itself. The warning asks the owner to review the access and set
+#   a new date, or to remove the grants.
 warn contains msg if {
 	some login, external in externals
 	has_ended(object.get(external, "review_due", null))
@@ -119,8 +119,8 @@ warn contains msg if {
 # METADATA
 # title: A contractor's end date that has come is reported.
 # description: |
-#  Advisory. The access is not removed by itself: an offboarding is a pull request that deletes the member file
-#  (docs/design/permissions-model/offboarding.md).
+#   Advisory. The access is not removed by itself: an offboarding is a pull request that deletes the member file
+#   (docs/design/permissions-model/offboarding.md).
 warn contains msg if {
 	some login, member in members
 	is_object(member)

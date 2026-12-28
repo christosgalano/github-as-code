@@ -1,9 +1,9 @@
 # METADATA
 # scope: package
 # description: |
-#  The plan gate of the identity root: rules over its saved plan, as `terraform show -json` writes it. The plan job runs them before
-#  the approval is asked, and on pull requests as a preview; a denial stops the run, so nothing is applied. They refuse what would
-#  cut access far beyond the change that caused it. docs/operations/checks.md says what to do for each.
+#   The plan gate of the identity root: rules over its saved plan, as `terraform show -json` writes it. The plan job runs them before
+#   the approval is asked, and on pull requests as a preview; a denial stops the run, so nothing is applied. They refuse what would
+#   cut access far beyond the change that caused it. docs/operations/checks.md says what to do for each.
 # entrypoint: true
 package github.plan.identity
 
@@ -66,8 +66,8 @@ else := "none"
 # METADATA
 # title: No team is replaced.
 # description: |
-#  A replaced team gets a new id: every repository grant, environment reviewer and organisation role that names it is gone until
-#  repos applies again, and a CODEOWNERS line naming it stops counting.
+#   A replaced team gets a new id: every repository grant, environment reviewer and organisation role that names it is gone until
+#   repos applies again, and a CODEOWNERS line naming it stops counting.
 deny contains msg if {
 	some rc in managed
 	rc.type == "github_team"
@@ -78,13 +78,13 @@ deny contains msg if {
 # METADATA
 # title: No team's link to identity provider groups is changed, replaced or removed while the team stays.
 # description: |
-#  The provider makes some of these changes by replacing the link (a group added or removed, an Enterprise Managed Users group
-#  swapped, the link removed): it clears the team's groups, then sets the new ones, and GitHub removes the people it no longer
-#  finds in the team's groups (under Enterprise Managed Users, from the organisation too) before the new groups fill the team
-#  again. Others it sends as one update. Either way the groups are changed in GitHub first, and the pull request records them,
-#  so a plan never changes them. A plan that would means the file and GitHub differ: GitHub was not changed yet, or the change
-#  was not recorded. A link that holds no group any more (it was cleared in GitHub) may go; a first link is made by the plan,
-#  and a team's own deletion takes its link with it. An update that keeps the same groups (a description) passes.
+#   The provider makes some of these changes by replacing the link (a group added or removed, an Enterprise Managed Users group
+#   swapped, the link removed): it clears the team's groups, then sets the new ones, and GitHub removes the people it no longer
+#   finds in the team's groups (under Enterprise Managed Users, from the organisation too) before the new groups fill the team
+#   again. Others it sends as one update. Either way the groups are changed in GitHub first, and the pull request records them,
+#   so a plan never changes them. A plan that would means the file and GitHub differ: GitHub was not changed yet, or the change
+#   was not recorded. A link that holds no group any more (it was cleared in GitHub) may go; a first link is made by the plan,
+#   and a team's own deletion takes its link with it. An update that keeps the same groups (a description) passes.
 deny contains msg if {
 	some rc in managed
 	"delete" in rc.change.actions
@@ -113,8 +113,8 @@ deny contains msg if {
 # METADATA
 # title: No Owner leaves the organisation in a plan.
 # description: |
-#  Removing an Owner is two reviewed steps: first the role becomes member, then the membership goes. A plan that removes an Owner's
-#  membership at once is refused.
+#   Removing an Owner is two reviewed steps: first the role becomes member, then the membership goes. A plan that removes an Owner's
+#   membership at once is refused.
 deny contains msg if {
 	some rc in managed
 	rc.type == "github_membership"
@@ -126,8 +126,8 @@ deny contains msg if {
 # METADATA
 # title: No membership that exists is created.
 # description: |
-#  An active member is already in the organisation. Creating their membership means it is not in state: it needs an import (the
-#  adoption). Creating it would invite them again, or change their role without the plan saying so.
+#   An active member is already in the organisation. Creating their membership means it is not in state: it needs an import (the
+#   adoption). Creating it would invite them again, or change their role without the plan saying so.
 deny contains msg if {
 	some rc in managed
 	rc.type == "github_membership"
@@ -140,8 +140,8 @@ deny contains msg if {
 # METADATA
 # title: An imported team has its members imported too.
 # description: |
-#  A team's member list is authoritative. Created over an imported team (the list's import was left out), it replaces the team's
-#  members, and the plan shows only the new list, not who is removed.
+#   A team's member list is authoritative. Created over an imported team (the list's import was left out), it replaces the team's
+#   members, and the plan shows only the new list, not who is removed.
 deny contains msg if {
 	some rc in managed
 	rc.type == "github_team_members"
